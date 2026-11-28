@@ -15,6 +15,7 @@ import { templateById } from "@/lib/engine/templates";
 import { customKey, isTwentyMinuteTest, libraryKey, librarySession as starterSession, libraryWorkout, WORKOUT_LIBRARY, type LibraryWorkout } from "@/lib/engine/workout-library";
 import FavoriteButton from "@/components/favorite-button";
 import { RideClock } from "@/lib/ride/clock";
+import { canStartRide, isManualRide, playBlocked, type RideGear, type RideKind } from "@/lib/ride/start";
 import { rideTotals } from "@/lib/ride/totals";
 import { SPRINT_GRADE, allOutAt, clampGrade, freeRideAt } from "@/lib/ride/sprint";
 import { blankWorkout } from "@/lib/engine/workout-edit";
@@ -83,6 +84,13 @@ const EXTEND_BLOCK_PREF = "ride.extendBlock";
 const UPCOMING = 4;
 /** Seconds of the current free ERG target drawn past the playhead. */
 const ERG_AHEAD = 300;
+
+/** What's connected, for the start rule. */
+const gearOf = (connected: { trainer?: unknown; powerMeter?: unknown; heartRate?: unknown }): RideGear => ({
+  trainer: !!connected.trainer,
+  powerMeter: !!connected.powerMeter,
+  heartRate: !!connected.heartRate,
+});
 
 function readPref(key: string): string | null {
   try {
@@ -348,14 +356,18 @@ function RideOnThisDevice({
   const trainerApp = useTrainingApp(free);
   /** A free ride with another app on the trainer: Lactic only reads and records. */
   const appTrainer = free && trainer === "app";
-  const appTrainerRef = useRef(appTrainer);
-  appTrainerRef.current = appTrainer;
   /** A free ride with Lactic on the trainer: one ERG target you move as you go, or ERG off and a grade. */
   const erg = free && !appTrainer;
   const open = free;
+  /** The ramp test or the 20-minute test, which still need a trainer. */
+  const ftpTest = isRampTest(baseWorkout) || isTwentyMinuteTest(baseWorkout);
+  /** What the ride can start with (lib/ride/start.ts), read by the sensor listener below too. */
+  const rideKind: RideKind = { free, appTrainer, ftpTest };
+  const rideKindRef = useRef(rideKind);
+  rideKindRef.current = rideKind;
   const workout = useMemo(() => scaleWorkout(applyFactors(baseWorkout, factors), intensity / 100), [baseWorkout, factors, intensity]);
   const reps = useMemo(() => workReps(baseWorkout), [baseWorkout]);
-  const adaptive = adaptExperiment && !open && !isRampTest(baseWorkout) && !isTwentyMinuteTest(baseWorkout) && adaptable(baseWorkout) && reps.length > 1;
+  const adaptive = adaptExperiment && !open && !ftpTest && adaptable(baseWorkout) && reps.length > 1;
   const duration = workoutDuration(workout);
 
   useEffect(() => setSupported(isWebBluetoothAvailable()), []);
@@ -475,6 +487,8 @@ function RideOnThisDevice({
       setRunning(false);
     }
     if (easeFrom.current !== null && now - easeFrom.current >= 10) easeFrom.current = null;
+    // No trainer (a planned workout on a power meter): the rider follows the targets by hand, so there's nothing to send.
+    if (!hub.getState().connected.trainer) return;
     // A sprint or a free ride: off ERG and onto the road until it's over, then the next target goes
     // back as usual. Sprints ride the sprint grade, free rides the grade you set.
     const road = !ergOnRef.current || erg ? null : allOutAt(workout, position) ? sprintGradeRef.current : freeRideAt(workout, position) ? gradeRef.current : null;
@@ -622,8 +636,8 @@ function RideOnThisDevice({
           autoStart.current.reset();
           return setStartIn(null);
         }
-        // With another app on the trainer, a ride starts on the power meter too, when the trainer's busy with it.
-        if (!autoStartOnRef.current || !(connected.trainer || (appTrainerRef.current && connected.powerMeter))) return;
+        // Without a trainer, a power meter starts a planned workout, or a free ride with another app on the trainer.
+        if (!autoStartOnRef.current || !canStartRide(gearOf(connected), rideKindRef.current)) return;
         const now = Date.now();
         if (autoStart.current.update(cadenceRpm, powerWatts, now)) startRef.current(true);
         else {
@@ -1024,8 +1038,12 @@ function RideOnThisDevice({
     { ...phoneSets?.options, ...fieldSets.options },
   );
   const fieldValues = { ...showFields(fieldRefs, fieldInputs, metrics), ...pluginValues };
-  /** Something to ride with: the trainer, or with another app on it the power meter when the trainer's busy. */
-  const canStart = !!state.connected.trainer || (appTrainer && !!state.connected.powerMeter);
+  /** Something to ride with (lib/ride/start.ts): a trainer, or without one a power meter for a planned workout. */
+  const gear = gearOf(state.connected);
+  const canStart = canStartRide(gear, rideKind);
+  const blocked = playBlocked(gear, rideKind);
+  /** A planned workout with no trainer: no ERG or grade, the rider turns the resistance to the target. */
+  const manual = isManualRide(gear, rideKind);
   const data: PlayerData = {
     workout: shown,
     ftp,
@@ -1044,12 +1062,14 @@ function RideOnThisDevice({
     intensity,
     erg: erg ? { watts: ergWatts } : null,
     appTrainer,
+    manual,
+    playBlocked: blocked,
     trainerApp,
     autoPaused,
     ergOn: !appTrainer && ergOn,
     grade,
     allOut,
-    sprintGrade: allOut && ergOn ? sprintGrade : null,
+    sprintGrade: allOut && ergOn && !manual ? sprintGrade : null,
     freeRide,
     finished: workoutDone && !ended,
     ended,
@@ -1130,7 +1150,7 @@ function RideOnThisDevice({
   usePageKeys(typeof window === "undefined" ? null : window, pageCount > 1 && !editingFields ? stepPage : undefined);
 
   const controls: PlayerControls = {
-    canPlay: canStart || (appTrainer && !!state.connected.heartRate),
+    canPlay: blocked === null,
     onPage: stepPage,
     onPlayPause: () => (running ? pause() : start()),
     onExtend: extend,

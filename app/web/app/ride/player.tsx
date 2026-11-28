@@ -37,6 +37,10 @@ export interface PlayerData {
   erg: { watts: number } | null;
   /** Free ride with another app on the trainer: no targets, ERG, grade or intensity here. */
   appTrainer: boolean;
+  /** A planned workout with no trainer (a power meter alone): targets to match by hand, no ERG or grade. */
+  manual?: boolean;
+  /** Why Play is off (nothing to ride with yet), for its hover text; unset when it's on. */
+  playBlocked?: string | null;
   /** Free ride: the training app seen open on the computer (Zwift, Rouvy, MyWhoosh), if any. */
   trainerApp?: string | null;
   /** Paused because you stopped pedaling; pedaling again resumes it. */
@@ -398,7 +402,9 @@ export function PlayerView({
           {!data.ended &&
             !data.appTrainer &&
             !erg &&
-            (data.sprintGrade !== null
+            (data.manual
+              ? " · No trainer: set the resistance to the target"
+              : data.sprintGrade !== null
               ? ` · Sprint: ERG off, ${data.sprintGrade}% grade`
               : !data.ergOn
                 ? ` · ERG off, ${data.grade}% grade`
@@ -727,6 +733,12 @@ export const pausedMidRide = (data: PlayerData) => !data.running && data.elapsed
 export const ICON_MINUS = "M5 10.5h14v3H5z";
 export const ICON_PLUS = "M10.5 5h3v5.5H19v3h-5.5V19h-3v-5.5H5v-3h5.5z";
 
+/** The grade's − and +: when the trainer rides like a road (ERG off, a sprint or a free ride), not in a manual ride. */
+export const showsGrade = (data: PlayerData) => !data.erg && !data.manual && (!data.ergOn || data.sprintGrade !== null || data.freeRide);
+
+/** Play's hover text while there's nothing to ride with yet. */
+export const notReady = (data: PlayerData) => data.playBlocked ?? (data.appTrainer ? "Connect a sensor first" : "Connect the trainer first");
+
 /** What the play button does now, for its icon and its label for screen readers and hover. */
 export const playLabel = (data: PlayerData) =>
   data.running ? "Pause" : data.elapsed > 0 ? "Resume" : data.startIn !== null ? `Starting in ${data.startIn}` : data.erg || data.appTrainer ? "Start ride" : "Start workout";
@@ -757,7 +769,7 @@ function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData;
   const side =
     "inline-flex size-14 shrink-0 items-center justify-center rounded-lg bg-raised text-ink transition-colors hover:bg-active disabled:opacity-40";
   // A free ride's grade sits beside the ride, where its ERG target would be.
-  const showGrade = !data.erg && (!data.ergOn || data.sprintGrade !== null || data.freeRide);
+  const showGrade = showsGrade(data);
   /** No workout: no intervals to step through. */
   const noWorkout = !!data.erg || data.appTrainer;
   const paused = pausedMidRide(data);
@@ -774,7 +786,7 @@ function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData;
           disabled={!controls.canPlay}
           onClick={() => controls.onPlayPause()}
           aria-label={playLabel(data)}
-          title={!controls.canPlay ? (data.appTrainer ? "Connect a sensor first" : "Connect the trainer first") : data.autoStart && data.elapsed === 0 ? `${playLabel(data)}, or just start pedaling` : playLabel(data)}
+          title={!controls.canPlay ? notReady(data) : data.autoStart && data.elapsed === 0 ? `${playLabel(data)}, or just start pedaling` : playLabel(data)}
         >
           <span className="inline-flex items-center gap-2">
             <Icon d={data.running ? ICON_PAUSE : ICON_PLAY} className="size-7" />
@@ -819,6 +831,7 @@ function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData;
               upLabel={`Harder by ${intensityStep}%`}
             />
           )}
+          {!data.manual && (
           <button
             role="switch"
             aria-checked={data.ergOn}
@@ -839,6 +852,7 @@ function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData;
               <span className={`absolute top-1 size-4 rounded-full transition-all ${data.ergOn ? "left-5 bg-on-primary" : "left-1 bg-muted"}`} />
             </span>
           </button>
+          )}
           {data.adaptive && (
             <AdaptiveSwitch
               on={data.adaptive.on}
@@ -1137,7 +1151,7 @@ function DrawerControls({ data, controls, onResize }: { data: PlayerData; contro
   const freeGrade = !!data.erg && !data.ergOn;
   const step = (delta: number) =>
     freeGrade ? controls.onGrade(delta) : data.erg ? controls.onErg(data.erg.watts + delta * ERG_STEP) : data.holding ? controls.onHold(delta) : controls.onIntensity(delta);
-  const showGrade = !data.erg && (!data.ergOn || data.sprintGrade !== null || data.freeRide);
+  const showGrade = showsGrade(data);
   const noWorkout = !!data.erg || data.appTrainer;
   // End mid-ride takes a second tap, so a sweaty miss doesn't end the ride.
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -1159,7 +1173,7 @@ function DrawerControls({ data, controls, onResize }: { data: PlayerData; contro
               <Icon d={ICON_BACK} className={D_ICON} />
             </button>
           )}
-          <button className={primary} disabled={!controls.canPlay} onClick={() => controls.onPlayPause()} aria-label={playLabel(data)} title={controls.canPlay ? playLabel(data) : data.appTrainer ? "Connect a sensor first" : "Connect the trainer first"}>
+          <button className={primary} disabled={!controls.canPlay} onClick={() => controls.onPlayPause()} aria-label={playLabel(data)} title={controls.canPlay ? playLabel(data) : notReady(data)}>
             <Icon d={data.running ? ICON_PAUSE : ICON_PLAY} className={D_ICON} />
             {data.startIn !== null && <span className={`num ml-[0.3em] ${D_TEXT}`}>{data.startIn}</span>}
           </button>
@@ -1191,7 +1205,7 @@ function DrawerControls({ data, controls, onResize }: { data: PlayerData; contro
       </div>
 
       <div className="flex gap-[5vh]">
-      {(!noWorkout || data.erg) && (
+      {(!noWorkout || data.erg) && !data.manual && (
         <Group label="Trainer">
           <div className="flex items-center gap-1.5">
             <ErgSwitch on={data.ergOn} onChange={controls.onErgMode} size={`${D_H} ${D_TEXT}`} />
