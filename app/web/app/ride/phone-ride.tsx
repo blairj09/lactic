@@ -605,7 +605,7 @@ function TransportRow({ data, controls, compact }: { data: PlayerData; controls:
  */
 function AdjustRow({ data, controls, compact }: { data: PlayerData; controls: PlayerControls; compact?: boolean }) {
   if (data.appTrainer) return null;
-  const showGrade = !data.erg && (!data.ergOn || data.sprintGrade !== null || data.freeRide);
+  const showGrade = !data.erg && !data.noTrainer && (!data.ergOn || data.sprintGrade !== null || data.freeRide);
   const Step = StackedStepper;
   const wrap = compact ? "w-40 flex-none [&>div]:w-full" : "min-w-[9.5rem] flex-1 [&>div]:w-full";
   const pill =
@@ -648,12 +648,14 @@ function AdjustRow({ data, controls, compact }: { data: PlayerData; controls: Pl
           />
         </div>
       )}
-      <button role="switch" aria-checked={data.ergOn} onClick={() => controls.onErgMode(!data.ergOn)} className={pill}>
-        ERG
-        <span className={`relative inline-block h-5 w-9 rounded-full transition-colors ${data.ergOn ? "bg-primary" : "bg-active"}`}>
-          <span className={`absolute top-1/2 size-4 -translate-y-1/2 rounded-full transition-all ${data.ergOn ? "left-[1.125rem]" : "left-0.5"} ${data.ergOn ? "bg-on-primary" : "bg-muted"}`} />
-        </span>
-      </button>
+      {!data.noTrainer && (
+        <button role="switch" aria-checked={data.ergOn} onClick={() => controls.onErgMode(!data.ergOn)} className={pill}>
+          ERG
+          <span className={`relative inline-block h-5 w-9 rounded-full transition-colors ${data.ergOn ? "bg-primary" : "bg-active"}`}>
+            <span className={`absolute top-1/2 size-4 -translate-y-1/2 rounded-full transition-all ${data.ergOn ? "left-[1.125rem]" : "left-0.5"} ${data.ergOn ? "bg-on-primary" : "bg-muted"}`} />
+          </span>
+        </button>
+      )}
       {data.adaptive && !data.erg && (
         <AdaptiveSwitch on={data.adaptive.on} onChange={controls.onAdaptive} className={`${pill} [&>span]:text-[18px]`} />
       )}
