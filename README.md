@@ -28,7 +28,7 @@ brew install --cask blairj09/lactic/lactic
 ---
 
 - **A plan that fits your life.** Your goal, the time you have each day, and the weeks to get there.
-- **Every interval on target.** ERG on your smart trainer, with an overlay on top of Zwift or anything else.
+- **Every interval on target.** ERG on your smart trainer, with an overlay on top of Zwift or anything else. No smart trainer? Follow the workout on a bike with a power meter.
 - **Train for the day you're having.** A morning recovery score from your watch, and a plan that adjusts to it.
 - **Make it yours.** Arrange Today, choose your ride fields, add plugins.
 - **A coach that knows your numbers.** Built-in, the AI app you already use, or none. It suggests; you apply.

@@ -43,6 +43,8 @@ export interface PlayerData {
   autoPaused: boolean;
   /** ERG holds the target; off, the trainer rides like a road at `grade` and targets are a guide. */
   ergOn: boolean;
+  /** No trainer connected: the rider follows the targets by hand (a power meter's enough), so no ERG or grade. */
+  noTrainer?: boolean;
   grade: number;
   /** The interval under way is a sprint: no watts to hold, go as hard as you like. */
   allOut: boolean;
@@ -129,6 +131,8 @@ export interface PlayerControls {
   /** Next or previous ride page. */
   onPage: (step: 1 | -1) => void;
   canPlay: boolean;
+  /** Why play is off, for its tooltip. */
+  playNeeds?: string;
 }
 
 /** The notice's headline, e.g. "Next 2 reps eased to 240 W (−4%)". */
@@ -398,6 +402,7 @@ export function PlayerView({
           {!data.ended &&
             !data.appTrainer &&
             !erg &&
+            !data.noTrainer &&
             (data.sprintGrade !== null
               ? ` · Sprint: ERG off, ${data.sprintGrade}% grade`
               : !data.ergOn
@@ -757,7 +762,7 @@ function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData;
   const side =
     "inline-flex size-14 shrink-0 items-center justify-center rounded-lg bg-raised text-ink transition-colors hover:bg-active disabled:opacity-40";
   // A free ride's grade sits beside the ride, where its ERG target would be.
-  const showGrade = !data.erg && (!data.ergOn || data.sprintGrade !== null || data.freeRide);
+  const showGrade = !data.erg && !data.noTrainer && (!data.ergOn || data.sprintGrade !== null || data.freeRide);
   /** No workout: no intervals to step through. */
   const noWorkout = !!data.erg || data.appTrainer;
   const paused = pausedMidRide(data);
@@ -774,7 +779,7 @@ function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData;
           disabled={!controls.canPlay}
           onClick={() => controls.onPlayPause()}
           aria-label={playLabel(data)}
-          title={!controls.canPlay ? (data.appTrainer ? "Connect a sensor first" : "Connect the trainer first") : data.autoStart && data.elapsed === 0 ? `${playLabel(data)}, or just start pedaling` : playLabel(data)}
+          title={!controls.canPlay ? (controls.playNeeds ?? "Connect the trainer first") : data.autoStart && data.elapsed === 0 ? `${playLabel(data)}, or just start pedaling` : playLabel(data)}
         >
           <span className="inline-flex items-center gap-2">
             <Icon d={data.running ? ICON_PAUSE : ICON_PLAY} className="size-7" />
@@ -819,6 +824,7 @@ function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData;
               upLabel={`Harder by ${intensityStep}%`}
             />
           )}
+          {!data.noTrainer && (
           <button
             role="switch"
             aria-checked={data.ergOn}
@@ -839,6 +845,7 @@ function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData;
               <span className={`absolute top-1 size-4 rounded-full transition-all ${data.ergOn ? "left-5 bg-on-primary" : "left-1 bg-muted"}`} />
             </span>
           </button>
+          )}
           {data.adaptive && (
             <AdaptiveSwitch
               on={data.adaptive.on}
@@ -1137,7 +1144,7 @@ function DrawerControls({ data, controls, onResize }: { data: PlayerData; contro
   const freeGrade = !!data.erg && !data.ergOn;
   const step = (delta: number) =>
     freeGrade ? controls.onGrade(delta) : data.erg ? controls.onErg(data.erg.watts + delta * ERG_STEP) : data.holding ? controls.onHold(delta) : controls.onIntensity(delta);
-  const showGrade = !data.erg && (!data.ergOn || data.sprintGrade !== null || data.freeRide);
+  const showGrade = !data.erg && !data.noTrainer && (!data.ergOn || data.sprintGrade !== null || data.freeRide);
   const noWorkout = !!data.erg || data.appTrainer;
   // End mid-ride takes a second tap, so a sweaty miss doesn't end the ride.
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -1159,7 +1166,7 @@ function DrawerControls({ data, controls, onResize }: { data: PlayerData; contro
               <Icon d={ICON_BACK} className={D_ICON} />
             </button>
           )}
-          <button className={primary} disabled={!controls.canPlay} onClick={() => controls.onPlayPause()} aria-label={playLabel(data)} title={controls.canPlay ? playLabel(data) : data.appTrainer ? "Connect a sensor first" : "Connect the trainer first"}>
+          <button className={primary} disabled={!controls.canPlay} onClick={() => controls.onPlayPause()} aria-label={playLabel(data)} title={controls.canPlay ? playLabel(data) : (controls.playNeeds ?? "Connect the trainer first")}>
             <Icon d={data.running ? ICON_PAUSE : ICON_PLAY} className={D_ICON} />
             {data.startIn !== null && <span className={`num ml-[0.3em] ${D_TEXT}`}>{data.startIn}</span>}
           </button>
@@ -1191,7 +1198,7 @@ function DrawerControls({ data, controls, onResize }: { data: PlayerData; contro
       </div>
 
       <div className="flex gap-[5vh]">
-      {(!noWorkout || data.erg) && (
+      {(!noWorkout || data.erg) && !data.noTrainer && (
         <Group label="Trainer">
           <div className="flex items-center gap-1.5">
             <ErgSwitch on={data.ergOn} onChange={controls.onErgMode} size={`${D_H} ${D_TEXT}`} />

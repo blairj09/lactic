@@ -19,6 +19,7 @@ import { rideTotals } from "@/lib/ride/totals";
 import { SPRINT_GRADE, allOutAt, clampGrade, freeRideAt } from "@/lib/ride/sprint";
 import { blankWorkout } from "@/lib/engine/workout-edit";
 import type { CustomWorkout } from "@/lib/custom-workouts";
+import { canStartRide, startNeeds, type StartRide } from "@/lib/ride/start";
 import { ERG_STEP, addErgChange, clampErg, defaultErg, ergWorkout, type ErgChange } from "@/lib/ride/erg";
 import { UNDO_SECONDS, adaptable, applyFactors, judge, readAt, readRep, sameKind, workReps, type Adaptation, type Change } from "@/lib/ride/adapt";
 import { useExperiments } from "@/lib/use-experiments";
@@ -352,6 +353,10 @@ function RideOnThisDevice({
   appTrainerRef.current = appTrainer;
   /** A free ride with Lactic on the trainer: one ERG target you move as you go, or ERG off and a grade. */
   const erg = free && !appTrainer;
+  /** Whether a power meter alone can start it: not for free ERG or an FTP test, which need the trainer. */
+  const startRide: StartRide = { appTrainer, erg, ftpTest: isRampTest(baseWorkout) || isTwentyMinuteTest(baseWorkout) };
+  const startRideRef = useRef(startRide);
+  startRideRef.current = startRide;
   const open = free;
   const workout = useMemo(() => scaleWorkout(applyFactors(baseWorkout, factors), intensity / 100), [baseWorkout, factors, intensity]);
   const reps = useMemo(() => workReps(baseWorkout), [baseWorkout]);
@@ -475,6 +480,13 @@ function RideOnThisDevice({
       setRunning(false);
     }
     if (easeFrom.current !== null && now - easeFrom.current >= 10) easeFrom.current = null;
+    // No trainer: the rider follows the targets by hand, so there's nothing to send. Everything goes
+    // again once a trainer connects.
+    if (!hub.getState().connected.trainer) {
+      lastSentTarget.current = null;
+      sprinting.current = null;
+      return;
+    }
     // A sprint or a free ride: off ERG and onto the road until it's over, then the next target goes
     // back as usual. Sprints ride the sprint grade, free rides the grade you set.
     const road = !ergOnRef.current || erg ? null : allOutAt(workout, position) ? sprintGradeRef.current : freeRideAt(workout, position) ? gradeRef.current : null;
@@ -622,8 +634,8 @@ function RideOnThisDevice({
           autoStart.current.reset();
           return setStartIn(null);
         }
-        // With another app on the trainer, a ride starts on the power meter too, when the trainer's busy with it.
-        if (!autoStartOnRef.current || !(connected.trainer || (appTrainerRef.current && connected.powerMeter))) return;
+        // The power meter starts a ride too, unless it needs the trainer.
+        if (!autoStartOnRef.current || !canStartRide(startRideRef.current, connected)) return;
         const now = Date.now();
         if (autoStart.current.update(cadenceRpm, powerWatts, now)) startRef.current(true);
         else {
@@ -641,7 +653,7 @@ function RideOnThisDevice({
         setRunning(false);
         setAutoPaused(true);
         // Drop ERG now, so the first strokes back aren't against the full target.
-        if (ergOnRef.current && targetWatts !== undefined) {
+        if (ergOnRef.current && connected.trainer && targetWatts !== undefined) {
           const low = easeIn(targetWatts, 0);
           lastSentTarget.current = low;
           hub.setTargetPower(low).catch(() => undefined);
@@ -1024,8 +1036,7 @@ function RideOnThisDevice({
     { ...phoneSets?.options, ...fieldSets.options },
   );
   const fieldValues = { ...showFields(fieldRefs, fieldInputs, metrics), ...pluginValues };
-  /** Something to ride with: the trainer, or with another app on it the power meter when the trainer's busy. */
-  const canStart = !!state.connected.trainer || (appTrainer && !!state.connected.powerMeter);
+  const canStart = canStartRide(startRide, state.connected);
   const data: PlayerData = {
     workout: shown,
     ftp,
@@ -1047,6 +1058,7 @@ function RideOnThisDevice({
     trainerApp,
     autoPaused,
     ergOn: !appTrainer && ergOn,
+    noTrainer: !appTrainer && !state.connected.trainer,
     grade,
     allOut,
     sprintGrade: allOut && ergOn ? sprintGrade : null,
@@ -1131,6 +1143,7 @@ function RideOnThisDevice({
 
   const controls: PlayerControls = {
     canPlay: canStart || (appTrainer && !!state.connected.heartRate),
+    playNeeds: startNeeds(startRide),
     onPage: stepPage,
     onPlayPause: () => (running ? pause() : start()),
     onExtend: extend,
