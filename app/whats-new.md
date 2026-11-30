@@ -6,6 +6,8 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+## 0.3.11
+
 - No smart trainer? A planned workout now starts with just a power meter. Lactic shows the targets and counts down the intervals, and you set the resistance yourself. FTP tests still need a trainer.
 - Android: a ride now stays on the lock screen as a live notification, with the interval countdown, power against target, heart rate, cadence and the workout bar, plus Pause, Skip, Extend and End buttons. It keeps up with a ride on your computer while the phone is locked, over your home Wi-Fi.
 - Android: your API keys (Coach, intervals.icu, Strava) now come over from your computer when the phone syncs, like on iPhone, and stay encrypted on the phone.
