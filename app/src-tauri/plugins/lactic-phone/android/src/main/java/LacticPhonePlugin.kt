@@ -13,6 +13,11 @@ package fit.lactic.phone
 
 import android.Manifest
 import android.app.Activity
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.graphics.drawable.Icon
+import android.util.Rational
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -344,6 +349,7 @@ class LacticPhonePlugin(private val activity: Activity) : Plugin(activity) {
     private fun showRide(invoke: Invoke, json: String) {
         try {
             RideLiveService.show(ctx, json)
+            floatingWindow(try { fit.lactic.phone.json.readTree(json).path("phase").asText() } catch (e: Exception) { "" })
             invoke.resolve()
         } catch (e: Exception) {
             invoke.reject(e.message ?: e.javaClass.simpleName)
@@ -353,7 +359,49 @@ class LacticPhonePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun endRideActivity(invoke: Invoke) {
         RideLiveService.end(invoke.parseArgs(EndRideActivityArgs::class.java).linger)
+        floatingWindow(null)
         invoke.resolve()
+    }
+
+    private var floatingPhase: String? = null
+
+    /**
+     * The floating ride window: while a ride is under way, leaving Lactic shrinks it into picture in
+     * picture (the web view draws the compact ride, src/phone/pip-ride.tsx), with Pause and Skip.
+     * Android 12 and newer; off again once the ride ends.
+     */
+    private fun floatingWindow(phase: String?) {
+        val live = phase == "riding" || phase == "paused"
+        val key = if (live) phase else null
+        if (key == floatingPhase || Build.VERSION.SDK_INT < 31) return
+        floatingPhase = key
+        activity.runOnUiThread { setFloating(live, phase) }
+    }
+
+    @androidx.annotation.RequiresApi(31)
+    private fun setFloating(live: Boolean, phase: String?) {
+        try {
+            val b = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(2, 1))
+                .setAutoEnterEnabled(live)
+                .setSeamlessResizeEnabled(false)
+            fun action(icon: Int, title: String, name: String, code: Int): RemoteAction {
+                val intent = Intent(ctx, RideLiveReceiver::class.java).setAction(RideLiveService.PRESS).putExtra("name", name).putExtra("args", "[]")
+                val pending = PendingIntent.getBroadcast(ctx, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                return RemoteAction(Icon.createWithResource(ctx, icon), title, title, pending)
+            }
+            b.setActions(
+                if (!live) emptyList()
+                else listOf(
+                    if (phase == "paused") action(android.R.drawable.ic_media_play, "Resume", "onPlayPause", 31)
+                    else action(android.R.drawable.ic_media_pause, "Pause", "onPlayPause", 31),
+                    action(android.R.drawable.ic_media_next, "Skip", "onSkip", 32),
+                ),
+            )
+            activity.setPictureInPictureParams(b.build())
+        } catch (e: Exception) {
+            // No picture in picture in this build or on this device: the ride notification still shows.
+        }
     }
 
     /** Replaces the waiting interval alerts (IntervalAlerts.kt). Without notification permission they just don't show. */

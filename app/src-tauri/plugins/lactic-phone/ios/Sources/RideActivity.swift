@@ -109,6 +109,10 @@ enum RideActivity {
 extension LacticPhonePlugin {
   @objc public func rideActivity(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(RideActivityArgs.self)
+    #if canImport(ActivityKit) && os(iOS)
+    // The floating window shows the same ride, and opens by itself once Lactic is left.
+    RidePip.shared.update(args.json)
+    #endif
     // The computer's ride showing here: from now on, keep it current while locked too.
     if args.json.contains("\"place\":\"") { RideBeacon.shared.start(askingAllowed: true) }
     Task {
@@ -123,6 +127,9 @@ extension LacticPhonePlugin {
 
   @objc public func endRideActivity(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(EndRideActivityArgs.self)
+    #if canImport(ActivityKit) && os(iOS)
+    RidePip.shared.stop()
+    #endif
     Task {
       await RideActivity.end(linger: args.linger ?? false)
       invoke.resolve()

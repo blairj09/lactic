@@ -26,6 +26,15 @@ else
   sed -i 's/android:allowBackup="true"/android:allowBackup="false"/' "$manifest"
 fi
 
+# The floating ride window: Lactic shrinks into picture in picture when left mid-ride
+# (LacticPhonePlugin.kt turns auto-enter on while a ride is live).
+if ! grep -q 'supportsPictureInPicture' "$manifest"; then
+  sed -i 's/android:name="\.MainActivity"/android:name=".MainActivity" android:supportsPictureInPicture="true"/' "$manifest"
+fi
+grep -q 'supportsPictureInPicture="true"' "$manifest" || echo "::warning::couldn't turn on picture in picture for MainActivity"
+# Shrinking into the window must not restart the activity (and reload its web view).
+grep -q 'smallestScreenSize' "$manifest" || echo "::warning::MainActivity restarts on resize; picture in picture would reload the web view"
+
 # tauri android init fills the launcher icon with Tauri's placeholder; put Lactic's in.
 out=$(mktemp -d)
 npx tauri icon src-tauri/icons/icon.png -o "$out" >/dev/null

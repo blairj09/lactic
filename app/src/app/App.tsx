@@ -32,6 +32,7 @@ import { isPhone } from "~/platform/native";
 import { startPhoneBridge } from "~/phone/computer";
 import { PhoneWelcome, SOLO } from "~/phone/welcome";
 import { ComputerRide } from "~/phone/remote";
+import { PipRide } from "~/phone/pip-ride";
 import { SettingsShortcut } from "~/settings/shell";
 
 // The coach's tools for checking and fixing the app itself (gear, intervals.icu, its own setup).
@@ -161,6 +162,7 @@ function Shell() {
       <UndoToast />
       {onboarded && !isPhone() && <HandoffSheet />}
       {onboarded && isPhone() && <ComputerRide />}
+      {isPhone() && <PipRide />}
       {onboarded && <Tour />}
       {onboarded && mcp && <ExternalSuggestions />}
       {mode === "builtin" && (

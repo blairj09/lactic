@@ -43,6 +43,8 @@
   <array>
     <!-- Keeps the trainer and sensors connected when the screen locks mid-ride. -->
     <string>bluetooth-central</string>
+    <!-- The floating ride window (picture in picture) over other apps mid-ride. Plays no sound. -->
+    <string>audio</string>
   </array>
   <key>UIRequiredDeviceCapabilities</key>
   <array>
