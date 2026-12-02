@@ -202,14 +202,15 @@ final class RidePip: NSObject, AVPictureInPictureSampleBufferPlaybackDelegate, A
     let free = s.interval == nil && s.counter == nil
     let big: String
     if free {
-      big = s.target ?? ""
+      // Free ERG: its target. Another app on the trainer: the ride's clock.
+      big = s.target ?? clock(riding ? s.started.map { nowS - $0 } ?? s.elapsed : s.elapsed)
     } else if riding, let end = s.intervalEnd {
       big = clock(end - nowS)
     } else {
       big = clock(s.intervalLeft)
     }
     text(big, font(88, .bold), .white, at: CGPoint(x: pad, y: 66))
-    let caption = s.phase == "paused" ? "Paused" : free ? "target" : "left in interval"
+    let caption = s.phase == "paused" ? "Paused" : free ? (s.target == nil ? "ride time" : "target") : "left in interval"
     text(caption, font(24, .medium), s.phase == "paused" ? amber : dim, at: CGPoint(x: pad, y: 170))
 
     // Power against the target, with which way to go.

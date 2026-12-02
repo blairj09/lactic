@@ -28,6 +28,9 @@ enum RideActivity {
 
   static func show(_ json: String) async throws {
     #if canImport(ActivityKit) && os(iOS)
+    // The floating window shows the same ride (and opens by itself once Lactic is left), whether
+    // the web view or the computer's ride beacon sent it.
+    RidePip.shared.update(json)
     guard #available(iOS 16.2, *) else { return }
     var state = try JSONDecoder().decode(LacticRideAttributes.ContentState.self, from: Data(json.utf8))
     let running = Activity<LacticRideAttributes>.activities
@@ -98,6 +101,7 @@ enum RideActivity {
 
   static func end(linger: Bool) async {
     #if canImport(ActivityKit) && os(iOS)
+    RidePip.shared.stop()
     guard #available(iOS 16.2, *) else { return }
     for activity in Activity<LacticRideAttributes>.activities {
       await activity.end(nil, dismissalPolicy: linger ? .after(Date().addingTimeInterval(120)) : .immediate)
@@ -109,10 +113,6 @@ enum RideActivity {
 extension LacticPhonePlugin {
   @objc public func rideActivity(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(RideActivityArgs.self)
-    #if canImport(ActivityKit) && os(iOS)
-    // The floating window shows the same ride, and opens by itself once Lactic is left.
-    RidePip.shared.update(args.json)
-    #endif
     // The computer's ride showing here: from now on, keep it current while locked too.
     if args.json.contains("\"place\":\"") { RideBeacon.shared.start(askingAllowed: true) }
     Task {
@@ -127,9 +127,6 @@ extension LacticPhonePlugin {
 
   @objc public func endRideActivity(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(EndRideActivityArgs.self)
-    #if canImport(ActivityKit) && os(iOS)
-    RidePip.shared.stop()
-    #endif
     Task {
       await RideActivity.end(linger: args.linger ?? false)
       invoke.resolve()
