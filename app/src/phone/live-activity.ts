@@ -46,12 +46,33 @@ function scheduleAlerts(ride: LiveRide | null, now: number) {
     .finally(() => (alertsBusy = false));
 }
 
+/** The ride as last worded, for Android's floating window (pip-ride.tsx), which draws it in the web view. */
+let shown: LiveActivityState | null = null;
+let shownAt = 0;
+const watchers = new Set<() => void>();
+
+function setShown(next: LiveActivityState | null, now: number) {
+  // Often enough for the window's numbers, not on every pedal stroke.
+  if (next && shown && now - shownAt < 500 && next.phase === shown.phase && next.interval === shown.interval) return;
+  shown = next;
+  shownAt = now;
+  watchers.forEach((w) => w());
+}
+
+export function watchShownRide(cb: () => void): () => void {
+  watchers.add(cb);
+  return () => watchers.delete(cb);
+}
+
+export const shownRide = () => shown;
+
 /** The ride as it is now (null: no ride any more). `place` names the computer for its ride. */
 export function showRide(ride: LiveRide | null, place: string | null = null) {
   if (!isPhone()) return;
   const now = Date.now();
   scheduleAlerts(ride, now);
   const next = liveActivity(ride, now, place);
+  setShown(next, now);
   if (!next) {
     if (last) {
       const linger = last.phase === "done" || !!ride?.ended;

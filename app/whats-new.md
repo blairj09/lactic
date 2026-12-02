@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Phone: leave Lactic mid-ride and a small floating window keeps the ride on top of any app, a show playing full screen included: the interval and its countdown, your power against the target, the workout bar and what's next. Drag it anywhere or tuck it off the edge. On Android it needs Android 12 or newer.
 - Phone: a chime and buzz a few seconds before each change of target, even while you watch something in another app or the phone is locked. The Dynamic Island also shows your target with an arrow for which way to go. Change or turn off alerts in Settings → Phone.
 
 ## 0.3.11
