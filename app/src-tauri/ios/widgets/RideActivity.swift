@@ -293,12 +293,18 @@ struct RideLockScreen: View {
   var freeErg: some View {
     HStack(alignment: .bottom) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(state.target ?? "").font(.system(size: 40, weight: .semibold)).monospacedDigit()
-        HStack(spacing: 4) {
-          Text("target ·")
-          Elapsed(state: state)
+        if let target = state.target {
+          Text(target).font(.system(size: 40, weight: .semibold)).monospacedDigit()
+          HStack(spacing: 4) {
+            Text("target ·")
+            Elapsed(state: state)
+          }
+          .font(.caption).foregroundStyle(dim)
+        } else {
+          // Another app has the trainer: just the ride's clock.
+          Elapsed(state: state).font(.system(size: 40, weight: .semibold)).monospacedDigit()
+          Text("ride time").font(.caption).foregroundStyle(dim)
         }
-        .font(.caption).foregroundStyle(dim)
       }
       Spacer(minLength: 8)
       VStack(alignment: .trailing, spacing: 3) {

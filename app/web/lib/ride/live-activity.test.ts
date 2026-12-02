@@ -131,3 +131,16 @@ describe("when to nudge a locked phone for the computer's ride", () => {
     expect(nudgeDue(first, NOW, liveActivity(at(1905), NOW + NUDGE_EVERY)!, NOW + NUDGE_EVERY)).toBe(true);
   });
 });
+
+describe("free ride with another app on the trainer", () => {
+  it("shows the ride's clock, with no target and no intervals", () => {
+    const s = liveActivity(at(600, { appTrainer: true, targetWatts: null }), NOW)!;
+    expect(s.title).toBe("Free ride");
+    expect(s.target).toBeNull();
+    expect(s.interval).toBeNull();
+    expect(s.counter).toBeNull();
+    expect(s.tone).toBeNull();
+    expect(s.erg).toBeNull();
+    expect(s.started).toBe(Math.round(NOW / 1000 - 600));
+  });
+});

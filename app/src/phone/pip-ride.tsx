@@ -56,7 +56,7 @@ export function PipView({ ride, now }: { ride: LiveActivityState; now: number })
   const free = ride.interval === null && ride.counter === null;
   const tone = ride.tone ? TONE[ride.tone] : undefined;
   const dim = "rgba(255,255,255,0.62)";
-  const big = free ? (ride.target ?? "") : riding && ride.intervalEnd !== null ? clock(ride.intervalEnd - nowS) : clock(ride.intervalLeft);
+  const big = free ? (ride.target ?? clock(riding && ride.started !== null ? nowS - ride.started : ride.elapsed)) : riding && ride.intervalEnd !== null ? clock(ride.intervalEnd - nowS) : clock(ride.intervalLeft);
   const left = riding && ride.rideEnd !== null ? ride.rideEnd - nowS : ride.rideLeft;
   // The last seconds before a change: the edge lights up and Next stands out.
   const soon = riding && !free && ride.next !== null && ride.intervalEnd !== null && ride.intervalEnd - nowS <= 10;
@@ -81,7 +81,7 @@ export function PipView({ ride, now }: { ride: LiveActivityState; now: number })
         <div className="flex items-end justify-between">
           <div>
             <div style={{ fontSize: "27vh", fontWeight: 700 }}>{big}</div>
-            <div style={{ fontSize: "7.5vh", color: ride.phase === "paused" ? "#E5A93B" : dim }}>{ride.phase === "paused" ? "Paused" : free ? "target" : "left in interval"}</div>
+            <div style={{ fontSize: "7.5vh", color: ride.phase === "paused" ? "#E5A93B" : dim }}>{ride.phase === "paused" ? "Paused" : free ? (ride.target ? "target" : "ride time") : "left in interval"}</div>
           </div>
           <div className="text-right">
             {riding && ride.power !== null && (

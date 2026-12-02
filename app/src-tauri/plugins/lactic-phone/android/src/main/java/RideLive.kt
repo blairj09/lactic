@@ -449,7 +449,9 @@ class RideLiveService : Service() {
             val free = s.erg != null
             v.setViewVisibility(R.id.dot, if (s.step != null) View.VISIBLE else View.GONE)
             v.setInt(R.id.dot, "setColorFilter", zone(s.step, night))
-            v.setTextViewText(R.id.interval, if (free) "Target" else s.interval ?: "")
+            // No interval and no ERG target: another app (Zwift) has the trainer, so just the clock.
+            val clockOnly = !free && s.interval == null && s.counter == null
+            v.setTextViewText(R.id.interval, if (free) "Target" else s.interval ?: s.title)
             if (free) {
                 v.setViewVisibility(R.id.clock, View.GONE)
                 v.setViewVisibility(R.id.clock_text, View.VISIBLE)
@@ -457,7 +459,7 @@ class RideLiveService : Service() {
                 v.setTextViewText(R.id.cap, "free ride")
             } else {
                 clockInto(v, R.id.clock, R.id.clock_text, s, night)
-                v.setTextViewText(R.id.cap, listOfNotNull("left", s.counter?.replaceFirstChar { it.lowercase() }).joinToString(" · "))
+                v.setTextViewText(R.id.cap, if (clockOnly) "ride time" else listOfNotNull("left", s.counter?.replaceFirstChar { it.lowercase() }).joinToString(" · "))
             }
             val power = if (stale || s.phase != "riding") null else s.power
             v.setTextViewText(R.id.power, power?.toString() ?: "–")
