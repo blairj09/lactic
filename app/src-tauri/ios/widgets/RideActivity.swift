@@ -30,6 +30,22 @@ extension RideState {
     }
   }
 
+  /// ▲ push harder, ▼ ease off, ✓ on it.
+  var toneArrow: String {
+    switch tone {
+    case "under": return "▲"
+    case "over": return "▼"
+    case "on": return "✓"
+    default: return ""
+    }
+  }
+  /// The target's watts for the compact island ("280"), when it's a single number; a range doesn't fit.
+  var compactTarget: String? {
+    guard let target, tone != nil, target.hasSuffix(" W") else { return nil }
+    let watts = String(target.dropLast(2))
+    return watts.allSatisfy(\.isNumber) ? watts : nil
+  }
+
   static func date(_ s: Double?) -> Date? { s.map { Date(timeIntervalSince1970: $0) } }
   var intervalEndDate: Date? { Self.date(intervalEnd) }
   var rideEndDate: Date? { Self.date(rideEnd) }
@@ -309,12 +325,18 @@ struct CompactLeading: View {
     HStack(spacing: 5) {
       ZoneSquare(step: state.step, size: 9)
       if state.riding, !stale, let power = state.power {
-        Text("\(power) W").foregroundStyle(state.toneColor)
+        if let goal = state.compactTarget {
+          // Which way to go, readable without the color: ▲ push harder, ▼ ease off, ✓ on it.
+          Text("\(power) \(state.toneArrow)").foregroundStyle(state.toneColor)
+          Text(goal).foregroundStyle(dim).fontWeight(.medium)
+        } else {
+          Text("\(power) W").foregroundStyle(state.toneColor)
+        }
       } else if state.phase != "riding" {
         Text(state.phase == "done" ? "Done" : state.phase == "paused" ? "Paused" : "Ready").foregroundStyle(state.phase == "paused" ? amber : .white)
       }
     }
-    .font(.caption.weight(.semibold)).monospacedDigit()
+    .font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
   }
 }
 

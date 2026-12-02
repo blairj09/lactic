@@ -6,6 +6,8 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Phone: a chime and buzz a few seconds before each change of target, even while you watch something in another app or the phone is locked. The Dynamic Island also shows your target with an arrow for which way to go. Change or turn off alerts in Settings → Phone.
+
 ## 0.3.11
 
 - No smart trainer? A planned workout now starts with just a power meter. Lactic shows the targets and counts down the intervals, and you set the resistance yourself. FTP tests still need a trainer.

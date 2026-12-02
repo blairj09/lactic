@@ -19,6 +19,7 @@ permissions = [
   "allow-save-widget",
   "allow-ride-activity",
   "allow-end-ride-activity",
+  "allow-ride-alerts",
   "allow-web-auth",
   "allow-ble-available",
   "allow-ble-scan",

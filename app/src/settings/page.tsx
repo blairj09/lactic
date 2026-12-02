@@ -34,7 +34,7 @@ import { ExperimentsSetting } from "./experiments";
 import { features } from "@/lib/features";
 import { SettingsShell, type SettingBlock } from "./shell";
 import { isDesktop, isPhone, phoneHealthName, phoneWord } from "~/platform/native";
-import { ComputerLink, PairPhone, PhoneHealth } from "~/phone/settings";
+import { ComputerLink, IntervalAlertSetting, PairPhone, PhoneHealth } from "~/phone/settings";
 import { phoneStatus } from "~/phone/plugin";
 import { ftpSourceLine } from "@/lib/engine/provenance";
 import { localDate } from "@/lib/engine/activity";
@@ -250,6 +250,16 @@ export default async function SettingsPage() {
       node: (
         <Section id="computer" title="Your computer" description={`It keeps the main copy of everything. This ${phoneWord()} syncs with it.`}>
           <ComputerLink />
+        </Section>
+      ),
+    },
+    isPhone() && {
+      key: "interval-alerts",
+      section: "phone",
+      text: "Interval alerts sound vibration chime buzz notification change of target warn background Netflix video",
+      node: (
+        <Section id="interval-alerts" title="Interval alerts" description="Before each change of target, even with another app open.">
+          <IntervalAlertSetting />
         </Section>
       ),
     },

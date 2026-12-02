@@ -80,6 +80,13 @@ class KeysArgs {
 }
 
 @InvokeArg
+@JsonIgnoreProperties(ignoreUnknown = true)
+class RideAlertsArgs {
+    var alerts: List<IntervalAlertArg> = emptyList()
+    var mode: String = "sound"
+}
+
+@InvokeArg
 class RideActivityArgs {
     var json: String = ""
 }
@@ -346,6 +353,14 @@ class LacticPhonePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun endRideActivity(invoke: Invoke) {
         RideLiveService.end(invoke.parseArgs(EndRideActivityArgs::class.java).linger)
+        invoke.resolve()
+    }
+
+    /** Replaces the waiting interval alerts (IntervalAlerts.kt). Without notification permission they just don't show. */
+    @Command
+    fun rideAlerts(invoke: Invoke) {
+        val args = invoke.parseArgs(RideAlertsArgs::class.java)
+        IntervalAlerts.replace(ctx, args.alerts, args.mode)
         invoke.resolve()
     }
 

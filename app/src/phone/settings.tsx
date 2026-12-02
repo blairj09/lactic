@@ -3,7 +3,8 @@
 
 import { useEffect, useState } from "react";
 import { renderSVG } from "uqr";
-import { button, Pill, Result } from "@/components/ui";
+import { button, Pill, Result, Segmented } from "@/components/ui";
+import { ALERT_LEAD_PREF, ALERT_LEADS, ALERT_MODE_PREF, readLead, readMode, type AlertMode } from "@/lib/ride/interval-alerts";
 import { localDate } from "@/lib/engine/activity";
 import { invoke, listen, openExternal, os, phoneHealthName, phoneWord } from "~/platform/native";
 import { getSetting, setSetting } from "~/settings/store";
@@ -462,4 +463,62 @@ export function PhoneHealth() {
       {result && <Result ok={result.ok}>{result.message}</Result>}
     </div>
   );
+}
+
+/** Interval alerts: a chime and buzz before each change of target, over any app (interval-alerts.ts). */
+export function IntervalAlertSetting() {
+  const [mode, setMode] = useState<AlertMode | null>(null);
+  const [lead, setLead] = useState<number | null>(null);
+  useEffect(() => {
+    setMode(readMode(readLocal(ALERT_MODE_PREF)));
+    setLead(readLead(readLocal(ALERT_LEAD_PREF)));
+  }, []);
+  // iOS can't buzz for a notification without its sound: there it's a quiet banner.
+  const quiet = os() === "ios" ? "Banner only" : "Vibration only";
+  return (
+    <div className="space-y-3 sm:col-span-2">
+      <Segmented
+        label="Interval alerts"
+        fill
+        options={[
+          { value: "sound" as AlertMode, label: "Sound and vibration" },
+          { value: "vibrate" as AlertMode, label: quiet },
+          { value: "off" as AlertMode, label: "Off" },
+        ]}
+        value={mode}
+        onChange={(v) => {
+          setMode(v);
+          writeLocal(ALERT_MODE_PREF, v);
+        }}
+      />
+      {mode !== "off" && (
+        <div className="space-y-2">
+          <span className="block text-sm font-medium">Warn me</span>
+          <Segmented
+            label="Warn me"
+            options={ALERT_LEADS.map((s) => ({ value: s as number, label: `${s} s before` }))}
+            value={lead}
+            onChange={(v) => {
+              setLead(v);
+              writeLocal(ALERT_LEAD_PREF, String(v));
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function readLocal(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocal(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {}
 }
