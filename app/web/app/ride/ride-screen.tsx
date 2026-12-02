@@ -50,6 +50,8 @@ import { RidingOnComputer, useComputerRide, type AwayRide } from "~/phone/remote
 import { useKeepAwake } from "~/platform/keep-awake";
 import { APP_START_EVENT, useTrainingApp } from "~/ride/app-start";
 import { isDesktop, isPhone } from "~/platform/native";
+import { useWatchHeart } from "~/ride/watch-heart";
+import { HEART_SOURCE_PREF, readHeartSource } from "@/lib/ble/heart-source";
 import { isDemo } from "~/demo/flag";
 import type { TracePoint } from "./workout-chart";
 import WorkoutEditor from "./workout-editor";
@@ -203,7 +205,12 @@ function RideOnThisDevice({
   today?: string;
 }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const hub = useMemo(() => givenHub ?? new SensorHub(), []);
+  const hub = useMemo(() => {
+    const h = givenHub ?? new SensorHub();
+    // Before the sensor panel restores the strap: with the Apple Watch picked, it stays unpaired.
+    h.setHeartSource(readHeartSource(readPref(HEART_SOURCE_PREF)));
+    return h;
+  }, []);
   const trial = !!onFinished;
   // Today's plan or the suggested ride: whichever is picked is the "planned" session everything else loads.
   const [todayPick, setTodayPick] = useState<TodayPick>("plan");
@@ -1075,6 +1082,8 @@ function RideOnThisDevice({
     adapt: adaptNotice(),
     fields: { pages: ridePages, overlay: overlayPages, page: fieldPage, values: fieldValues },
   };
+  // Heart rate from the Apple Watch, when picked: started with the ride, through the iPhone.
+  useWatchHeart(hub, data, setError);
 
   /**
    * Turns ERG on (the target goes back to the trainer at the next tick) or off (a road at the grade).
@@ -1142,7 +1151,7 @@ function RideOnThisDevice({
   usePageKeys(typeof window === "undefined" ? null : window, pageCount > 1 && !editingFields ? stepPage : undefined);
 
   const controls: PlayerControls = {
-    canPlay: canStart || (appTrainer && !!state.connected.heartRate),
+    canPlay: canStart || (appTrainer && (!!state.connected.heartRate || state.heartSource === "watch")),
     playNeeds: startNeeds(startRide),
     onPage: stepPage,
     onPlayPause: () => (running ? pause() : start()),

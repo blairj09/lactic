@@ -49,6 +49,11 @@ export function remoteActivity(): LiveActivityState | null {
   return live ? liveActivity(live.data, Date.now()) : null;
 }
 
+/** The Ride page is open here. */
+export function rideOpen(): boolean {
+  return live !== null;
+}
+
 /** What the phone's remote shows: the ride as the overlay gets it, with a thinned trace. */
 export function remoteRide(): OverlayPayload | null {
   if (!live) return null;

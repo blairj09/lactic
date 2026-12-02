@@ -21,6 +21,9 @@ import { POWER_SOURCE_PREF, isWebBluetoothAvailable, type PowerSource } from "@/
 import PairSheet from "@/components/pair-sheet";
 import { Notice, Pill, Segmented, button, input } from "@/components/ui";
 import { useFeatures } from "@/lib/use-features";
+import { HEART_SOURCE_PREF, readHeartSource, type HeartSource } from "@/lib/ble/heart-source";
+import { appleWatchAvailable, pickHeartSource } from "~/ride/watch-heart";
+import { isPhone } from "~/platform/native";
 
 type Row = { saved?: RememberedDevice; silent: boolean };
 type Check = { state: "checking" } | { state: "ok" } | { state: "failed"; message: string };
@@ -45,6 +48,9 @@ export default function BluetoothDevices() {
   const [renaming, setRenaming] = useState<{ key: DeviceKey; value: string } | null>(null);
   const [forgetting, setForgetting] = useState<DeviceKey | null>(null);
   const [powerSource, setPowerSource] = useState<PowerSource>("trainer");
+  const [heartSource, setHeartSource] = useState<HeartSource>("strap");
+  /** An Apple Watch can be offered as the heart rate. */
+  const [appleWatch, setAppleWatch] = useState(false);
 
   const load = useCallback(async () => {
     const next: Partial<Record<DeviceKey, Row>> = {};
@@ -60,7 +66,9 @@ export default function BluetoothDevices() {
     setSilent(canReconnectSilently());
     try {
       setPowerSource(localStorage.getItem(POWER_SOURCE_PREF) === "powerMeter" ? "powerMeter" : "trainer");
+      setHeartSource(readHeartSource(localStorage.getItem(HEART_SOURCE_PREF)));
     } catch {}
+    void appleWatchAvailable().then(setAppleWatch);
     load();
     const refresh = () => void load();
     window.addEventListener(DEVICES_CHANGED, refresh);
@@ -87,7 +95,13 @@ export default function BluetoothDevices() {
     }
   };
 
+  const pickHeart = (source: HeartSource) => {
+    setHeartSource(source);
+    pickHeartSource(null, source);
+  };
+
   const pair = async (kind: DeviceKind) => {
+    if (kind.key === "heartRate") pickHeart("strap");
     try {
       const device = await navigator.bluetooth.requestDevice(kind.request);
       rememberDevice(kind.key, device);
@@ -246,7 +260,27 @@ export default function BluetoothDevices() {
         </p>
       </div>
 
-      <PairSheet kind={pairing} onFind={pair} onClose={() => setPairing(null)} />
+      {(appleWatch || heartSource === "watch") && (
+        <div className="space-y-2 border-t border-line pt-5">
+          <div className="text-sm font-medium">Heart rate from</div>
+          <Segmented
+            label="Heart rate from"
+            options={[
+              { value: "strap" as const, label: "Strap or sport watch" },
+              { value: "watch" as const, label: "Apple Watch" },
+            ]}
+            value={heartSource}
+            onChange={pickHeart}
+          />
+          <p className="text-sm text-muted">
+            {heartSource === "watch"
+              ? `The Watch starts a workout when your ride starts${isPhone() ? "" : " and sends heart rate through Lactic on your iPhone, over your Wi-Fi"}.`
+              : "Rides use the heart rate strap, or a sport watch that broadcasts heart rate."}
+          </p>
+        </div>
+      )}
+
+      <PairSheet kind={pairing} onFind={pair} onClose={() => setPairing(null)} onUseWatch={appleWatch ? () => pickHeart("watch") : undefined} />
     </div>
   );
 }

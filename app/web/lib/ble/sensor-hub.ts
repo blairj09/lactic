@@ -13,6 +13,7 @@ import {
   type CyclingPowerMeasurement,
 } from "./protocol";
 import { deviceKind } from "./catalog";
+import { WATCH_STALE_MS, type HeartSource, type WatchStatus } from "./heart-source";
 import { connectGatt, findRemembered, forgetDevice, rememberDevice, remembered } from "./devices";
 import { PowerMatch } from "./power-match";
 
@@ -65,6 +66,10 @@ export interface SensorState {
   trainerStatus: string;
   /** Most recent R-R intervals in ms, newest last. */
   rrIntervalsMs: number[];
+  /** Heart rate from a Bluetooth strap (or a watch that broadcasts like one), or from an Apple Watch. */
+  heartSource: HeartSource;
+  /** The Apple Watch's part, with heartSource "watch"; "off" otherwise. */
+  watch: WatchStatus;
   /**
    * Another app (Zwift, Rouvy) drives the trainer, so Lactic only reads it. No control
    * request, ERG target or grade ever goes to the trainer while this is on.
@@ -99,6 +104,8 @@ export class SensorHub {
     rrIntervalsMs: [],
     powerSource: "trainer",
     handsOff: false,
+    heartSource: "strap",
+    watch: "off",
   };
   private listeners = new Set<() => void>();
   private devices: Partial<Record<SensorKind, BluetoothDevice>> = {};
@@ -122,6 +129,8 @@ export class SensorHub {
   private grade?: number;
   /** Stops listening for a sensor that hasn't come back yet, per kind. */
   private waits: Partial<Record<SensorKind, () => void>> = {};
+  /** Clears the Watch's heart rate once it stops coming. */
+  private watchStale?: ReturnType<typeof setTimeout>;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -178,6 +187,44 @@ export class SensorHub {
     return this.usePowerMeter ? this.match.target(watts) : watts;
   }
 
+  /**
+   * Heart rate from a strap or from an Apple Watch. The Watch stands in for the strap: picking it
+   * lets the strap go (and it isn't reconnected), picking the strap stops listening to the Watch.
+   */
+  setHeartSource(source: HeartSource) {
+    if (source === this.state.heartSource) return;
+    clearTimeout(this.watchStale);
+    if (source === "watch") {
+      if (this.devices.heartRate) this.disconnect("heartRate");
+      this.stopWaiting("heartRate");
+      this.update({ heartSource: source, watch: "ready", heartRate: undefined, rrIntervalsMs: [] });
+    } else {
+      this.update({ heartSource: source, watch: "off", heartRate: undefined, rrIntervalsMs: [] });
+    }
+  }
+
+  /** The Watch was asked to start for this ride. */
+  watchStarting() {
+    if (this.state.heartSource !== "watch" || this.state.watch === "live") return;
+    this.update({ watch: "starting" });
+  }
+
+  /** A heart rate from the Apple Watch. */
+  watchHeartRate(bpm: number) {
+    if (this.state.heartSource !== "watch" || !Number.isFinite(bpm) || bpm <= 0) return;
+    clearTimeout(this.watchStale);
+    this.watchStale = setTimeout(() => {
+      if (this.state.heartSource === "watch") this.update({ watch: "waiting", heartRate: undefined });
+    }, WATCH_STALE_MS);
+    this.update({ watch: "live", heartRate: Math.round(bpm) });
+  }
+
+  /** The ride is over: the Watch goes back to waiting for the next one. */
+  watchDone() {
+    clearTimeout(this.watchStale);
+    if (this.state.heartSource === "watch") this.update({ watch: "ready", heartRate: undefined });
+  }
+
   /** The user's name for the sensor from Settings, else what it advertises. */
   private nameOf(kind: SensorKind, device: BluetoothDevice) {
     const saved = remembered(kind);
@@ -194,6 +241,7 @@ export class SensorHub {
   /** Shows remembered sensors by name before they connect. Call once in the browser. */
   loadRemembered() {
     for (const kind of Object.keys(SENSOR_SERVICE) as SensorKind[]) {
+      if (kind === "heartRate" && this.state.heartSource === "watch") continue;
       const saved = remembered(kind);
       if (saved && this.state.links[kind].status === "idle") this.setLink(kind, { status: "idle", name: saved.name });
     }
@@ -208,6 +256,7 @@ export class SensorHub {
     await Promise.all(
       (Object.keys(SENSOR_SERVICE) as SensorKind[]).map(async (kind) => {
         if (this.state.links[kind].status !== "idle") return;
+        if (kind === "heartRate" && this.state.heartSource === "watch") return;
         const device = await findRemembered(kind);
         if (!device) return;
         try {
@@ -390,7 +439,7 @@ export class SensorHub {
 
   private onHeartRate(value: DataView) {
     const hr = parseHeartRate(value);
-    if (!hr) return;
+    if (!hr || this.state.heartSource === "watch") return;
     const rr = hr.rrIntervalsMs.length ? [...this.state.rrIntervalsMs, ...hr.rrIntervalsMs].slice(-RR_BUFFER) : this.state.rrIntervalsMs;
     this.update({ heartRate: hr.bpm, rrIntervalsMs: rr });
   }

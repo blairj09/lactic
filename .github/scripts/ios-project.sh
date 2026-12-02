@@ -38,7 +38,7 @@ for t in LacticWidgets LacticWatch LacticWatchWidgets; do rm -rf "${gen:?}/$t" &
 cp src-tauri/ios/widgets/iPhone.swift src-tauri/ios/widgets/Fields.swift "$gen/LacticWidgets/"
 # The ride's Live Activity, with the attributes type the app's plugin hands iOS (the same file on both sides).
 cp src-tauri/ios/widgets/RideActivity.swift src-tauri/plugins/lactic-phone/ios/Sources/RideActivityAttributes.swift "$gen/LacticWidgets/"
-cp src-tauri/ios/watch/App.swift "$gen/LacticWatch/"
+cp src-tauri/ios/watch/App.swift src-tauri/ios/watch/Ride.swift "$gen/LacticWatch/"
 cp src-tauri/ios/watch/Widgets.swift "$gen/LacticWatchWidgets/"
 # The Watch app's icon: Lactic's, one 1024 px image that watchOS sizes itself.
 icon="$gen/LacticWatch/Assets.xcassets/AppIcon.appiconset"

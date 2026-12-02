@@ -1,6 +1,6 @@
 // The computer's side of a paired iPhone, for what Rust (phone.rs) hands to the web layer: Apple
-// Health that a background wake on the phone read and sent straight here, and the phone's remote
-// for a ride on this computer. Rows the phone sends in a sync are applied by Rust; this just
+// Health that a background wake on the phone read and sent straight here, the phone's remote
+// for a ride on this computer, and the Apple Watch's heart rate for that ride. Rows the phone sends in a sync are applied by Rust; this just
 // refreshes the screens.
 
 import { ingestHealth, IPHONE_SETTING, type IphoneHealth } from "~/integrations/apple-health";
@@ -9,7 +9,8 @@ import { invoke, isDesktop, isPhone, listen } from "~/platform/native";
 import { applySharedPrefs } from "~/settings/shared-prefs";
 import { getSetting, setSetting } from "~/settings/store";
 import { revalidatePath } from "~/shims/next-cache";
-import { remoteActivity, remoteRide, runRemoteControl } from "~/ride/remote";
+import { remoteActivity, remoteRide, rideOpen, runRemoteControl } from "~/ride/remote";
+import { fromPhone, wantsWatch } from "~/ride/watch-heart";
 import type { ControlMessage } from "~/ride/channel";
 import { logEvent } from "~/support/log";
 
@@ -31,7 +32,15 @@ export function startPhoneBridge(): () => void {
           // only counts if the workout really is at its end (not paused short of it since).
           const due = !req.body.whenFinished || remoteRide()?.data.finished === true;
           if (control && due && runRemoteControl(control)) await new Promise((r) => setTimeout(r, 150));
-          await invoke("phone_respond", { requestId: req.requestId, result: { ride: remoteRide(), activity: remoteActivity() }, error: null });
+          await invoke("phone_respond", { requestId: req.requestId, result: { ride: remoteRide(), activity: remoteActivity(), watch: wantsWatch() }, error: null });
+          return;
+        }
+        // The Apple Watch's heart rate for the ride here, about once a second (WatchRide.swift).
+        // Answered with the lock screen's view of the ride, which the Watch shows too; the whole
+        // ride would be too much every second.
+        if (req.kind === "heartRate") {
+          const watch = fromPhone(req.body.bpm);
+          await invoke("phone_respond", { requestId: req.requestId, result: { ride: rideOpen() ? {} : null, activity: remoteActivity(), watch }, error: null });
           return;
         }
         if (req.kind !== "health") throw new Error(`Unknown request ${req.kind}`);

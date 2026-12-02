@@ -1,29 +1,32 @@
-// How to get heart rate from a watch: Lactic reads the standard Bluetooth heart rate signal, which
-// many sport watches can send but Apple Watch and Wear OS watches only send through an extra app.
+"use client";
 
-const WATCHES: { name: string; how: string }[] = [
-  { name: "Garmin", how: "Open the controls menu (hold the light button) and choose Broadcast Heart Rate. Some older models only broadcast over ANT+, which Lactic can't read." },
-  { name: "Polar", how: "Turn on Share HR with other devices from the quick menu or the training view, depending on the model." },
-  { name: "Coros", how: "Turn on Heart Rate Broadcast in the watch's settings or toolbox." },
-  { name: "Suunto, Wahoo and others", how: "Look for heart rate broadcast in the watch's settings. Newer models send it over Bluetooth." },
-  { name: "WHOOP", how: "Turn on Heart Rate Broadcast in the WHOOP app's device settings." },
-  { name: "Apple Watch", how: "It doesn't broadcast by itself. A broadcast app from the App Store, such as HeartCast or BlueHeart, makes it show up like a strap." },
-  { name: "Pixel Watch, Galaxy Watch and other Wear OS", how: "They don't broadcast by themselves either. Search the Play Store on the watch for a heart rate broadcast app." },
-];
+// How to get heart rate from a sport watch: many can send the standard Bluetooth heart rate signal,
+// and then Lactic reads them like a strap. One chip per brand; picking one shows its steps.
+
+import { useState } from "react";
+import { SPORT_WATCHES } from "@/lib/ble/heart-source";
 
 export function WatchHeartRateHelp() {
+  const [open, setOpen] = useState<string | null>(null);
+  const watch = SPORT_WATCHES.find((w) => w.name === open);
   return (
-    <details className="space-y-3 text-sm">
-      <summary className="cursor-pointer text-muted">Using a watch instead of a strap?</summary>
-      <p className="text-muted">Turn on heart rate broadcast on the watch, keep it close to the computer, and it shows up here like a strap.</p>
-      <ul className="space-y-2">
-        {WATCHES.map((w) => (
-          <li key={w.name}>
-            <span className="font-medium">{w.name}:</span> <span className="text-muted">{w.how}</span>
-          </li>
+    <div className="space-y-2 text-sm">
+      <p className="text-muted">Using a sport watch? Turn on heart rate broadcast, and it shows up like a strap.</p>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Sport watches">
+        {SPORT_WATCHES.map((w) => (
+          <button
+            key={w.name}
+            type="button"
+            aria-pressed={open === w.name}
+            onClick={() => setOpen(open === w.name ? null : w.name)}
+            className={`rounded-md px-2 py-0.5 text-xs transition-colors ${open === w.name ? "bg-accent text-white" : "bg-raised text-muted hover:text-ink"}`}
+          >
+            {w.name}
+          </button>
         ))}
-      </ul>
+      </div>
+      {watch && <p className="text-muted">{watch.how}</p>}
       <p className="text-faint">Wrist readings lag a few seconds behind a chest strap, so short intervals look smoother than they were.</p>
-    </details>
+    </div>
   );
 }

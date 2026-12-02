@@ -1,7 +1,8 @@
 # Adds Lactic's widgets and Watch app to the Xcode project that `tauri ios init` generated:
 # - LacticWidgets: the iPhone's home and lock screen widgets (app/src-tauri/ios/widgets), embedded
 #   in the app.
-# - LacticWatch: the Apple Watch app (app/src-tauri/ios/watch/App.swift), embedded in the app, with
+# - LacticWatch: the Apple Watch app (app/src-tauri/ios/watch/App.swift and Ride.swift), embedded in
+#   the app, with Apple Health for the heart rate during a ride, and
 # - LacticWatchWidgets: its Smart Stack widget and complications (app/src-tauri/ios/watch/Widgets.swift).
 # All share the App Group the snapshot goes through: group.<the app's bundle id>, so
 # group.fit.lactic.app for Lactic and group.fit.lactic.modular for the Lactic Modular testing app. ios-project.sh copies the sources into the
@@ -37,7 +38,7 @@ version_script = {
   SH
 }
 
-target = lambda do |name, type:, platform:, os:, id:, info: {}, settings: {}, dependencies: []|
+target = lambda do |name, type:, platform:, os:, id:, info: {}, settings: {}, dependencies: [], entitlements: {}|
   {
     "type" => type,
     "platform" => platform,
@@ -53,7 +54,7 @@ target = lambda do |name, type:, platform:, os:, id:, info: {}, settings: {}, de
     },
     "entitlements" => {
       "path" => "#{name}/#{name}.entitlements",
-      "properties" => { "com.apple.security.application-groups" => [GROUP] },
+      "properties" => { "com.apple.security.application-groups" => [GROUP] }.merge(entitlements),
     },
     "settings" => {
       "base" => {
@@ -93,7 +94,15 @@ targets["LacticWatchWidgets"] = target.call("LacticWatchWidgets",
 
 targets["LacticWatch"] = target.call("LacticWatch",
   type: "application", platform: "watchOS", os: "10.0", id: "#{bundle_id}.watchkitapp",
-  info: { "WKApplication" => true, "WKCompanionAppBundleIdentifier" => bundle_id },
+  info: {
+    "WKApplication" => true,
+    "WKCompanionAppBundleIdentifier" => bundle_id,
+    # A ride with the Watch's heart rate runs as a workout (Ride.swift), which keeps it going wrist down.
+    "WKBackgroundModes" => ["workout-processing"],
+    "NSHealthShareUsageDescription" => "Lactic reads your heart rate during a ride and sends it to the ride on your iPhone or computer.",
+    "NSHealthUpdateUsageDescription" => "Lactic runs a cycling workout on your Watch during a ride to measure your heart rate. Lactic on your iPhone saves the ride to Health.",
+  },
+  entitlements: { "com.apple.developer.healthkit" => true, "com.apple.developer.healthkit.access" => [] },
   settings: {
     "TARGETED_DEVICE_FAMILY" => "4",
     "ASSETCATALOG_COMPILER_APPICON_NAME" => "AppIcon",
@@ -103,6 +112,7 @@ targets["LacticWatch"] = target.call("LacticWatch",
     { "target" => "LacticWatchWidgets", "embed" => true, "codeSign" => true },
     { "sdk" => "WatchConnectivity.framework" },
     { "sdk" => "WidgetKit.framework" },
+    { "sdk" => "HealthKit.framework" },
   ])
 
 (app["dependencies"] ||= []) << { "target" => "LacticWidgets", "embed" => true, "codeSign" => true }
