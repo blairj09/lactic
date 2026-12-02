@@ -756,9 +756,11 @@ final class RideEnd: NSObject, UNUserNotificationCenterDelegate {
     UserDefaults.standard.removeObject(forKey: Self.atPref)
   }
 
-  // Open: still show it, with its sound (the remote opens on the Extend panel as well).
+  // Open: still show it, with its sound (the remote opens on the Extend panel as well). Interval
+  // alerts too: they chime over the ride screen as they would over another app.
   func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-    done(notification.request.identifier == Self.id ? [.banner, .list, .sound] : [.banner, .list])
+    let id = notification.request.identifier
+    done(id == Self.id || id.hasPrefix(IntervalAlerts.prefix) ? [.banner, .list, .sound] : [.banner, .list])
   }
 
   func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
@@ -829,6 +831,7 @@ class LacticPhonePlugin: Plugin {
     WatchLink.shared.start()
     // No ride survives a restart: clear a Live Activity left behind by a force quit.
     RideActivity.watchForQuit()
+    IntervalAlerts.watchForQuit()
     // Keeps a computer ride's Live Activity current while locked (also on a Bluetooth relaunch).
     RideBeacon.shared.start(askingAllowed: false)
     // Every launch, including the ones iOS makes in the background for new Health data.

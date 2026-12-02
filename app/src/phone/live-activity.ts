@@ -9,9 +9,10 @@
 
 import { useEffect, useRef } from "react";
 import type { PlayerControls } from "@/app/ride/player";
+import { ALERT_LEAD_PREF, ALERT_MODE_PREF, alertsChanged, intervalAlerts, readLead, readMode, type AlertMode, type IntervalAlert } from "@/lib/ride/interval-alerts";
 import { liveActivity, worthSending, type LiveActivityState, type LiveRide } from "@/lib/ride/live-activity";
 import { isPhone } from "~/platform/native";
-import { endRideActivity, onRideControl, rideActivity } from "./plugin";
+import { endRideActivity, onRideControl, rideActivity, rideAlerts } from "./plugin";
 
 /** Even with nothing new, hand it over this often (ms), so it doesn't go stale while we can still hear the ride. */
 const REFRESH = 10_000;
@@ -19,11 +20,37 @@ const REFRESH = 10_000;
 let last: LiveActivityState | null = null;
 let lastAt = 0;
 let busy = false;
+let alertsSent: { mode: AlertMode; alerts: IntervalAlert[] } | null = null;
+let alertsBusy = false;
+
+function pref(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/** Hands the phone the interval alerts still ahead whenever they change (none: drops the waiting ones). */
+function scheduleAlerts(ride: LiveRide | null, now: number) {
+  if (alertsBusy) return;
+  const mode = readMode(pref(ALERT_MODE_PREF));
+  const alerts = ride
+    ? intervalAlerts({ workout: ride.workout, ftp: ride.ftp, position: ride.position, running: ride.running, free: !!ride.erg, finished: ride.finished, ended: ride.ended }, now, mode, readLead(pref(ALERT_LEAD_PREF)))
+    : [];
+  if (!alertsChanged(alertsSent, mode, alerts)) return;
+  alertsBusy = true;
+  rideAlerts(alerts, mode)
+    .then(() => (alertsSent = alerts.length ? { mode, alerts } : null))
+    .catch(() => {})
+    .finally(() => (alertsBusy = false));
+}
 
 /** The ride as it is now (null: no ride any more). `place` names the computer for its ride. */
 export function showRide(ride: LiveRide | null, place: string | null = null) {
   if (!isPhone()) return;
   const now = Date.now();
+  scheduleAlerts(ride, now);
   const next = liveActivity(ride, now, place);
   if (!next) {
     if (last) {

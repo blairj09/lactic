@@ -4,6 +4,7 @@
 
 import type { HealthWorkout } from "@/lib/engine/health-export";
 import type { EndAlert } from "@/lib/ride/end-alert";
+import type { AlertMode, IntervalAlert } from "@/lib/ride/interval-alerts";
 import type { LiveActivityState } from "@/lib/ride/live-activity";
 import type { WidgetSnapshot } from "@/lib/widget-snapshot";
 import { invoke } from "~/platform/native";
@@ -71,6 +72,11 @@ export const saveWidget = (snapshot: WidgetSnapshot) => call<void>("save_widget"
 
 /** Starts or updates the ride's Live Activity (lock screen and Dynamic Island). */
 export const rideActivity = (state: LiveActivityState) => call<void>("ride_activity", { json: JSON.stringify(state) });
+/**
+ * Replaces the waiting interval alerts with these (an empty list drops them all). Asks for
+ * notification permission the first time.
+ */
+export const rideAlerts = (alerts: IntervalAlert[], mode: AlertMode) => call<void>("ride_alerts", { alerts, mode });
 /** Ends it: at once, or after a couple of minutes when the workout was done. */
 export const endRideActivity = (linger: boolean) => call<void>("end_ride_activity", { linger });
 
