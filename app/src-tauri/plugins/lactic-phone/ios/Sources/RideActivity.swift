@@ -27,6 +27,8 @@ enum RideActivity {
   static let staleAfter: TimeInterval = 25
 
   static func show(_ json: String) async throws {
+    // A ride with the Watch's heart rate: the Watch shows the same.
+    WatchRide.shared.show(json)
     #if canImport(ActivityKit) && os(iOS)
     // The floating window shows the same ride (and opens by itself once Lactic is left), whether
     // the web view or the computer's ride beacon sent it.
@@ -100,6 +102,8 @@ enum RideActivity {
   }
 
   static func end(linger: Bool) async {
+    // The ride is over: so is the Watch's workout (a lingering end was a ride kept).
+    WatchRide.shared.finish(saved: linger)
     #if canImport(ActivityKit) && os(iOS)
     RidePip.shared.stop()
     guard #available(iOS 16.2, *) else { return }

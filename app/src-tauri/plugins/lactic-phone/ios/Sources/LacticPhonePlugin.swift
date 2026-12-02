@@ -829,6 +829,7 @@ class LacticPhonePlugin: Plugin {
     super.init()
     RideEnd.shared.start()
     WatchLink.shared.start()
+    WatchRide.shared.setUp(self)
     // No ride survives a restart: clear a Live Activity left behind by a force quit.
     RideActivity.watchForQuit()
     IntervalAlerts.watchForQuit()
@@ -979,6 +980,8 @@ class LacticPhonePlugin: Plugin {
       do {
         let reply = try await Link.send(&pairing, kind: args.kind, body: args.body, timeout: args.timeout ?? 60)
         PairingStore.save(pairing)
+        // The computer's ride may want the Watch's heart rate.
+        if args.kind == "ride" { WatchRide.shared.fromComputer(reply) }
         invoke.resolve(reply)
       } catch {
         invoke.reject(error.localizedDescription)

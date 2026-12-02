@@ -165,6 +165,7 @@ final class RideBeacon: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     do {
       reply = try await Link.send(&pairing, kind: "ride", body: .object([:]), timeout: 4)
       PairingStore.save(pairing)
+      WatchRide.shared.fromComputer(reply)
     } catch {
       return  // Out of reach: the countdowns keep ticking on what's there.
     }

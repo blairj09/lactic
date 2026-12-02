@@ -22,6 +22,8 @@ const COMMANDS: &[&str] = &[
     "ride_activity",
     "end_ride_activity",
     "ride_alerts",
+    "watch_status",
+    "watch_start",
     "web_auth",
     "ble_available",
     "ble_scan",

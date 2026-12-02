@@ -6,12 +6,23 @@ import type { LinkStatus, SensorHub, SensorKind, SensorState } from "@/lib/ble/s
 import { deviceKind } from "@/lib/ble/catalog";
 import PairSheet from "@/components/pair-sheet";
 import { Dash, button } from "@/components/ui";
+import { watchLine, type WatchStatus } from "@/lib/ble/heart-source";
+import { appleWatchAvailable, pickHeartSource } from "~/ride/watch-heart";
+import { isPhone } from "~/platform/native";
 
 const SENSORS: { kind: SensorKind; label: string; unit: string }[] = [
   { kind: "trainer", label: "Trainer", unit: "W" },
   { kind: "heartRate", label: "Heart rate", unit: "bpm" },
   { kind: "powerMeter", label: "Power meter", unit: "W" },
 ];
+
+const WATCH_DOT: Record<WatchStatus, string> = {
+  off: "bg-active",
+  ready: "bg-active",
+  starting: "bg-warning animate-pulse",
+  live: "bg-accent",
+  waiting: "bg-warning animate-pulse",
+};
 
 const DOT: Record<LinkStatus, string> = {
   idle: "bg-active",
@@ -59,6 +70,13 @@ export default function SensorPanel({
   const [pairing, setPairing] = useState<SensorKind | null>(null);
   const [silent, setSilent] = useState(true);
   const [expanded, setExpanded] = useState(false);
+  /** An Apple Watch can be offered as the heart rate. */
+  const [appleWatch, setAppleWatch] = useState(false);
+  const fromWatch = state.heartSource === "watch";
+
+  useEffect(() => {
+    void appleWatchAvailable().then(setAppleWatch);
+  }, []);
 
   useEffect(() => {
     setSilent(canReconnectSilently());
@@ -79,7 +97,8 @@ export default function SensorPanel({
 
   const connect = (kind: SensorKind) => {
     // First time: explain before Chrome's list appears. Remembered: go straight there.
-    if (!remembered(kind) && !state.links[kind].name) setPairing(kind);
+    if (kind === "heartRate" && fromWatch) setPairing(kind);
+    else if (!remembered(kind) && !state.links[kind].name) setPairing(kind);
     else run(kind, false);
   };
 
@@ -108,6 +127,13 @@ export default function SensorPanel({
       {note}
       <section aria-label="Sensors" className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg bg-surface px-5 py-3 text-sm">
         {SENSORS.map(({ kind, label }) => {
+          if (kind === "heartRate" && fromWatch)
+            return (
+              <span key={kind} className="flex items-center gap-2" aria-live="polite">
+                <span aria-hidden className={`size-2 shrink-0 rounded-full ${WATCH_DOT[state.watch]}`} />
+                <span className={state.watch === "live" ? undefined : "text-muted"}>{state.watch === "live" ? "Apple Watch" : state.watch === "ready" ? "Apple Watch · starts with your ride" : "Apple Watch waiting"}</span>
+              </span>
+            );
           const { status, name, waiting } = state.links[kind];
           if (status === "idle" && !name) return null;
           return (
@@ -138,6 +164,29 @@ export default function SensorPanel({
         )}
         <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg bg-line sm:grid-cols-3">
           {SENSORS.map(({ kind, label, unit }) => {
+            if (kind === "heartRate" && fromWatch)
+              return (
+                <div key={kind} className="flex items-center gap-4 bg-surface px-5 py-4">
+                  <span aria-hidden className={`size-2 shrink-0 rounded-full ${WATCH_DOT[state.watch]}`} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-sm font-medium">{label}</span>
+                      {state.watch === "live" && (
+                        <span className="num text-sm">
+                          {state.heartRate === undefined ? <Dash /> : Math.round(state.heartRate)}
+                          <span className="ml-1 text-muted">{unit}</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-sm text-muted" aria-live="polite">
+                      {watchLine(state.watch, isPhone())}
+                    </div>
+                  </div>
+                  <button className={button.small} onClick={() => setPairing(kind)}>
+                    Change
+                  </button>
+                </div>
+              );
             const { status, name, waiting } = state.links[kind];
             const busy = status === "connecting" || status === "reconnecting";
             const value = status === "connected" ? reading(kind) : undefined;
@@ -185,7 +234,15 @@ export default function SensorPanel({
         )}
       </section>
 
-      <PairSheet kind={sensor ? deviceKind(sensor.kind) : null} onFind={(k) => run(k.key as SensorKind, true)} onClose={() => setPairing(null)} />
+      <PairSheet
+        kind={sensor ? deviceKind(sensor.kind) : null}
+        onFind={(k) => {
+          if (k.key === "heartRate") pickHeartSource(hub, "strap");
+          void run(k.key as SensorKind, true);
+        }}
+        onClose={() => setPairing(null)}
+        onUseWatch={appleWatch || fromWatch ? () => pickHeartSource(hub, "watch") : undefined}
+      />
     </>
   );
 }

@@ -1,8 +1,10 @@
 // Lactic on the Apple Watch: last night's recovery and today's ride, as the iPhone app worded them.
 // The iPhone sends each new snapshot over WatchConnectivity (plugins/lactic-phone/ios/Sources/
 // Widgets.swift); this keeps it in the Watch's App Group for its Smart Stack widget and complications
-// (Widgets.swift) and shows it. Nothing is worked out here.
+// (Widgets.swift) and shows it. During a ride that takes its heart rate from the Watch, the ride
+// screens instead (Ride.swift). Nothing is worked out here.
 
+import HealthKit
 import SwiftUI
 import WatchConnectivity
 import WatchKit
@@ -12,10 +14,15 @@ import WidgetKit
 struct LacticWatchApp: App {
   @WKApplicationDelegateAdaptor private var delegate: WatchDelegate
   @StateObject private var model = WatchModel.shared
+  @StateObject private var ride = RideSession.shared
 
   var body: some Scene {
     WindowGroup {
-      RecoveryView(entry: model.entry)
+      if ride.active || ride.summary != nil {
+        RideView(session: ride)
+      } else {
+        RecoveryView(entry: model.entry)
+      }
     }
   }
 }
@@ -25,6 +32,11 @@ struct LacticWatchApp: App {
 final class WatchDelegate: NSObject, WKApplicationDelegate {
   func applicationDidFinishLaunching() {
     _ = WatchModel.shared
+  }
+
+  /// Lactic on the iPhone started a ride that takes its heart rate from here.
+  func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
+    Task { @MainActor in await RideSession.shared.start(workoutConfiguration) }
   }
 
   func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {

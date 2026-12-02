@@ -20,6 +20,8 @@ permissions = [
   "allow-ride-activity",
   "allow-end-ride-activity",
   "allow-ride-alerts",
+  "allow-watch-status",
+  "allow-watch-start",
   "allow-web-auth",
   "allow-ble-available",
   "allow-ble-scan",
