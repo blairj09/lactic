@@ -4,6 +4,7 @@
 
 import type { HealthWorkout } from "@/lib/engine/health-export";
 import type { EndAlert } from "@/lib/ride/end-alert";
+import type { DailyNotice } from "@/lib/daily-notices";
 import type { AlertMode, IntervalAlert } from "@/lib/ride/interval-alerts";
 import type { LiveActivityState } from "@/lib/ride/live-activity";
 import type { WidgetSnapshot } from "@/lib/widget-snapshot";
@@ -69,6 +70,13 @@ export const webAuth = (url: string, scheme: string) => call<{ url: string }>("w
 
 /** Hands the home and lock screen widgets today's snapshot (widget-snapshot.ts) and has them redraw. */
 export const saveWidget = (snapshot: WidgetSnapshot) => call<void>("save_widget", { json: JSON.stringify(snapshot) });
+
+/** Replaces the waiting morning and evening notifications with these (an empty list drops them). */
+export const scheduleDaily = (notices: DailyNotice[]) => call<void>("daily_notices", { notices });
+/** Asks for notification permission if the phone hasn't been asked yet. */
+export const noticesPermission = () => call<{ allowed: boolean }>("notices_permission");
+/** Whether the app was opened from a morning or evening notification since last asked. */
+export const dailyTapped = () => call<{ tapped: boolean }>("daily_tapped");
 
 /** Starts or updates the ride's Live Activity (lock screen and Dynamic Island). */
 export const rideActivity = (state: LiveActivityState) => call<void>("ride_activity", { json: JSON.stringify(state) });

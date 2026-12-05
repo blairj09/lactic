@@ -3,12 +3,15 @@
 
 import { useEffect, useState } from "react";
 import { renderSVG } from "uqr";
-import { button, Pill, Result, Segmented } from "@/components/ui";
+import { button, input, Pill, Result, Segmented } from "@/components/ui";
+import { SwitchRow } from "@/components/switch";
+import type { NoticeKind } from "@/lib/daily-notices";
 import { ALERT_LEAD_PREF, ALERT_LEADS, ALERT_MODE_PREF, readLead, readMode, type AlertMode } from "@/lib/ride/interval-alerts";
 import { localDate } from "@/lib/engine/activity";
 import { invoke, listen, openExternal, os, phoneHealthName, phoneWord } from "~/platform/native";
 import { getSetting, setSetting } from "~/settings/store";
 import { connectHealth, healthError, syncPhoneHealth, WRITE_RIDES } from "./health";
+import { readNotices, saveNotices, type NoticeSettings } from "./notices";
 import { updateWidget, WIDGET_STATUS, type WidgetStatus } from "./widget";
 import { onLinkState, resetLink, syncWithComputer, type LinkState } from "./link";
 import { pair, phoneStatus, readable, send, unpair, type PhoneStatus } from "./plugin";
@@ -521,4 +524,45 @@ function writeLocal(key: string, value: string) {
   try {
     localStorage.setItem(key, value);
   } catch {}
+}
+
+// --- morning and evening notifications (notices.ts) -------------------------------------------------
+
+const NOTICE_ROWS: { kind: NoticeKind; label: string; hint: string }[] = [
+  { kind: "morning", label: "Morning", hint: "Recovery and today's workout" },
+  { kind: "reminder", label: "Workout reminder", hint: "If today's workout isn't done" },
+  { kind: "lastCall", label: "Last call", hint: "One more nudge later on" },
+];
+
+export function NoticeSettingsRows() {
+  const [s, setS] = useState<NoticeSettings | null>(null);
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => void readNotices().then(setS), []);
+  if (!s) return null;
+  const change = async (kind: NoticeKind, part: Partial<NoticeSettings[NoticeKind]>) => {
+    const next = { ...s, [kind]: { ...s[kind], ...part } };
+    setS(next);
+    const allowed = await saveNotices(next, part.on === true).catch(() => false);
+    setBlocked(!allowed);
+    void updateWidget();
+  };
+  return (
+    <div className="space-y-4 sm:col-span-2">
+      {NOTICE_ROWS.filter((r) => r.kind !== "lastCall" || s.reminder.on).map(({ kind, label, hint }) => (
+        <div key={kind} className="flex items-center justify-between gap-3">
+          <SwitchRow label={label} hint={hint} on={s[kind].on} onChange={(on) => void change(kind, { on })} />
+          {s[kind].on && (
+            <input
+              type="time"
+              aria-label={`${label} time`}
+              value={s[kind].time}
+              onChange={(e) => e.target.value && void change(kind, { time: e.target.value })}
+              className={`${input} num w-32 flex-none`}
+            />
+          )}
+        </div>
+      ))}
+      {blocked && <Result ok={false}>Notifications are off for Lactic in this {phoneWord()}'s settings.</Result>}
+    </div>
+  );
 }

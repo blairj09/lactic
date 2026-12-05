@@ -124,3 +124,20 @@ export function suggestDay(days: ComplianceDay[], rideDate: string, today: strin
   }
   return null;
 }
+
+/**
+ * Planned sessions ridden in a row, counting back from today: done, partly done or made up on a
+ * rest day next to it all count; a missed session ends the run. Rest days, a session the plan moved
+ * on, and today while it's still to ride are passed over.
+ */
+export function plannedStreak(days: ComplianceDay[], marks: Map<string, DayResult>, today: string): number {
+  let streak = 0;
+  const planned = days.filter((d) => d.date <= today && !d.beforePlan && d.planned && d.planned.stress > 0).sort((a, b) => b.date.localeCompare(a.date));
+  for (const day of planned) {
+    const m = marks.get(day.date);
+    if (!m) continue;
+    if (m.mark === "done" || m.mark === "partial" || (m.mark === "moved" && m.share !== null)) streak++;
+    else if (m.mark === "missed") break;
+  }
+  return streak;
+}

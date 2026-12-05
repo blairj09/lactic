@@ -3,7 +3,7 @@
      Bluetooth: trainers, heart rate straps, power meters and scales (never used for location).
      Health Connect: sleep and recovery in, rides out.
      Network: the paired computer on the same Wi-Fi.
-     Notifications: the end of a workout running on the computer, and the ride under way on the lock
+     Notifications: the morning look at the day and the evening reminder, the end of a workout running on the computer, and the ride under way on the lock
      screen (RideLive.kt), kept up by a foreground service that follows the computer's ride over
      Wi-Fi while the phone is locked. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -23,6 +23,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Sets the morning and reminder alarms again after a restart (DailyNotices.kt). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
@@ -82,6 +84,14 @@
 
         <!-- The Extend and End buttons on the end-of-workout notification. -->
         <receiver android:name="fit.lactic.phone.RideEndReceiver" android:exported="false" />
+
+        <!-- The morning and reminder notifications' alarms, set again after a restart or update. -->
+        <receiver android:name="fit.lactic.phone.DailyNoticeReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- The ride on the lock screen and its buttons. -->
         <service

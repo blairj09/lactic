@@ -19,6 +19,7 @@ import android.app.RemoteAction
 import android.graphics.drawable.Icon
 import android.util.Rational
 import android.content.Intent
+import androidx.core.app.NotificationManagerCompat
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -99,6 +100,11 @@ class RideActivityArgs {
 @InvokeArg
 class EndRideActivityArgs {
     var linger: Boolean = false
+}
+
+@InvokeArg
+class DailyNoticesArgs {
+    var notices: List<DailyNoticeArg> = emptyList()
 }
 
 @InvokeArg
@@ -410,6 +416,43 @@ class LacticPhonePlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(RideAlertsArgs::class.java)
         IntervalAlerts.replace(ctx, args.alerts, args.mode)
         invoke.resolve()
+    }
+
+    // --- Morning and evening notifications (DailyNotices.kt) ------------------------------------
+
+    @Command
+    fun dailyNotices(invoke: Invoke) {
+        DailyNotices.replace(ctx, invoke.parseArgs(DailyNoticesArgs::class.java).notices)
+        invoke.resolve()
+    }
+
+    @Command
+    fun noticesPermission(invoke: Invoke) {
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            return requestPermissionForAlias("notifications", invoke, "noticesAnswered")
+        }
+        noticesAnswered(invoke)
+    }
+
+    @PermissionCallback
+    private fun noticesAnswered(invoke: Invoke) {
+        invoke.resolveObject(mapOf("allowed" to NotificationManagerCompat.from(ctx).areNotificationsEnabled()))
+    }
+
+    @Command
+    fun dailyTapped(invoke: Invoke) {
+        var tapped = prefs.getBoolean(DailyNotices.TAPPED, false)
+        val launch = activity.intent
+        if (launch?.getBooleanExtra(DailyNotices.OPEN_EXTRA, false) == true) {
+            tapped = true
+            launch.removeExtra(DailyNotices.OPEN_EXTRA)
+        }
+        prefs.edit().putBoolean(DailyNotices.TAPPED, false).apply()
+        invoke.resolveObject(mapOf("tapped" to tapped))
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        if (intent.getBooleanExtra(DailyNotices.OPEN_EXTRA, false)) prefs.edit().putBoolean(DailyNotices.TAPPED, true).apply()
     }
 
     /** A button on the notification for the phone's own ride: the web view's ride player runs it. */

@@ -100,7 +100,7 @@ The coach reads the engine's numbers through tools and **suggests** changes: a w
 
 ### On your phone
 
-**Lactic for iPhone** ([TestFlight beta](https://testflight.apple.com/join/nDjt8pAG)) reads Apple Health, runs rides on the trainer or acts as the remote for your computer's ride, and adds widgets, a Live Activity, interval alerts that chime over other apps, a floating ride window that stays on top of other apps, and an Apple Watch app with recovery and exertion on your watch face. The Watch can also be your heart rate during a ride, on the iPhone or on your computer. It pairs with your computer by QR code, during first-time setup or later in Settings, and syncs over your home Wi-Fi, encrypted, with no server in between. Android is on the way.
+**Lactic for iPhone** ([TestFlight beta](https://testflight.apple.com/join/nDjt8pAG)) reads Apple Health, runs rides on the trainer or acts as the remote for your computer's ride, and adds widgets, a Live Activity, interval alerts that chime over other apps, a floating ride window that stays on top of other apps, a morning notification with recovery and the day's workout plus an evening reminder while it's still to ride, and an Apple Watch app with recovery and exertion on your watch face. The Watch can also be your heart rate during a ride, on the iPhone or on your computer. It pairs with your computer by QR code, during first-time setup or later in Settings, and syncs over your home Wi-Fi, encrypted, with no server in between. Android is on the way.
 
 ![Lactic on iPhone: Today and a ride](docs/images/phone.png)
 

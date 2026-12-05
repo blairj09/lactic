@@ -5,7 +5,7 @@
 
 import { formatHours } from "@/lib/engine/hours";
 import { localDate } from "./engine/activity";
-import { markDays } from "./engine/compliance";
+import { markDays, plannedStreak } from "./engine/compliance";
 import { type Session, ZONE_LABELS } from "./engine/library";
 import { PHASE_LABELS, weekStart } from "./engine/plan";
 import { addDays } from "./engine/pmc";
@@ -28,6 +28,8 @@ export interface WidgetDay {
   stress?: number | null;
   /** The workout's zone as the app's 1 (recovery) to 7 (anaerobic) color step; null for rest, events and free rides. */
   step?: number | null;
+  /** A planned workout's length in whole minutes (added later, for the phone's notifications). */
+  minutes?: number | null;
 }
 
 /** One day of this week for the widgets' week row, Monday first. */
@@ -85,6 +87,8 @@ export interface WidgetSnapshot {
   week?: WidgetWeek | null;
   /** The numbers the Fields widget can show, each one the rider picks with Edit Widget (added later). */
   fields?: WidgetField[];
+  /** Planned sessions ridden in a row, back from today (added later, for the phone's notifications). */
+  streak?: number;
 }
 
 /** The Fields widget's choices; Swift's FieldChoice uses the same keys. */
@@ -158,6 +162,7 @@ export function widgetSnapshot(state: TrainingState, exertion: ExertionToday | n
     tomorrow: tomorrowLine(state),
     week: weekLine(state),
     fields: widgetFields(state, units),
+    streak: streakLine(state),
   };
 }
 
@@ -200,6 +205,7 @@ const sessionDay = (session: Session): WidgetDay => ({
   state: "planned",
   stress: Math.round(session.stress),
   step: zoneStep(session.zone),
+  minutes: Math.round(session.duration / 60),
 });
 
 function tomorrowLine(state: TrainingState): WidgetDay {
@@ -208,6 +214,12 @@ function tomorrowLine(state: TrainingState): WidgetDay {
   if (planDay?.role === "event" && planDay.goal) return { title: planDay.goal.name, detail: "Race day", state: "event", stress: null, step: null };
   const planned = plannedOn(state, day);
   return planned?.session ? sessionDay(planned.session) : { title: "Rest day", detail: null, state: "rest", stress: null, step: null };
+}
+
+/** Planned sessions ridden in a row, over the last 8 weeks. */
+function streakLine(state: TrainingState): number {
+  const days = complianceDays(state, addDays(state.today, -56), state.today);
+  return plannedStreak(days, markDays(days, state.today), state.today);
 }
 
 const WEEKDAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];

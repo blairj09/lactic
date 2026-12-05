@@ -1,6 +1,7 @@
 // The computer's side of a paired iPhone, for what Rust (phone.rs) hands to the web layer: Apple
 // Health that a background wake on the phone read and sent straight here, the phone's remote
-// for a ride on this computer, and the Apple Watch's heart rate for that ride. Rows the phone sends in a sync are applied by Rust; this just
+// for a ride on this computer, the Apple Watch's heart rate for that ride, and whether a day's ride
+// was done here (before the phone's evening reminder). Rows the phone sends in a sync are applied by Rust; this just
 // refreshes the screens.
 
 import { ingestHealth, IPHONE_SETTING, type IphoneHealth } from "~/integrations/apple-health";
@@ -41,6 +42,15 @@ export function startPhoneBridge(): () => void {
         if (req.kind === "heartRate") {
           const watch = fromPhone(req.body.bpm);
           await invoke("phone_respond", { requestId: req.requestId, result: { ride: rideOpen() ? {} : null, activity: remoteActivity(), watch }, error: null });
+          return;
+        }
+        // Just before an evening reminder (src/phone/notices.ts): was the day's ride done here?
+        if (req.kind === "rode") {
+          const day = String(req.body.day ?? "");
+          const [{ loadTrainingState }, { localDate }, { createClient }] = await Promise.all([import("@/lib/training"), import("@/lib/engine/activity"), import("~/db/supabase-client")]);
+          const state = await loadTrainingState(createClient() as never);
+          const rode = state.rides.some((r) => localDate(r.startedAt, state.athlete.timezone) === day);
+          await invoke("phone_respond", { requestId: req.requestId, result: { rode }, error: null });
           return;
         }
         if (req.kind !== "health") throw new Error(`Unknown request ${req.kind}`);
