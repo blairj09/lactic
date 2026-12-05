@@ -6,6 +6,7 @@ import { setPullRefreshWork } from "@/lib/pull-refresh";
 import { syncPhoneHealth } from "./health";
 import { startLink, syncWithComputer } from "./link";
 import { onHealthWake, phoneStatus } from "./plugin";
+import { openTodayIfTapped } from "./notices";
 import { updateWidget } from "./widget";
 
 const INTERVALS_EVERY_MS = 20 * 60_000;
@@ -38,8 +39,12 @@ export function startPhone(): () => void {
       .then(() => syncWithComputer())
       .finally(() => updateWidget()),
   );
+  void openTodayIfTapped();
   const onVisible = () => {
-    if (document.visibilityState === "visible") both();
+    if (document.visibilityState === "visible") {
+      void openTodayIfTapped();
+      both();
+    }
     // Leaving the app: the widgets get whatever was done in it (a check-in, a ride).
     else void updateWidget();
   };

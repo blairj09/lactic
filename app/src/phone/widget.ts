@@ -1,6 +1,7 @@
 // The iPhone's home and lock screen widgets (src-tauri/ios/widgets): after Health reads, syncs and
 // anything else that changes the data, the app words today's recovery and ride (widget-snapshot.ts)
-// and hands it to the widgets through the App Group they share.
+// and hands it to the widgets through the App Group they share. The same snapshot reschedules the
+// morning and evening notifications (notices.ts), on Android too.
 
 import { exertionTodayFor } from "@/lib/today-options";
 import { loadTrainingState } from "@/lib/training";
@@ -10,6 +11,7 @@ import { readUnits } from "@/lib/units";
 import { loadFeatures } from "~/settings/features";
 import { setSetting } from "~/settings/store";
 import { logEvent } from "~/support/log";
+import { scheduleNotices } from "./notices";
 import { saveWidget } from "./plugin";
 
 /** When the widgets last got a snapshot, or why they didn't (device-local: "phone." never syncs). */
@@ -33,7 +35,9 @@ export function updateWidget(): Promise<void> {
       do {
         again = false;
         const [state, features] = await Promise.all([loadTrainingState(createClient() as never), loadFeatures()]);
-        await saveWidget(widgetSnapshot(state, exertionTodayFor(state), new Date(), features.recovery, readUnits()));
+        const snapshot = widgetSnapshot(state, exertionTodayFor(state), new Date(), features.recovery, readUnits());
+        await saveWidget(snapshot);
+        await scheduleNotices(snapshot).catch((e: unknown) => logEvent("health", "warn", `Notifications not scheduled: ${e instanceof Error ? e.message : String(e)}`));
       } while (again);
       await setSetting(WIDGET_STATUS, { at: new Date().toISOString(), error: null });
     } catch (e) {

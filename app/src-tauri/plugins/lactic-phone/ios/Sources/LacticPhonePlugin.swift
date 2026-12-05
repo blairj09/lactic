@@ -765,6 +765,11 @@ final class RideEnd: NSObject, UNUserNotificationCenterDelegate {
 
   func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
     let action = response.actionIdentifier
+    // A morning or evening notification: the app opens on Today (src/phone/notices.ts asks).
+    if response.notification.request.identifier.hasPrefix(DailyNotices.prefix) {
+      UserDefaults.standard.set(true, forKey: DailyNotices.tappedKey)
+      return done()
+    }
     guard action == Self.extendAction || action == Self.endAction else { return done() }
     let info = response.notification.request.content.userInfo
     Task {
@@ -864,6 +869,8 @@ class LacticPhonePlugin: Plugin {
       PairingStore.save(pairing)
     }
     try? trigger("health", data: HealthEvent(pending: id))
+    // An evening reminder coming up: drop it if the ride was done on the computer.
+    await DailyNotices.checkRidden()
   }
 
   @objc public func status(_ invoke: Invoke) throws {

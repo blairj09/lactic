@@ -34,7 +34,7 @@ import { ExperimentsSetting } from "./experiments";
 import { features } from "@/lib/features";
 import { SettingsShell, type SettingBlock } from "./shell";
 import { isDesktop, isPhone, phoneHealthName, phoneWord } from "~/platform/native";
-import { ComputerLink, IntervalAlertSetting, PairPhone, PhoneHealth } from "~/phone/settings";
+import { ComputerLink, IntervalAlertSetting, NoticeSettingsRows, PairPhone, PhoneHealth } from "~/phone/settings";
 import { phoneStatus } from "~/phone/plugin";
 import { ftpSourceLine } from "@/lib/engine/provenance";
 import { localDate } from "@/lib/engine/activity";
@@ -250,6 +250,16 @@ export default async function SettingsPage() {
       node: (
         <Section id="computer" title="Your computer" description={`It keeps the main copy of everything. This ${phoneWord()} syncs with it.`}>
           <ComputerLink />
+        </Section>
+      ),
+    },
+    isPhone() && {
+      key: "notifications",
+      section: "phone",
+      text: "Notifications morning reminder last call recovery workout nudge streak evening",
+      node: (
+        <Section id="notifications" title="Notifications" description={`On this ${phoneWord()} only.`}>
+          <NoticeSettingsRows />
         </Section>
       ),
     },

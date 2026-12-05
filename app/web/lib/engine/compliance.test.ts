@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markDays, suggestDay, weekProgress, type ComplianceDay } from "./compliance";
+import { markDays, plannedStreak, suggestDay, weekProgress, type ComplianceDay } from "./compliance";
 
 const session = (stress: number) => ({ duration: 3600, stress });
 const ride = (id: string, trainingStress: number) => ({ id, durationSeconds: 3600, trainingStress });
@@ -95,5 +95,33 @@ describe("suggestDay", () => {
       { date: "2026-11-04", planned: session(60), rides: [] },
     ];
     expect(suggestDay(days, "2026-11-03", "2026-11-04")).toBeNull();
+  });
+});
+
+describe("plannedStreak", () => {
+  it("counts planned sessions ridden in a row back from today, passing over rest days and today still to ride", () => {
+    const days: ComplianceDay[] = [
+      { date: "2026-11-01", planned: session(60), rides: [ride("a", 60)] },
+      { date: "2026-11-02", planned: session(60), rides: [] },
+      { date: "2026-11-03", planned: session(60), rides: [ride("b", 60)] },
+      { date: "2026-11-04", planned: null, rides: [] },
+      { date: "2026-11-05", planned: session(80), rides: [ride("c", 40)] },
+      { date: "2026-11-06", planned: session(60), rides: [] },
+      { date: "2026-11-07", planned: null, rides: [ride("d", 62)] },
+      { date: "2026-11-08", planned: session(60), rides: [] },
+    ];
+    const today = "2026-11-08";
+    // 6th made up on the 7th, partial 5th, done 3rd; the missed 2nd ends it.
+    expect(plannedStreak(days, markDays(days, today), today)).toBe(3);
+    const ridden = days.map((d) => (d.date === today ? { ...d, rides: [ride("e", 60)] } : d));
+    expect(plannedStreak(ridden, markDays(ridden, today), today)).toBe(4);
+  });
+
+  it("is zero after a missed session", () => {
+    const days: ComplianceDay[] = [
+      { date: "2026-11-01", planned: session(60), rides: [ride("a", 60)] },
+      { date: "2026-11-02", planned: session(60), rides: [] },
+    ];
+    expect(plannedStreak(days, markDays(days, "2026-11-03"), "2026-11-03")).toBe(0);
   });
 });
