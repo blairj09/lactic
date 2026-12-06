@@ -38,3 +38,14 @@ header {
     padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
   }
 }
+
+/* Touch screens: iOS zooms the page when a focused field's text is under 16px, so fields never go below it.
+   Unlayered, so it wins over Tailwind's text-* utilities. Pinch zoom stays on. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+  textarea,
+  select,
+  [contenteditable="true"] {
+    font-size: max(16px, 1em);
+  }
+}
