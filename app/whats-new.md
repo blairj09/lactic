@@ -12,6 +12,7 @@ Write for riders: what they can now do or what works better, one short line each
 - Phone: a chime and buzz a few seconds before each change of target, even while you watch something in another app or the phone is locked. The Dynamic Island also shows your target with an arrow for which way to go. Change or turn off alerts in Settings → Phone.
 - Phone: a morning notification with your recovery and today's workout, and an evening nudge while the workout is still to ride, with an optional last call. Lines change with your day: a streak, your week so far, how you slept. Turn them on and pick the times in Settings → Notifications on each phone.
 - Phone: tapping a search box or text field no longer zooms the screen in.
+- Changing intensity mid-workout no longer redraws the whole workout chart: what you've ridden keeps the targets you rode, and what's ahead shows at your new intensity. The saved ride keeps them too.
 
 ## 0.3.11
 
