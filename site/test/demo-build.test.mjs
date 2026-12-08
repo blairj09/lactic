@@ -33,6 +33,11 @@ test("production rebuilds when a newer release is out", async () => {
   assert.equal((await decide({ changed: false, production: true, ...tags("v2", "v2") })).code, 0);
 });
 
+test("redeploying the live commit builds, so new env values take effect", async () => {
+  assert.equal((await decide({ changed: false, production: true, redeploy: true, ...tags("v2", "v2") })).code, 1);
+  assert.equal((await decide({ changed: false, production: false, redeploy: true, ...tags("v2", "v2") })).code, 1);
+});
+
 test("production builds when it can't tell", async () => {
   const r = await decide({ changed: false, production: true, latest: async () => { throw new Error("offline"); }, live: async () => "v1" });
   assert.equal(r.code, 1);
