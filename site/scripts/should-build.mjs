@@ -1,7 +1,8 @@
 // Vercel's "ignored build step" (vercel.json ignoreCommand): exit 1 to build, 0 to skip.
 // Builds when the site itself changed (for a preview, the app too: previews build the demo and
 // /ride from the branch), or (production only) when lactic.fit's demo isn't from the
-// latest release yet. So a new release reaches the homepage on the release workflow's deploy hook,
+// latest release yet, or when someone redeploys the commit that's already live (say, to pick up a
+// rotated env value like GITHUB_TOKEN). So a new release reaches the homepage on the release workflow's deploy hook,
 // or failing that on the next push to main of any kind.
 
 import { execFileSync } from "node:child_process";
@@ -34,8 +35,9 @@ async function liveTag() {
   return (await res.json()).tag || null;
 }
 
-export async function decide({ changed, production, latest, live }) {
+export async function decide({ changed, production, latest, live, redeploy = false }) {
   if (changed) return { code: BUILD, why: "the site changed" };
+  if (redeploy) return { code: BUILD, why: "this commit is already live, so this is a deliberate redeploy" };
   if (!production) return { code: SKIP, why: "no site changes" };
   let want, have;
   try {
@@ -49,9 +51,11 @@ export async function decide({ changed, production, latest, live }) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const production = process.env.VERCEL_ENV === "production";
+  const sha = process.env.VERCEL_GIT_COMMIT_SHA;
   const { code, why } = await decide({
     changed: changedSince(production ? ["."] : [".", "../app"]),
     production,
+    redeploy: Boolean(sha) && sha === process.env.VERCEL_GIT_PREVIOUS_SHA,
     latest: () => latestTag(),
     live: liveTag,
   });
