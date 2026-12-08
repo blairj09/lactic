@@ -20,6 +20,7 @@ import { SPRINT_GRADE, allOutAt, clampGrade, freeRideAt } from "@/lib/ride/sprin
 import { blankWorkout } from "@/lib/engine/workout-edit";
 import type { CustomWorkout } from "@/lib/custom-workouts";
 import { canStartRide, startNeeds, type StartRide } from "@/lib/ride/start";
+import { addIntensityChange, riddenProfile, riddenWorkout, type IntensityChange } from "@/lib/ride/intensity";
 import { ERG_STEP, addErgChange, clampErg, defaultErg, ergWorkout, type ErgChange } from "@/lib/ride/erg";
 import { UNDO_SECONDS, adaptable, applyFactors, judge, readAt, readRep, sameKind, workReps, type Adaptation, type Change } from "@/lib/ride/adapt";
 import { useExperiments } from "@/lib/use-experiments";
@@ -257,6 +258,8 @@ function RideOnThisDevice({
   const ergChanges = useRef<ErgChange[]>([{ at: 0, watts: ergWatts }]);
   const [overlaySize, setOverlaySize] = useState(1);
   const [intensity, setIntensity] = useState(100);
+  /** Intensity as it moved during the ride, by workout position, so the chart keeps what was ridden. */
+  const intensityChanges = useRef<IntensityChange[]>([]);
   const [elapsed, setElapsed] = useState(0);
   const [running, setRunning] = useState(false);
   const [overlayOnStart, setOverlayOnStart] = useState(true);
@@ -365,7 +368,10 @@ function RideOnThisDevice({
   const startRideRef = useRef(startRide);
   startRideRef.current = startRide;
   const open = free;
-  const workout = useMemo(() => scaleWorkout(applyFactors(baseWorkout, factors), intensity / 100), [baseWorkout, factors, intensity]);
+  const adapted = useMemo(() => applyFactors(baseWorkout, factors), [baseWorkout, factors]);
+  const workout = useMemo(() => scaleWorkout(adapted, intensity / 100), [adapted, intensity]);
+  /** The workout as saved with the ride: each interval at the intensity it was ridden at. */
+  const asRidden = () => riddenWorkout(adapted, intensityChanges.current, elapsedRef.current + offset.current, intensity);
   const reps = useMemo(() => workReps(baseWorkout), [baseWorkout]);
   const adaptive = adaptExperiment && !open && !isRampTest(baseWorkout) && !isTwentyMinuteTest(baseWorkout) && adaptable(baseWorkout) && reps.length > 1;
   const duration = workoutDuration(workout);
@@ -585,6 +591,7 @@ function RideOnThisDevice({
       offset.current = 0;
       lastSentTarget.current = null;
       ergChanges.current = [{ at: 0, watts: ergOnRef.current ? ergRef.current : null }];
+      intensityChanges.current = [{ at: 0, percent: intensity }];
       startedAt.current = new Date().toISOString();
       setSaveState("idle");
       setNotice(null);
@@ -691,6 +698,7 @@ function RideOnThisDevice({
     lastSentTarget.current = null;
     sprinting.current = null;
     ergChanges.current = [{ at: 0, watts: ergOnRef.current ? ergRef.current : null }];
+    intensityChanges.current = [];
     startedAt.current = null;
     autoStart.current.reset();
     setStartIn(null);
@@ -882,7 +890,7 @@ function RideOnThisDevice({
       cadence: cadenceSamples.current,
       target: targetSamples.current,
       interval: intervalSamples.current,
-      workout: open ? undefined : workout,
+      workout: open ? undefined : asRidden(),
       plannedWorkoutId: source === "planned" ? plannedDay : undefined,
       adaptations: adaptLog.current,
       appTrainer,
@@ -963,7 +971,7 @@ function RideOnThisDevice({
     }
     if (onFinished) {
       if (startedAt.current && samples.current.length)
-        onFinished({ name: workout.name, startedAt: startedAt.current, ftp, watts: [...samples.current], heartRate: [...hrSamples.current], cadence: [...cadenceSamples.current], rampTest: isRampTest(workout) && !edited, twentyMinuteTest: isTwentyMinuteTest(workout) && !edited, workout, trace: [...trace.current] });
+        onFinished({ name: workout.name, startedAt: startedAt.current, ftp, watts: [...samples.current], heartRate: [...hrSamples.current], cadence: [...cadenceSamples.current], rampTest: isRampTest(workout) && !edited, twentyMinuteTest: isTwentyMinuteTest(workout) && !edited, workout: asRidden(), trace: [...trace.current] });
       return;
     }
     if (canSave && elapsedRef.current >= 60 && saveState === "idle") void save();
@@ -1046,6 +1054,8 @@ function RideOnThisDevice({
   const canStart = canStartRide(startRide, state.connected);
   const data: PlayerData = {
     workout: shown,
+    // The chart: what was ridden at the intensity then, what's ahead at the intensity now.
+    profile: erg || appTrainer ? undefined : riddenProfile(adapted, intensityChanges.current, position, intensity),
     ftp,
     position,
     duration: open ? workoutDuration(shown) : duration,
@@ -1190,7 +1200,10 @@ function RideOnThisDevice({
     // Targets change at once; the tick sends the new ERG target. The rider's steering, so adaptive keeps its hands off for now.
     onIntensity: (delta) => {
       steered.current = true;
-      setIntensity((i) => Math.min(150, Math.max(50, i + delta)));
+      const next = Math.min(150, Math.max(50, intensity + delta));
+      setIntensity(next);
+      // From here on the workout is ridden at the new intensity; what came before keeps its own.
+      if (elapsedRef.current > 0) intensityChanges.current = addIntensityChange(intensityChanges.current, elapsedRef.current + offset.current, next);
     },
     onAdaptUndo: () => {
       if (!adaptShown || adaptShown.change.kind !== "ease") return;

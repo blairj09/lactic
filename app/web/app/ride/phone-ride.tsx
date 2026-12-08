@@ -299,7 +299,7 @@ function EndButton({ data, controls }: { data: PlayerData; controls: PlayerContr
 function RideMap({ data, className }: { data: PlayerData; className: string }) {
   return (
     <div aria-label="Workout map" className={className}>
-      <WorkoutChart workout={data.workout} ftp={data.ftp} position={data.position} trace={data.trace} to={Math.max(data.duration, 1)} className="h-full w-full text-ink" />
+      <WorkoutChart workout={data.workout} profile={data.profile} ftp={data.ftp} position={data.position} trace={data.trace} to={Math.max(data.duration, 1)} className="h-full w-full text-ink" />
     </div>
   );
 }

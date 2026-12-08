@@ -33,6 +33,7 @@ export function thinTrace(trace: TracePoint[], step: number, keep: (point: Trace
  */
 export default function WorkoutChart({
   workout,
+  profile = workout,
   ftp,
   position,
   trace,
@@ -42,6 +43,8 @@ export default function WorkoutChart({
   className,
 }: {
   workout: Workout;
+  /** The blocks to draw, when they differ from `workout` (intensity moved mid-ride); intervals stay `workout`'s. */
+  profile?: Workout;
   ftp: number;
   position: number;
   trace: TracePoint[];
@@ -52,7 +55,8 @@ export default function WorkoutChart({
   className?: string;
 }) {
   const all = intervals(workout);
-  const peak = Math.max(1.2, ...workout.segments.map((s) => segmentRange(s)?.high ?? 0)) * 1.08;
+  const blocks = intervals(profile).filter((i) => i.end > from && i.start < to);
+  const peak = Math.max(1.2, ...profile.segments.map((s) => segmentRange(s)?.high ?? 0)) * 1.08;
   const y = (fraction: number) => 100 - (Math.min(fraction, peak) / peak) * 100;
   const span = Math.max(to - from, 1);
   const shown = all.filter((i) => i.end > from && i.start < to);
@@ -85,7 +89,7 @@ export default function WorkoutChart({
 
   return (
     <svg viewBox={`${from} 0 ${span} 100`} preserveAspectRatio="none" className={className} role="img" aria-label="Workout profile">
-      {shown.map(({ index, start, end, segment }) => {
+      {blocks.map(({ index, start, end, segment }) => {
         const done = end <= position;
         const opacity = done ? 0.45 : 0.9;
         if (segment.kind === "freeRide")

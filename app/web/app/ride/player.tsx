@@ -17,6 +17,8 @@ import WorkoutChart, { type TracePoint } from "./workout-chart";
 /** Everything the in-ride views show, worked out once per second in RideScreen. */
 export interface PlayerData {
   workout: Workout;
+  /** What the chart draws, when it differs from `workout`: the part ridden at the intensity it was ridden at. */
+  profile?: Workout;
   ftp: number;
   position: number;
   duration: number;
@@ -255,6 +257,7 @@ function HoverChart({ data }: { data: PlayerData }) {
     >
       <WorkoutChart
         workout={data.workout}
+        profile={data.profile}
         ftp={ftp}
         position={data.position}
         trace={data.trace}
@@ -974,7 +977,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
           <MiniPaused data={data} controls={controls} />
         ) : (
           <>
-            <WorkoutChart workout={data.workout} ftp={ftp} position={data.position} trace={data.trace} from={from} to={from + MINI_BEHIND + MINI_AHEAD} className="min-h-0 w-full flex-1 text-ink" />
+            <WorkoutChart workout={data.workout} profile={data.profile} ftp={ftp} position={data.position} trace={data.trace} from={from} to={from + MINI_BEHIND + MINI_AHEAD} className="min-h-0 w-full flex-1 text-ink" />
             {data.adapt ? (
               <MiniAdapt data={data} controls={controls} />
             ) : (
