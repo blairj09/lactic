@@ -1,6 +1,7 @@
 // Start with Zwift (desktop): with it on, Lactic stays in the menu bar and, when Zwift, Rouvy or
-// MyWhoosh opens, gets a free ride ready on the Ride page with that app on the trainer. Pedaling
-// starts it and the overlay opens, as for any ride. Lactic only reads running program names (apps.rs).
+// MyWhoosh opens, gets a free ride ready on the Ride page with that app on the trainer, unless the
+// Ride page already has a workout up: that stays, with Lactic on the trainer. Pedaling starts the
+// ride and the overlay opens, as for any ride. Lactic only reads running program names (apps.rs).
 
 import { useEffect, useRef, useState } from "react";
 import { AppWatch } from "@/lib/ride/app-watch";
@@ -8,7 +9,7 @@ import { isRiding } from "@/lib/live-ride";
 import { invoke, isDesktop, isPhone } from "~/platform/native";
 
 export const APP_START_PREF = "ride.startWithApp";
-/** Sent to the Ride page when it's already open: get a free ride ready if no ride is under way. */
+/** Sent to the Ride page when it's already open: a free ride hands the trainer to the app; a workout up stays as it is. */
 export const APP_START_EVENT = "lactic:app-start";
 const LOOK_EVERY_MS = 10_000;
 
