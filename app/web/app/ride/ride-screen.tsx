@@ -788,13 +788,13 @@ function RideOnThisDevice({
     if (free && trainerApp && !trainerPicked.current && !startedAt.current) setTrainer("app");
   }, [free, trainerApp]);
 
-  // Start with Zwift: Zwift (or Rouvy, MyWhoosh) opened while this page is up. Before a ride, get a
-  // free ride ready with that app on the trainer; pedaling starts it. A ride under way carries on.
+  // Start with Zwift: Zwift (or Rouvy, MyWhoosh) opened while this page is up. A workout on the page
+  // stays, with Lactic on the trainer and Zwift reading power alongside. On Free ride, that app takes
+  // the trainer unless you picked. A ride under way carries on.
   const toAppStart = useRef(() => {});
   toAppStart.current = () => {
     if (startedAt.current || elapsedRef.current !== 0) return;
-    pickTrainer("app");
-    if (!free) pickSource("free");
+    if (free && !trainerPicked.current) setTrainer("app");
   };
   useEffect(() => {
     const on = () => toAppStart.current();
