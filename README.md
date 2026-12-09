@@ -119,6 +119,16 @@ Get the latest version from [**GitHub Releases**](https://github.com/blairj09/la
 > [!NOTE]
 > **Windows and Linux builds haven't been tested on real hardware yet.** If you try one, please [tell us how it went](https://github.com/blairj09/lactic/issues/new/choose).
 
+### Lactic Preview
+
+Want the newest changes before they're released? **Lactic Preview** is rebuilt from every merge and updates itself, so expect rough edges. It installs as its own app (orange icon) with its own data, leaving your Lactic rides and plan untouched.
+
+[Mac](https://github.com/blairj09/lactic/releases/download/preview/Lactic-Preview_universal.dmg) · [Windows](https://github.com/blairj09/lactic/releases/download/preview/Lactic-Preview_x64-setup.exe) · [Linux AppImage](https://github.com/blairj09/lactic/releases/download/preview/Lactic-Preview_amd64.AppImage) · [Linux .deb](https://github.com/blairj09/lactic/releases/download/preview/Lactic-Preview_amd64.deb) · [All files](https://github.com/blairj09/lactic/releases/tag/preview)
+
+```sh
+brew install --cask blairj09/lactic/lactic@preview
+```
+
 ## Quick start
 
 1. **Install** Lactic (or `brew install --cask blairj09/lactic/lactic`) and open it.

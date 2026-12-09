@@ -424,6 +424,13 @@ jobs:
           node app/scripts/update-manifest.mjs dist "$VERSION" "$GITHUB_REPOSITORY" app/whats-new.md preview > latest.json
           mv latest.json dist/latest.json
           cat dist/latest.json
+          # Copies without the version, so lactic.fit, the README and the lactic@preview Homebrew
+          # cask can link to releases/download/preview/<name> and always get the newest build.
+          for pair in "_universal.dmg:Lactic-Preview_universal.dmg" "_x64-setup.exe:Lactic-Preview_x64-setup.exe" \
+                      "_amd64.AppImage:Lactic-Preview_amd64.AppImage" "_amd64.deb:Lactic-Preview_amd64.deb"; do
+            f=$(find dist -type f -name "Lactic-Preview_${VERSION}${pair%%:*}" | head -1)
+            if [ -n "$f" ]; then cp "$f" "dist/${pair#*:}"; else echo "::warning::No Lactic-Preview_${VERSION}${pair%%:*}"; fi
+          done
           notes=$(node app/scripts/update-manifest.mjs --notes app/whats-new.md Next)
           {
             printf 'Built from %s (%s).\n\n' "${GITHUB_SHA::7}" "$(git log -1 --format=%s)"
