@@ -121,7 +121,7 @@ Get the latest version from [**GitHub Releases**](https://github.com/blairj09/la
 
 ### Lactic Preview
 
-Want the newest changes before they're released? **Lactic Preview** is rebuilt from every merge and updates itself, so expect rough edges. It installs as its own app (orange icon) with its own data, leaving your Lactic rides and plan untouched.
+Want the newest changes before they're released? **Lactic Preview** is rebuilt from every merge and updates itself, so expect rough edges. It installs as its own app (blue icon with a PREVIEW band) with its own data, leaving your Lactic rides and plan untouched.
 
 [Mac](https://github.com/blairj09/lactic/releases/download/preview/Lactic-Preview_universal.dmg) · [Windows](https://github.com/blairj09/lactic/releases/download/preview/Lactic-Preview_x64-setup.exe) · [Linux AppImage](https://github.com/blairj09/lactic/releases/download/preview/Lactic-Preview_amd64.AppImage) · [Linux .deb](https://github.com/blairj09/lactic/releases/download/preview/Lactic-Preview_amd64.deb) · [All files](https://github.com/blairj09/lactic/releases/tag/preview)
 
