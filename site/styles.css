@@ -297,6 +297,11 @@ h1 { font-size: clamp(44px, 7.4vw, 104px); line-height: 0.94; letter-spacing: -0
 .dl-choices a:hover { border-color: var(--accent); color: var(--ink); }
 .dl-choices span { font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--muted); }
 .dl-links { font-size: 14px; color: var(--muted); }
+.dl-preview { border-top: 1px solid var(--line-soft); padding-top: 16px; }
+.dl-preview summary { font-size: 14px; font-weight: 600; color: var(--body); cursor: pointer; }
+.dl-preview[open] { display: grid; gap: 10px; }
+.dl-preview p { font-size: 14px; color: var(--muted); margin: 0; line-height: 1.5; }
+.dl-preview .dl-brew { margin: 0; }
 
 /* The live app in the hero window (the real app from /demo/, with sample data) */
 .app-stage { position: relative; overflow: hidden; height: clamp(560px, 76vh, 760px); background: var(--ground); }
