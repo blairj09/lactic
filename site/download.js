@@ -57,6 +57,12 @@
   dialog.querySelectorAll("[data-get]").forEach(function (a) {
     a.addEventListener("click", function () { count(a.getAttribute("data-get")); show(a.getAttribute("data-get")); });
   });
+  // Lactic Preview downloads count as /download/preview-<system>.
+  dialog.querySelectorAll("[data-preview]").forEach(function (a) {
+    a.addEventListener("click", function () {
+      if (typeof window.va === "function") window.va("pageview", { route: "/download/[system]", path: "/download/preview-" + a.getAttribute("data-preview") });
+    });
+  });
   $("dl-again-link").addEventListener("click", function () { count($("dl-again-link").href.split("get=")[1]); });
   dialog.addEventListener("click", function (event) { if (event.target === dialog) dialog.close(); });
 
