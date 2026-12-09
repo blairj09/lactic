@@ -45,7 +45,7 @@ export function BetaTag() {
 /** Shown beside the name in a Lactic Preview build (a testing build with its own data). */
 export function PreviewTag() {
   return (
-    <span className="rounded bg-[#e8761a]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#c2610f]" title="A testing build of Lactic, with its own data, separate from the released app">
+    <span className="rounded bg-accent/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-accent" title="A testing build of Lactic, with its own data, separate from the released app">
       Preview
     </span>
   );
