@@ -23,7 +23,7 @@ beforeAll(async () => {
   const { sql } = await import("~/db/sql");
   await migrate(sql());
   await localClient.from("activities").insert({ id: ID, source: "app", name: "Sweet spot / 3x10", started_at: "2026-11-01T14:00:00Z", duration_seconds: 20, average_power: 210, training_stress: 1 });
-  await localClient.from("activity_streams").insert({ activity_id: ID, step_seconds: 5, watts: [200, 210, 220, 210], heart_rate: [130, 132, 134, 135], cadence: [90, 90, 90, 90], virtual_speed: [8, 8, 9, 9], virtual_distance: [40, 80, 125, 170] });
+  await localClient.from("activity_streams").insert({ activity_id: ID, step_seconds: 5, watts: [200, 210, 220, 210], heart_rate: [130, 132, 134, 135], cadence: [90, 90, 90, 90], virtual_altitude: [1500, 1501, 1502, 1503], virtual_speed: [8, 8, 9, 9], virtual_distance: [40, 80, 125, 170], virtual_route: [[40, -105, 0], [40.001, -105.001, 10]] });
   await localClient.from("activities").insert({ source: "intervals", name: "No samples", started_at: "2026-10-30T14:00:00Z", duration_seconds: 3600 });
   await localClient.from("intervals_connections").upsert({ user_id: "local", athlete_id: "i1", api_key: "secretkey12345", connected_at: new Date().toISOString() }, { onConflict: "user_id" });
 });
@@ -39,6 +39,8 @@ describe("export", () => {
     expect(fit.subSport).toBe(58);
     expect(fit.totalDistanceMeters).toBe(170);
     expect(fit.records[2]).toMatchObject({ speed: 9, distance: 125 });
+    expect(fit.records[2].lat).toBeCloseTo(40.001, 5);
+    expect(fit.records[2].altitude).toBe(1502);
   });
 
   it("zips every ride with samples, a CSV of all rides and every table, without keys", async () => {

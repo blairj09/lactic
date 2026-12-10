@@ -14,8 +14,8 @@ Use Lactic's existing course profile and cycling power model in a pure ride simu
 - Position advances only during recorded ride seconds. Missing power does not create distance. Pausing, resuming, reset, throttled timers, and trainer disconnects must preserve consistent position and control. Do not control a trainer owned by another app.
 - Use the existing road bike defaults (8.5 kg bike, CdA 0.32, Crr 0.0045, no wind) and the rider's saved weight. Expose the assumptions and permit adjustments. Missing rider weight requires a clear prompt, rather than silently inventing a rider's mass.
 - The true road grade drives the physics. Trainer difficulty scales grade sent to the trainer, initially 100%, adjustable during the ride; it does not change simulated distance. Never send route grades during an ERG workout or when another application controls the trainer.
-- Display explicitly labeled virtual speed and distance, with route progress and grade when a course is selected. Respect distance units. Keep real route coordinates out of indoor recordings so that they cannot be mistaken for a GPS track.
-- Persist virtual status, total distance, and sampled speed and cumulative distance in additive storage. FIT exports include speed and distance records and total distance, with FIT virtual-activity sub-sport. Ensure both immediate uploads and later exports use those records; don't classify virtual coordinates as GPS. Explain that downstream services may interpret FIT indoor metadata differently.
+- Display explicitly labeled virtual speed and distance, with route progress and grade when a course is selected. Respect distance units. Keep simulated course coordinates separate from outdoor GPS tracks and mark FIT files as virtual activities.
+- Persist virtual status, total distance, and sampled speed and cumulative distance in additive storage. FIT exports include speed and distance records and total distance, with FIT virtual-activity sub-sport. Ensure both immediate uploads and later exports use those records; keep them identifiable as simulated. Explain that downstream services may interpret FIT indoor metadata differently.
 - Preserve existing rides, imports, exports, trainer controls, and workout behavior. Document the feature in README and What's new.
 
 ## Verification
@@ -29,3 +29,7 @@ Test flat, climbing, descending, zero/missing power, varied mass and model setti
 - A persistent virtual flag accompanies the activity, not only the stream. Virtual rides must be excluded from outdoor race comparisons; FIT virtual-activity metadata signals the simulated context, but external services ultimately decide how they classify records.
 - For trainer ownership, another application always wins. Route grade applies only to an active Lactic-controlled route free ride; workout targets and sprint behavior retain their existing priority. On completion, stop the clock and trainer control and prevent auto-resume. A completed ride shorter than the existing 60-second minimum follows the same save policy as other rides.
 - Settings are retained with the rider's existing preferences. The rider can adjust difficulty while riding, while model settings are fixed at the ride's start to make the saved data reproducible.
+
+## Workout on a route
+
+A workout can follow the selected route while the workout controls the trainer in ERG. The route grade affects simulated speed, not resistance. The workout continues if it outlasts the course, with position and distance held at the finish. For imported and saved courses, recorded course positions are kept in a virtual route separate from outdoor GPS tracks and written to FIT files marked as virtual activities; generated terrain has no real-world coordinates.

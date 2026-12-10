@@ -28,6 +28,8 @@ export interface RideSamples {
   heartRate: number[];
   cadence: number[];
   /** Simulated speed (m/s) and cumulative distance (m), one per sample. */
+  virtual?: boolean;
+  virtualAltitude?: number[];
   virtualSpeed?: number[];
   virtualDistance?: number[];
   /** Seconds between samples. Default 1. */
@@ -43,7 +45,7 @@ export interface RideSamples {
 const MESSAGES = {
   fileId: { local: 0, global: 0, fields: [[0, "enum"], [1, "uint16"], [2, "uint16"], [3, "uint32z"], [4, "uint32"], [8, "string16"]] },
   event: { local: 1, global: 21, fields: [[253, "uint32"], [0, "enum"], [1, "enum"]] },
-  record: { local: 2, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [6, "uint16"], [5, "uint32"]] },
+  record: { local: 2, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [6, "uint16"], [5, "uint32"], [2, "uint16"]] },
   lap: {
     local: 3,
     global: 19,
@@ -60,7 +62,7 @@ const MESSAGES = {
   },
   activity: { local: 5, global: 34, fields: [[253, "uint32"], [0, "uint32"], [1, "uint16"], [2, "enum"], [3, "enum"], [4, "enum"]] },
   /** A record with a GPS position. */
-  placed: { local: 6, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [6, "uint16"], [5, "uint32"], [0, "sint32"], [1, "sint32"]] },
+  placed: { local: 6, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [6, "uint16"], [5, "uint32"], [2, "uint16"], [0, "sint32"], [1, "sint32"]] },
 } satisfies Record<string, FitMessage>;
 
 export function encodeRideFit(ride: RideSamples): Uint8Array {
@@ -72,7 +74,7 @@ export function encodeRideFit(ride: RideSamples): Uint8Array {
   const seconds = samples * step;
   const end = start + Math.max(seconds - step, 0);
   const millis = seconds * 1000;
-  const subSport = ride.virtualDistance ? SUB_SPORT_VIRTUAL_ACTIVITY : ride.indoor === false ? 7 : SUB_SPORT_INDOOR_CYCLING; // 7 = road
+  const subSport = ride.virtual || ride.virtualDistance ? SUB_SPORT_VIRTUAL_ACTIVITY : ride.indoor === false ? 7 : SUB_SPORT_INDOOR_CYCLING; // 7 = road
   // Each timed GPS point goes on the sample nearest its second.
   const positions = new Map<number, [number, number]>();
   for (const [lat, lng, second] of ride.route ?? []) {
@@ -86,7 +88,7 @@ export function encodeRideFit(ride: RideSamples): Uint8Array {
   write(MESSAGES.event, [start, 0, 0]); // timer start
   for (let i = 0; i < samples; i++) {
     const hr = reading(ride.heartRate[i], 254);
-    const values = [start + i * step, reading(ride.watts[i], 0xfffe), hr === 0 ? null : hr, reading(ride.cadence[i], 254), reading((ride.virtualSpeed?.[i] ?? NaN) * 1000, 0xfffe), reading((ride.virtualDistance?.[i] ?? NaN) * 100, 0xfffffffe)];
+    const values = [start + i * step, reading(ride.watts[i], 0xfffe), hr === 0 ? null : hr, reading(ride.cadence[i], 254), reading((ride.virtualSpeed?.[i] ?? NaN) * 1000, 0xfffe), reading((ride.virtualDistance?.[i] ?? NaN) * 100, 0xfffffffe), reading(((ride.virtualAltitude?.[i] ?? NaN) + 500) * 5, 0xfffe)];
     const at = positions.get(i);
     if (at) write(MESSAGES.placed, [...values, ...at]);
     else write(MESSAGES.record, values);

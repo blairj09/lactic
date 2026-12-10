@@ -17,7 +17,7 @@ describe("virtual rides", () => {
     const course = generatedCourse("flat", 1000);
     const finish = advanceVirtualRide({ distance: 999, speed: 0, finished: false }, course, settings, 300);
     expect(finish).toMatchObject({ distance: 1000, finished: true });
-    expect(advanceVirtualRide(finish, course, settings, 300).distance).toBe(1000);
+    expect(advanceVirtualRide(finish, course, settings, 300)).toMatchObject({ distance: 1000, speed: 0, finished: true });
   });
   it("generates repeatable bounded terrain", () => {
     const hills = generatedCourse("rolling", 5000);
@@ -38,4 +38,20 @@ it("does not use stale or backfilled power readings", async () => {
 it("uses the final real grade on an imported partial segment", async () => {
   const { courseGrade } = await import("./virtual");
   expect(courseGrade({ meters: 250, grade: [0.03, 0.05, 0], ele: [0, 3, 8] }, 220)).toBe(0.05);
+});
+
+it("interpolates virtual positions along a course and clamps at the finish", async () => {
+  const { virtualPosition } = await import("./virtual");
+  const course = { meters: 200, grade: [0, 0], ele: [0, 0, 0], lat: [40, 40.01, 40.02], lng: [-105, -105.01, -105.02] };
+  expect(virtualPosition(course, 50)![0]).toBeCloseTo(40.005);
+  expect(virtualPosition(course, 50)![1]).toBeCloseTo(-105.005);
+  expect(virtualPosition(course, 300)).toEqual([40.02, -105.02]);
+  expect(virtualPosition(generatedCourse("rolling", 1000), 50)).toBeNull();
+});
+
+it("uses the actual end of a partial final course segment", async () => {
+  const { virtualPosition } = await import("./virtual");
+  const course = { meters: 250, grade: [0, 0, 0], ele: [0, 0, 0], lat: [40, 40.01, 40.02, 40.03], lng: [-105, -105.01, -105.02, -105.03] };
+  expect(virtualPosition(course, 250)![0]).toBeCloseTo(40.03, 6);
+  expect(virtualPosition(course, 225)![0]).toBeCloseTo(40.025, 6);
 });

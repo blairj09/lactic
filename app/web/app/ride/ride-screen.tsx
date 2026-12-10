@@ -9,17 +9,17 @@ import { isRampTest, type Levels, type Session } from "@/lib/engine/library";
 import { intervalAt, intervals, scaleWorkout, targetWattsAt, workoutDuration, type Workout } from "@/lib/engine/workout";
 import { workoutFromFile } from "@/lib/engine/erg";
 import { AutoPause, easeIn } from "@/lib/ride/auto-pause";
-import { virtualRoadChoice } from "@/lib/ride/virtual-choice";
+import { routeControlsTrainer, virtualRoadChoice } from "@/lib/ride/virtual-choice";
 import { AutoStart, autoStartEnabled } from "@/lib/ride/auto-start";
 import { BLOCKS, DEFAULT_BLOCK, EXTEND_KINDS, clampMinutes, defaultExtendWatts, extendWorkout, extensionMinutes, type ExtendKind, type Extension } from "@/lib/ride/extend";
 import { templateById } from "@/lib/engine/templates";
 import { customKey, isTwentyMinuteTest, libraryKey, librarySession as starterSession, libraryWorkout, WORKOUT_LIBRARY, type LibraryWorkout } from "@/lib/engine/workout-library";
 import FavoriteButton from "@/components/favorite-button";
-import { advanceVirtualRide, courseGrade, freshVirtualPower, generatedCourse, type Terrain, type VirtualCourse, type VirtualRide } from "@/lib/engine/course/virtual";
-import { courseProfile } from "@/lib/engine/course/profile";
+import { advanceVirtualRide, courseGrade, freshVirtualPower, generatedCourse, virtualPosition, virtualCourseFromTrack, virtualElevation, type Terrain, type VirtualCourse, type VirtualRide } from "@/lib/engine/course/virtual";
 import { courseFromFile } from "@/lib/course";
 import { formatDistance, readUnits, speedIn, speedUnit } from "@/lib/units";
 import { RideClock } from "@/lib/ride/clock";
+import { thinRoute } from "@/lib/engine/ride-detail";
 import { rideTotals } from "@/lib/ride/totals";
 import { SPRINT_GRADE, GRADE_MIN, GRADE_MAX, allOutAt, clampGrade, freeRideAt } from "@/lib/ride/sprint";
 import { blankWorkout } from "@/lib/engine/workout-edit";
@@ -399,10 +399,10 @@ function RideOnThisDevice({
   const startRide: StartRide = { appTrainer, erg, ftpTest: isRampTest(baseWorkout) || isTwentyMinuteTest(baseWorkout) };
   const startRideRef = useRef(startRide);
   startRideRef.current = startRide;
-  const routeActive = virtualMode === "course" && free && !appTrainer && !!weightKg;
+  const routeActive = routeControlsTrainer(virtualMode, source, trainer, weightKg);
   const routeActiveRef = useRef(routeActive);
   routeActiveRef.current = routeActive;
-  const simulationOn = virtualMode !== "off" && !!weightKg && !appTrainer && (virtualMode === "flat" || routeActive);
+  const simulationOn = virtualMode !== "off" && !!weightKg && !appTrainer;
   const virtualCourse: VirtualCourse = virtualMode === "flat"
     ? { meters: Number.MAX_SAFE_INTEGER, grade: [0], ele: [0] }
     : importedCourse?.profile ?? generatedCourse(terrain, courseKm * 1000);
@@ -800,7 +800,6 @@ function RideOnThisDevice({
   const ride = (next: RideSource, base?: Workout, savedId: string | null = null) => {
     // From a free ride with ERG off to a workout: workouts start on ERG.
     if (free && next !== "free" && !ergOnRef.current) setErgMode(true, false);
-    if (next !== "free" && virtualMode === "course") setVirtualMode("flat");
     setSource(next);
     if (base) setBaseWorkout(base);
     setCustomId(savedId);
@@ -958,14 +957,20 @@ function RideOnThisDevice({
     // A free ride follows no workout, so it isn't named after the one loaded beside it.
     const rideName = free ? FREE_RIDE_NAME : workout.name;
     setSaveState("saving");
+    const virtualRoute = simulationOn && virtualMode === "course" ? thinRoute(virtualDistance.current.map((distance, second) => {
+      const point = virtualPosition(virtualCourse, distance);
+      return point ? { lat: point[0], lng: point[1], t: second } : {};
+    })) : null;
     const result = await saveAppRide({
       startedAt: started,
       name: rideName,
       watts: samples.current,
       heartRate: hrSamples.current,
       cadence: cadenceSamples.current,
+      virtualAltitude: simulationOn && virtualMode === "course" ? virtualDistance.current.map((distance) => virtualElevation(virtualCourse, distance) ?? 0) : undefined,
       virtualSpeed: simulationOn ? virtualSpeed.current : undefined,
       virtualDistance: simulationOn ? virtualDistance.current : undefined,
+      virtualRoute: virtualRoute ?? undefined,
       target: targetSamples.current,
       interval: intervalSamples.current,
       workout: open ? undefined : asRidden(),
@@ -1382,15 +1387,15 @@ function RideOnThisDevice({
                     const mode = value as typeof virtualMode;
                     const next = virtualRoadChoice(mode, source, trainer);
                     if (next.source !== source) ride(next.source);
-                    if (mode === "course") pickTrainer(next.trainer);
+                    if (mode === "course" && free) pickTrainer(next.trainer);
                     setVirtualMode(mode);
                   }}>
                     <option value="off">Off</option>
                     <option value="flat">Flat virtual distance</option>
-                    <option value="course">Route free ride</option>
+                    <option value="course">Route</option>
                   </Select>
                 </Field>
-                {!free && <p className="text-sm text-muted">Choosing a route switches to a free ride with Lactic controlling the trainer.</p>}
+                {!free && <p className="text-sm text-muted">Follow a route while the workout controls your trainer in ERG.</p>}
                 {free && appTrainer && <p className="text-sm text-muted">Choosing a route lets Lactic control the trainer.</p>}
                 {virtualMode !== "off" && !weightKg && <p className="text-sm text-muted">Add your weight in Settings to calculate virtual speed.</p>}
                 {virtualMode === "course" && <>
@@ -1410,7 +1415,7 @@ function RideOnThisDevice({
                     const file = e.target.files?.[0];
                     if (!file) return;
                     void file.arrayBuffer().then((bytes) => {
-                      const profile = courseProfile(courseFromFile(file.name, new Uint8Array(bytes)));
+                      const profile = virtualCourseFromTrack(courseFromFile(file.name, new Uint8Array(bytes)));
                       setImportedCourse({ name: file.name, profile: profile.hasElevation ? profile : { ...profile, grade: profile.grade.map(() => 0) }, elevation: profile.hasElevation });
                     }).catch((err) => setError(String(err)));
                   }} /></Field>
@@ -1424,6 +1429,7 @@ function RideOnThisDevice({
                 </div>}
               </div>
             )}
+            {virtualMode === "course" && simulationOn && !free && <p className="text-sm text-muted">Grade {(courseGrade(virtualCourse, virtual.current.distance) * 100).toFixed(1)}% · {formatDistance(Math.max(0, virtualCourse.meters - virtual.current.distance), readUnits())} left · Workout controls resistance</p>}
             {routeActive && <label className="block text-sm">Trainer difficulty {difficulty}% <input type="range" min="0" max="100" step="5" value={difficulty} onChange={(e) => setDifficulty(Number(e.target.value))} /> · Grade {(courseGrade(virtualCourse, virtual.current.distance) * 100).toFixed(1)}% · {formatDistance(Math.max(0, virtualCourse.meters - virtual.current.distance), readUnits())} left</label>}
           </Panel>
         )}

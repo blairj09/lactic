@@ -16,6 +16,7 @@ interface RideRow {
   started_at: string;
   duration_seconds: number;
   source: string;
+  virtual_distance?: boolean | number | null;
 }
 
 interface StreamRow {
@@ -25,8 +26,10 @@ interface StreamRow {
   cadence: string | null;
   route: string | null;
   intervals?: string | null;
+  virtual_altitude?: string | null;
   virtual_speed?: string | null;
   virtual_distance?: string | null;
+  virtual_route?: string | null;
 }
 
 const parse = <T>(text: string | null | undefined): T | null => {
@@ -59,13 +62,15 @@ function fitFor(ride: RideRow, stream: StreamRow | undefined): Uint8Array | null
   const heartRate = parse<number[]>(stream.heart_rate) ?? [];
   const cadence = parse<number[]>(stream.cadence) ?? [];
   if (!watts.length && !heartRate.length && !cadence.length) return null;
-  const route = parse<[number, number, number?][]>(stream.route);
+  const route = parse<[number, number, number?][]>(stream.virtual_route) ?? parse<[number, number, number?][]>(stream.route);
   return encodeRideFit({
     startedAt: new Date(ride.started_at),
     stepSeconds: stream.step_seconds || 1,
     watts: watts.map((v) => v ?? 0),
     heartRate: heartRate.map((v) => v ?? 0),
     cadence: cadence.map((v) => v ?? 0),
+    virtual: !!ride.virtual_distance || !!stream.virtual_route,
+    virtualAltitude: parse<number[]>(stream.virtual_altitude) ?? undefined,
     virtualSpeed: parse<number[]>(stream.virtual_speed) ?? undefined,
     virtualDistance: parse<number[]>(stream.virtual_distance) ?? undefined,
     indoor: !route?.length,
@@ -76,9 +81,9 @@ function fitFor(ride: RideRow, stream: StreamRow | undefined): Uint8Array | null
 
 /** One ride as a FIT file, or null when it has no samples to write. */
 export async function rideFit(activityId: string): Promise<{ name: string; bytes: Uint8Array } | null> {
-  const [ride] = (await sql().select("select id, name, started_at, duration_seconds, source from activities where id = ?", [activityId])) as unknown as RideRow[];
+  const [ride] = (await sql().select("select id, name, started_at, duration_seconds, source, virtual_distance from activities where id = ?", [activityId])) as unknown as RideRow[];
   if (!ride) return null;
-  const [stream] = (await sql().select("select step_seconds, watts, heart_rate, cadence, route, intervals, virtual_speed, virtual_distance from activity_streams where activity_id = ?", [activityId])) as unknown as StreamRow[];
+  const [stream] = (await sql().select("select step_seconds, watts, heart_rate, cadence, route, intervals, virtual_speed, virtual_distance, virtual_route, virtual_altitude from activity_streams where activity_id = ?", [activityId])) as unknown as StreamRow[];
   const bytes = fitFor(ride, stream);
   return bytes && { name: rideFileName(ride), bytes };
 }

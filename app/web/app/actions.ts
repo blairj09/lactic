@@ -77,15 +77,17 @@ function importedStream(stream: unknown): RideStream | undefined {
   const points = MAX_RIDE_SECONDS / s.step!;
   const channel = (values: unknown, max: number) =>
     Array.isArray(values) && values.length <= points ? values.map((v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : 0)) : null;
-  const route =
-    Array.isArray(s.route) && s.route.length <= MAX_ROUTE_POINTS + 1
-      ? s.route.filter(
+  const cleanRoute = (points: unknown) =>
+    Array.isArray(points) && points.length <= MAX_ROUTE_POINTS + 1
+      ? points.filter(
           (p): p is RoutePoint =>
             Array.isArray(p) && (p.length === 2 || p.length === 3) && p.every((v) => typeof v === "number" && Number.isFinite(v)) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180,
         )
       : null;
-  const virtual = (values: unknown, max: number) => Array.isArray(values) && values.length <= points && values.every((v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max) ? values as number[] : null;
-  return { step: s.step!, virtualSpeed: virtual(s.virtualSpeed, 100), virtualDistance: virtual(s.virtualDistance, 10000000), watts: channel(s.watts, 3000), heartRate: channel(s.heartRate, 250), cadence: channel(s.cadence, 250), target: null, route: route && route.length > 1 ? route : null };
+  const route = cleanRoute(s.route);
+  const virtualRoute = cleanRoute(s.virtualRoute);
+  const virtual = (values: unknown, max: number, min = 0) => Array.isArray(values) && values.length <= points && values.every((v) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max) ? values as number[] : null;
+  return { step: s.step!, virtualAltitude: virtual(s.virtualAltitude, 10000, -500), virtualRoute: virtualRoute && virtualRoute.length > 1 ? virtualRoute : null, virtualSpeed: virtual(s.virtualSpeed, 100), virtualDistance: virtual(s.virtualDistance, 10000000), watts: channel(s.watts, 3000), heartRate: channel(s.heartRate, 250), cadence: channel(s.cadence, 250), target: null, route: route && route.length > 1 ? route : null };
 }
 
 /**
@@ -98,8 +100,10 @@ export async function saveAppRide(input: {
   watts: number[];
   heartRate: number[];
   cadence?: number[];
+  virtualAltitude?: number[];
   virtualSpeed?: number[];
   virtualDistance?: number[];
+  virtualRoute?: RoutePoint[];
   target?: (number | null)[];
   interval?: number[];
   workout?: unknown;
@@ -120,14 +124,19 @@ export async function saveAppRide(input: {
     const cadence = clean(sameLength(input.cadence) ?? watts.map(() => 0), 250);
     const target = sameLength(input.target)?.map((v) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 3000 ? Math.round(v) : null)) ?? null;
     const interval = sameLength(input.interval)?.map((v) => (Number.isInteger(v) && v >= 0 ? v : -1)) ?? null;
+    const virtualAltitude = sameLength(input.virtualAltitude);
+    if (virtualAltitude?.some((v) => !Number.isFinite(v) || v < -500 || v > 10000)) throw new Error("Bad virtual elevation data");
     const virtualSpeed = sameLength(input.virtualSpeed);
     const virtualDistance = sameLength(input.virtualDistance);
     if ((virtualSpeed || virtualDistance) && (!virtualSpeed || !virtualDistance || virtualSpeed.some((v) => !Number.isFinite(v) || v < 0 || v > 100) || virtualDistance.some((v, i) => !Number.isFinite(v) || v < 0 || (i > 0 && v < virtualDistance[i - 1])))) throw new Error("Bad virtual ride data");
+    const virtualRoute = Array.isArray(input.virtualRoute) && input.virtualRoute.length <= MAX_ROUTE_POINTS + 1
+      ? input.virtualRoute.filter((p): p is [number, number, number] => Array.isArray(p) && p.length === 3 && p.every((v) => typeof v === "number" && Number.isFinite(v)) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180 && p[2] >= 0 && p[2] < watts.length)
+      : [];
     const workout = input.workout ? readWorkout(input.workout) : null;
     const summary = summarizeRide({ ...stream, hasPower: stream.watts.some((w) => w > 0), hasHeartRate: stream.heartRate.some((h) => h > 0) });
     const blocks = workout && target && interval ? rideIntervals(workout, { interval, target, ...stream, cadence }) : null;
     // Each workout block is a lap in the file sent to intervals.icu and Strava.
-    const fit = () => encodeRideFit({ startedAt: new Date(input.startedAt), ...stream, cadence, virtualSpeed: virtualSpeed ?? undefined, virtualDistance: virtualDistance ?? undefined, laps: lapStarts(blocks) });
+    const fit = () => encodeRideFit({ startedAt: new Date(input.startedAt), ...stream, cadence, virtual: !!virtualDistance, virtualAltitude: virtualAltitude ?? undefined, virtualSpeed: virtualSpeed ?? undefined, virtualDistance: virtualDistance ?? undefined, route: virtualRoute, laps: lapStarts(blocks) });
     const supabase = await createClient();
     const { ids } = await storeRides(supabase, [
       {
@@ -139,8 +148,9 @@ export async function saveAppRide(input: {
         virtualDistance: !!virtualDistance,
         summary,
         stream: {
-          ...chartStream({ ...stream, cadence, target: target ?? undefined, virtualSpeed: virtualSpeed ?? undefined, virtualDistance: virtualDistance ?? undefined }),
+          ...chartStream({ ...stream, cadence, target: target ?? undefined, virtualAltitude: virtualAltitude ?? undefined, virtualSpeed: virtualSpeed ?? undefined, virtualDistance: virtualDistance ?? undefined }),
           workout,
+          virtualRoute: virtualRoute.length ? virtualRoute : null,
           intervals: blocks,
           adaptations: readAdaptations(input.adaptations),
         },

@@ -57,6 +57,24 @@ describe("FIT encoding", () => {
     expect(imported.stream.virtualSpeed).toEqual([8.5]);
   });
 
+  it("writes virtual route positions without classifying the ride as outdoor", () => {
+    const fit = decodeFit(encodeRideFit({ startedAt, watts: [200, 200], heartRate: [], cadence: [], virtualSpeed: [8, 8], virtualDistance: [8, 16], virtualAltitude: [1500, 1501], route: [[40, -105, 0], [40.001, -105.001, 1]] }));
+    expect(fit.subSport).toBe(58);
+    expect(fit.records[1].lat).toBeCloseTo(40.001, 5);
+    expect(fit.records[1].distance).toBe(16);
+    const imported = rideFromFit(fit, "Virtual");
+    expect(imported.stream.route).toBeNull();
+    expect(imported.stream.virtualRoute?.length).toBe(2);
+    expect(imported.stream.virtualAltitude).toEqual([1501]);
+  });
+
+  it("keeps a virtual route classified as virtual without a distance stream", () => {
+    const fit = decodeFit(encodeRideFit({ startedAt, watts: [200, 200], heartRate: [], cadence: [], virtual: true, virtualAltitude: [1500, 1501], route: [[40, -105, 0], [40.001, -105.001, 1]] }));
+    expect(fit.subSport).toBe(58);
+    expect(fit.records[1].lat).toBeCloseTo(40.001, 5);
+    expect(fit.records[1].altitude).toBe(1501);
+  });
+
   it("writes a stored 5-second stream with its GPS track as an outdoor ride", () => {
     const fit = decodeFit(
       encodeRideFit({

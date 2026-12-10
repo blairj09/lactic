@@ -15,15 +15,18 @@ export interface ChartStream {
   cadence: number[] | null;
   /** Target watts the app was holding; null points are free ride. Only on rides ridden here. */
   target: (number | null)[] | null;
+  virtualAltitude?: number[] | null;
   virtualSpeed?: number[] | null;
   virtualDistance?: number[] | null;
+  /** Simulated course coordinates, distinct from an outdoor GPS track. */
+  virtualRoute?: Route | null;
   /** The GPS track, on rides outside. */
   route?: Route | null;
 }
 
 /** Thins 1 Hz channels to `step` second means. A channel that never reads above zero is left out. */
 export function chartStream(
-  channels: { watts?: number[]; heartRate?: number[]; cadence?: number[]; target?: (number | null)[]; virtualSpeed?: number[]; virtualDistance?: number[] },
+  channels: { watts?: number[]; heartRate?: number[]; cadence?: number[]; target?: (number | null)[]; virtualSpeed?: number[]; virtualDistance?: number[]; virtualAltitude?: number[] },
   step = CHART_STEP,
 ): ChartStream {
   const thin = (values: number[] | undefined, skipZeros: boolean) => {
@@ -47,6 +50,7 @@ export function chartStream(
   return {
     step,
     ...(channels.virtualSpeed && channels.virtualDistance ? {
+      virtualAltitude: channels.virtualAltitude ? Array.from({ length: Math.ceil(channels.virtualAltitude.length / step) }, (_, i) => channels.virtualAltitude![Math.min((i + 1) * step, channels.virtualAltitude!.length) - 1]) : null,
       virtualSpeed: Array.from({ length: Math.ceil(channels.virtualSpeed.length / step) }, (_, i) => {
         const chunk = channels.virtualSpeed!.slice(i * step, (i + 1) * step);
         return chunk.reduce((a, b) => a + b, 0) / chunk.length;

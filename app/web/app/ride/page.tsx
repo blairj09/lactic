@@ -11,7 +11,7 @@ import { loadBrief } from "@/lib/coach/store";
 import type { OptionId } from "@/lib/engine/checkin";
 import type { TrainingState } from "@/lib/training";
 import RideScreen from "./ride-screen";
-import { courseProfile } from "@/lib/engine/course/profile";
+import { virtualCourseFromTrack } from "@/lib/engine/course/virtual";
 import { unpackTrack, type PackedTrack } from "@/lib/engine/race/track";
 
 export const metadata = { title: "Ride · My Coach" };
@@ -28,7 +28,7 @@ export default async function RidePage({ searchParams }: { searchParams: Promise
   const { data: courseRows } = await supabase.from("event_courses").select("id, file_name, track");
   const eventCourses = (courseRows ?? []).flatMap((row) => {
     try {
-      const profile = courseProfile(unpackTrack(row.track as PackedTrack));
+      const profile = virtualCourseFromTrack(unpackTrack(row.track as PackedTrack));
       return [{ id: row.id as string, name: (row.file_name as string | null) ?? "Event course", profile }];
     } catch { return []; }
   });

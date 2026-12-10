@@ -29,14 +29,17 @@ export function rideFromFit(fit: FitActivity, fileName: string): ImportedRide {
   const lastDistance = fit.records.findLast((r) => r.distance !== undefined)?.distance;
   const isVirtual = fit.subSport === 58 || source === "zwift_fit";
   const hasVirtualData = isVirtual && fit.records.every((r) => r.speed !== undefined && r.distance !== undefined);
+  const hasVirtualAltitude = isVirtual && fit.records.every((r) => r.altitude !== undefined);
+  const virtualAltitude: number[] = [];
   const virtualSpeed: number[] = [];
   const virtualDistance: number[] = [];
   if (hasVirtualData) fit.records.forEach((record, i) => {
     const end = at[i + 1] ?? stream.watts.length;
-    for (let j = at[i]; j < end; j++) { virtualSpeed.push(record.speed!); virtualDistance.push(record.distance!); }
+    for (let j = at[i]; j < end; j++) { virtualSpeed.push(record.speed!); virtualDistance.push(record.distance!); if (hasVirtualAltitude) virtualAltitude.push(record.altitude!); }
   });
-  const virtualStream = hasVirtualData ? chartStream({ virtualSpeed, virtualDistance }) : null;
+  const virtualStream = hasVirtualData ? chartStream({ virtualSpeed, virtualDistance, virtualAltitude: hasVirtualAltitude ? virtualAltitude : undefined }) : null;
 
+  const track = thinRoute(fit.records.map((r, i) => ({ lat: r.lat, lng: r.lng, t: at[i] })));
   return {
     source,
     // The same file imported twice gets the same id, so it isn't stored twice.
@@ -47,7 +50,7 @@ export function rideFromFit(fit: FitActivity, fileName: string): ImportedRide {
     virtualDistance: isVirtual,
     summary: summarizeRide(stream),
     // Zwift files carry made-up positions in its virtual worlds, so only real rides keep a route.
-    stream: { ...streamFromResampled(stream), ...(virtualStream ? { virtualSpeed: virtualStream.virtualSpeed, virtualDistance: virtualStream.virtualDistance } : {}), route: isVirtual ? null : thinRoute(fit.records.map((r, i) => ({ lat: r.lat, lng: r.lng, t: at[i] }))) },
+    stream: { ...streamFromResampled(stream), ...(virtualStream ? { virtualSpeed: virtualStream.virtualSpeed, virtualDistance: virtualStream.virtualDistance, virtualAltitude: virtualStream.virtualAltitude } : {}), virtualRoute: isVirtual ? track : null, route: isVirtual ? null : track },
   };
 }
 
