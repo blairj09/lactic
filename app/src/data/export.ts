@@ -9,6 +9,7 @@ import { TABLES } from "~/db/schema";
 import { sql, type Row } from "~/db/sql";
 import { decode } from "~/db/supa";
 import { invoke, isDesktop } from "~/platform/native";
+import { getFitExportSettings } from "./fit-export-settings";
 
 interface RideRow {
   id: string;
@@ -77,6 +78,12 @@ export async function rideFit(activityId: string, garmin?: GarminIdentity): Prom
   const [stream] = (await sql().select("select step_seconds, watts, heart_rate, cadence, route, intervals from activity_streams where activity_id = ?", [activityId])) as unknown as StreamRow[];
   const bytes = fitFor(ride, stream, garmin);
   return bytes && { name: rideFileName(ride), bytes };
+}
+
+/** A manual ride export uses the rider's saved device preference. */
+export async function rideFitWithDefaults(activityId: string) {
+  const settings = await getFitExportSettings();
+  return rideFit(activityId, settings.enabled ? { product: settings.product, unitId: settings.unitId ? Number(settings.unitId) : undefined } : undefined);
 }
 
 /** Rows as JSON values: JSON columns parsed, booleans as booleans. Keys never leave. */
