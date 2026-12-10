@@ -36,9 +36,10 @@ export function ExportRideButton({ id }: { id: string }) {
         {busy ? "Saving…" : "Export FIT"}
       </button>
       {settings?.enabled && <Link href="/settings#fit-export" title={deviceLabel} aria-label={deviceLabel} className="inline-flex h-8 w-8 items-center justify-center text-muted hover:text-ink">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <rect x="6" y="2.5" width="12" height="19" rx="3" />
-            <path d="M9 17.5h6" />
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="2" width="18" height="20" rx="3" />
+            <circle cx="7.5" cy="14.5" r="2" /><circle cx="16.5" cy="14.5" r="2" />
+            <path d="m7.5 14.5 3-5 2.5 5H7.5m5.5 0 3.5-5h-2M10 8h2M9 19h6" />
           </svg>
         </Link>}
     </div>
