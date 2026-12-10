@@ -28,13 +28,19 @@ export function ExportRideButton({ id }: { id: string }) {
       setBusy(false);
     }
   }
+  const deviceLabel = `Using Garmin ${GARMIN_MODELS.find((m) => m.product === settings?.product)?.name ?? "device"} for FIT exports. Change in settings.`;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {result && <Result ok={result.ok}>{result.message}</Result>}
       <button type="button" className={button.small} disabled={busy} onClick={() => void go()} title="A FIT file for Garmin Connect, Strava, TrainingPeaks and other apps">
         {busy ? "Saving…" : "Export FIT"}
       </button>
-      {settings?.enabled && <Link href="/settings#fit-export" className="text-sm text-muted hover:text-ink">Garmin: {GARMIN_MODELS.find((m) => m.product === settings.product)?.name ?? "device"}</Link>}
+      {settings?.enabled && <Link href="/settings#fit-export" title={deviceLabel} aria-label={deviceLabel} className="inline-flex h-8 w-8 items-center justify-center text-muted hover:text-ink">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="6" y="2.5" width="12" height="19" rx="3" />
+            <path d="M9 17.5h6" />
+          </svg>
+        </Link>}
     </div>
   );
 }
