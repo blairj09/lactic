@@ -53,7 +53,7 @@ function rideFileName(ride: RideRow) {
 
 function fitFor(ride: RideRow, stream: StreamRow | undefined): Uint8Array | null {
   if (!stream) return null;
-  const watts = parse<number[]>(stream.watts) ?? [];
+  const watts = parse<(number | null)[]>(stream.watts) ?? [];
   const heartRate = parse<number[]>(stream.heart_rate) ?? [];
   const cadence = parse<number[]>(stream.cadence) ?? [];
   if (!watts.length && !heartRate.length && !cadence.length) return null;
@@ -61,7 +61,7 @@ function fitFor(ride: RideRow, stream: StreamRow | undefined): Uint8Array | null
   return encodeRideFit({
     startedAt: new Date(ride.started_at),
     stepSeconds: stream.step_seconds || 1,
-    watts: watts.map((v) => v ?? 0),
+    watts,
     heartRate: heartRate.map((v) => v ?? 0),
     cadence: cadence.map((v) => v ?? 0),
     indoor: !route?.length,

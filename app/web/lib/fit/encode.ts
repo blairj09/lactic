@@ -23,7 +23,7 @@ const SUB_SPORT_INDOOR_CYCLING = 6;
 export interface RideSamples {
   startedAt: Date;
   /** One value per second; heart rate 0 means no reading. */
-  watts: number[];
+  watts: (number | null)[];
   heartRate: number[];
   cadence: number[];
   /** Seconds between samples. Default 1. */
@@ -45,14 +45,14 @@ const MESSAGES = {
     global: 19,
     fields: [
       [253, "uint32"], [254, "uint16"], [2, "uint32"], [7, "uint32"], [8, "uint32"],
-      [19, "uint16"], [20, "uint16"], [15, "uint8"], [16, "uint8"], [17, "uint8"],
+      [19, "uint16"], [20, "uint16"], [15, "uint8"], [16, "uint8"], [17, "uint8"], [11, "uint16"], [48, "uint32"],
       [0, "enum"], [1, "enum"], [24, "enum"],
     ],
   },
   session: {
     local: 4,
     global: 18,
-    fields: [[253, "uint32"], [2, "uint32"], [7, "uint32"], [8, "uint32"], [5, "enum"], [6, "enum"], [25, "uint16"], [26, "uint16"], [0, "enum"], [1, "enum"]],
+    fields: [[253, "uint32"], [2, "uint32"], [7, "uint32"], [8, "uint32"], [5, "enum"], [6, "enum"], [25, "uint16"], [26, "uint16"], [20, "uint16"], [21, "uint16"], [16, "uint8"], [17, "uint8"], [18, "uint8"], [11, "uint16"], [48, "uint32"], [0, "enum"], [1, "enum"]],
   },
   activity: { local: 5, global: 34, fields: [[253, "uint32"], [0, "uint32"], [1, "uint16"], [2, "enum"], [3, "enum"], [4, "enum"]] },
   /** A record with a GPS position. */
@@ -76,7 +76,7 @@ export function encodeRideFit(ride: RideSamples): Uint8Array {
     const i = Math.round(second / step);
     if (i >= 0 && i < samples && !positions.has(i)) positions.set(i, [semicircles(lat), semicircles(lng)]);
   }
-  const reading = (v: number | undefined, max: number) => (v !== undefined && Number.isFinite(v) && v >= 0 ? Math.min(Math.round(v), max) : null);
+  const reading = (v: number | null | undefined, max: number) => (v != null && Number.isFinite(v) && v >= 0 ? Math.min(Math.round(v), max) : null);
 
   write(MESSAGES.fileId, [4, FIT_MANUFACTURER_LACTIC, 0, 1, start, FIT_PRODUCT_NAME]);
   write(MESSAGES.event, [start, 0, 0]); // timer start
@@ -94,29 +94,37 @@ export function encodeRideFit(ride: RideSamples): Uint8Array {
     const i = Math.round(second / step);
     if (i > firsts.at(-1)! && i < samples) firsts.push(i);
   }
+  // Use the same validated readings for records, laps and the session. Missing power is
+  // distinct from a measured zero; heart rate zero means no reading.
+  const stats = (values: (number | null)[], max: number, skipZeros: boolean, first: number, next: number): [number | null, number | null, number | null] => {
+    let sum = 0, count = 0, top = 0;
+    for (let i = first; i < next; i++) {
+      const v = reading(values[i], max);
+      if (v === null || (skipZeros && v === 0)) continue;
+      sum += v;
+      count++;
+      top = Math.max(top, v);
+    }
+    return count ? [Math.round(sum / count), top, sum] : [null, null, null];
+  };
+  const summary = (first: number, next: number) => {
+    const [avgPower, maxPower, powerSum] = stats(ride.watts, 0xfffe, false, first, next);
+    const [avgHr, maxHr] = stats(ride.heartRate, 254, true, first, next);
+    const [avgCadence] = stats(ride.cadence, 254, false, first, next);
+    const joules = powerSum === null ? null : powerSum * step;
+    // FIT reserves the maximum value for missing data.
+    const work = joules === null ? null : Math.min(joules, 0xfffffffe);
+    const calories = joules === null ? null : Math.min(Math.round(joules / 1000), 0xfffe);
+    return [avgPower, maxPower, avgHr, maxHr, avgCadence, calories, work];
+  };
   firsts.forEach((first, n) => {
     const next = firsts[n + 1] ?? samples;
     const lapMillis = (next - first) * step * 1000;
-    // Mean and max of a channel over the lap; heart rate leaves out its 0 (no reading) seconds.
-    const stats = (values: number[], max: number, skipZeros: boolean): [number | null, number | null] => {
-      let sum = 0, count = 0, top = 0;
-      for (let i = first; i < next; i++) {
-        const v = reading(values[i], max);
-        if (v === null || (skipZeros && v === 0)) continue;
-        sum += v;
-        count++;
-        top = Math.max(top, v);
-      }
-      return top > 0 ? [Math.round(sum / count), top] : [null, null];
-    };
-    const [avgPower, maxPower] = stats(ride.watts, 0xfffe, false);
-    const [avgHr, maxHr] = stats(ride.heartRate, 254, true);
-    const [avgCadence] = stats(ride.cadence, 254, false);
     const last = n === firsts.length - 1;
     // lap_trigger 0 = manual (a new block), 7 = session end.
-    write(MESSAGES.lap, [start + (next - 1) * step, n, start + first * step, lapMillis, lapMillis, avgPower, maxPower, avgHr, maxHr, avgCadence, 9, 1, last ? 7 : 0]);
+    write(MESSAGES.lap, [start + (next - 1) * step, n, start + first * step, lapMillis, lapMillis, ...summary(first, next), 9, 1, last ? 7 : 0]);
   });
-  write(MESSAGES.session, [end, start, millis, millis, FIT_SPORT_CYCLING, subSport, 0, firsts.length, 8, 1]);
+  write(MESSAGES.session, [end, start, millis, millis, FIT_SPORT_CYCLING, subSport, 0, firsts.length, ...summary(0, samples), 8, 1]);
   write(MESSAGES.activity, [end, millis, 1, 0, 26, 1]);
 
   return finish();

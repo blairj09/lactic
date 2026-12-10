@@ -6,6 +6,8 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Exported rides now include ride-wide sensor summaries, plus work and estimated calories when power is available, for other training apps.
+
 - Apple Watch as your heart rate, on iPhone or computer rides: pick it in the Pair heart rate sheet or Settings → Bluetooth devices. The Watch starts a workout when your ride starts, shows your heart rate, interval and power, and has Pause, Skip and End. For a computer ride it goes through Lactic on your iPhone, over your home Wi-Fi.
 - Pairing a sport watch for heart rate now shows how to turn on broadcast for Garmin, Polar, Coros, Wahoo, Suunto, WHOOP and Wear OS.
 - Phone: leave Lactic mid-ride and a small floating window keeps the ride on top of any app, a show playing full screen included: the interval and its countdown, your power against the target, the workout bar and what's next. Drag it anywhere or tuck it off the edge. On Android it needs Android 12 or newer.

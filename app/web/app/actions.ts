@@ -118,10 +118,11 @@ export async function saveAppRide(input: {
     const target = sameLength(input.target)?.map((v) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 3000 ? Math.round(v) : null)) ?? null;
     const interval = sameLength(input.interval)?.map((v) => (Number.isInteger(v) && v >= 0 ? v : -1)) ?? null;
     const workout = input.workout ? readWorkout(input.workout) : null;
-    const summary = summarizeRide({ ...stream, hasPower: stream.watts.some((w) => w > 0), hasHeartRate: stream.heartRate.some((h) => h > 0) });
+    const hasPower = stream.watts.some((w) => w > 0);
+    const summary = summarizeRide({ ...stream, hasPower, hasHeartRate: stream.heartRate.some((h) => h > 0) });
     const blocks = workout && target && interval ? rideIntervals(workout, { interval, target, ...stream, cadence }) : null;
     // Each workout block is a lap in the file sent to intervals.icu and Strava.
-    const fit = () => encodeRideFit({ startedAt: new Date(input.startedAt), ...stream, cadence, laps: lapStarts(blocks) });
+    const fit = () => encodeRideFit({ startedAt: new Date(input.startedAt), ...stream, watts: hasPower ? stream.watts : [], cadence, laps: lapStarts(blocks) });
     const supabase = await createClient();
     const { ids } = await storeRides(supabase, [
       {
@@ -132,7 +133,7 @@ export async function saveAppRide(input: {
         distanceMeters: null,
         summary,
         stream: {
-          ...chartStream({ ...stream, cadence, target: target ?? undefined }),
+          ...chartStream({ ...stream, watts: hasPower ? stream.watts : undefined, cadence, target: target ?? undefined }),
           workout,
           intervals: blocks,
           adaptations: readAdaptations(input.adaptations),
