@@ -1,4 +1,5 @@
 import { getSetting, setSetting } from "~/settings/store";
+import { isDemo } from "~/demo/flag";
 
 export const GARMIN_MODELS = [
   { product: 3121, name: "Edge 530" }, { product: 3122, name: "Edge 830" },
@@ -12,7 +13,14 @@ const KEY = "fit.garmin";
 const DEFAULT: FitExportSettings = { enabled: false, product: 3122, unitId: "" };
 
 export async function getFitExportSettings(): Promise<FitExportSettings> {
-  return getSetting(KEY, DEFAULT);
+  let fallback = DEFAULT;
+  if (isDemo) {
+    try {
+      const saved = sessionStorage.getItem(KEY);
+      if (saved) fallback = JSON.parse(saved) as FitExportSettings;
+    } catch { /* Storage may be unavailable; use the demo defaults. */ }
+  }
+  return getSetting(KEY, fallback);
 }
 
 export async function saveFitExportSettings(settings: FitExportSettings): Promise<void> {
@@ -21,5 +29,9 @@ export async function saveFitExportSettings(settings: FitExportSettings): Promis
     (unit !== "" && (!/^\d+$/.test(unit) || Number(unit) < 1 || Number(unit) > 0xffffffff))) {
     throw new Error("Enter a unit ID between 1 and 4294967295.");
   }
-  await setSetting(KEY, { ...settings, unitId: unit });
+  const value = { ...settings, unitId: unit };
+  await setSetting(KEY, value);
+  if (isDemo) {
+    try { sessionStorage.setItem(KEY, JSON.stringify(value)); } catch { /* The current demo session still has the setting. */ }
+  }
 }

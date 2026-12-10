@@ -46,7 +46,7 @@ async function start(root: ReturnType<typeof createRoot>) {
     if (!isDesktop) {
       const { openSqlJs } = await import("~/db/sqljs");
       const wasm = (await import("sql.js/dist/sql-wasm.wasm?url")).default;
-      // The website demo and try-a-ride page start fresh on every visit and keep nothing.
+      // The website demo and try-a-ride page start with a fresh database on every visit.
       db = await openSqlJs({ wasmUrl: wasm, persist: !isDemo && !isTryRide });
     }
     await migrate(db);
