@@ -9,7 +9,7 @@ import { isRampTest, type Levels, type Session } from "@/lib/engine/library";
 import { intervalAt, intervals, scaleWorkout, targetWattsAt, workoutDuration, type Workout } from "@/lib/engine/workout";
 import { workoutFromFile } from "@/lib/engine/erg";
 import { AutoPause, easeIn } from "@/lib/ride/auto-pause";
-import { AutoStart } from "@/lib/ride/auto-start";
+import { AutoStart, autoStartEnabled } from "@/lib/ride/auto-start";
 import { BLOCKS, DEFAULT_BLOCK, EXTEND_KINDS, clampMinutes, defaultExtendWatts, extendWorkout, extensionMinutes, type ExtendKind, type Extension } from "@/lib/ride/extend";
 import { templateById } from "@/lib/engine/templates";
 import { customKey, isTwentyMinuteTest, libraryKey, librarySession as starterSession, libraryWorkout, WORKOUT_LIBRARY, type LibraryWorkout } from "@/lib/engine/workout-library";
@@ -347,8 +347,8 @@ function RideOnThisDevice({
   const finished = useRef(false);
   const ending = useRef(false);
   /** Start pedaling with a ride picked and it starts by itself (on unless turned off in Setup). */
-  const [autoStartOn, setAutoStartOn] = useState(true);
-  const autoStartOnRef = useRef(true);
+  const [autoStartOn, setAutoStartOn] = useState(!isDemo);
+  const autoStartOnRef = useRef(!isDemo);
   const autoStart = useRef(new AutoStart());
   /** Seconds until an auto-start, while you pedal before the ride. */
   const [startIn, setStartIn] = useState<number | null>(null);
@@ -432,10 +432,9 @@ function RideOnThisDevice({
     const size = Number(readPref(OVERLAY_SIZE_PREF));
     if (Number.isInteger(size) && size >= 0 && size < OVERLAY_SIZES.length) setOverlaySize(size);
     if (readPref(POWER_SOURCE_PREF) === "powerMeter") hub.setPowerSource("powerMeter");
-    if (readPref(AUTO_START_PREF) === "0") {
-      autoStartOnRef.current = false;
-      setAutoStartOn(false);
-    }
+    const autoStartSetting = autoStartEnabled(readPref(AUTO_START_PREF), isDemo);
+    autoStartOnRef.current = autoStartSetting;
+    setAutoStartOn(autoStartSetting);
     const kind = readPref(EXTEND_KIND_PREF);
     if (EXTEND_KINDS.some((k) => k.kind === kind)) setExtendKind(kind as ExtendKind);
     const block = readPref(EXTEND_BLOCK_PREF);
