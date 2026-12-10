@@ -51,6 +51,15 @@ describe("export", () => {
     expect(files["README.txt"]).toBeDefined();
   });
 
+  it("preserves missing power readings in an exported ride", async () => {
+    const id = "22222222-2222-4222-8222-222222222222";
+    await localClient.from("activities").insert({ id, source: "fit", started_at: "2026-11-01T14:00:00Z", duration_seconds: 3 });
+    await localClient.from("activity_streams").insert({ activity_id: id, step_seconds: 1, watts: [100, null, 300], heart_rate: [120, 130, 140] });
+    const fit = decodeFit((await rideFit(id))!.bytes);
+    expect(fit.records.map((record) => record.power)).toEqual([100, undefined, 300]);
+    expect(fit.laps[0].averagePower).toBe(200);
+  });
+
   it("makes names safe for any file system", () => {
     expect(safeName('a/b:c*?"<>|d')).toBe("a b c d");
     expect(safeName("   ")).toBe("Ride");
