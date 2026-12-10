@@ -11,6 +11,8 @@ import { loadBrief } from "@/lib/coach/store";
 import type { OptionId } from "@/lib/engine/checkin";
 import type { TrainingState } from "@/lib/training";
 import RideScreen from "./ride-screen";
+import { courseProfile } from "@/lib/engine/course/profile";
+import { unpackTrack, type PackedTrack } from "@/lib/engine/race/track";
 
 export const metadata = { title: "Ride · My Coach" };
 export const dynamic = "force-dynamic";
@@ -23,6 +25,13 @@ export default async function RidePage({ searchParams }: { searchParams: Promise
   const { day: asked, source, trainer, first, workout } = await searchParams;
   // Ride now offers a plan day's session first: the one asked for (from Today's check-in), else today's.
   const [state, layout] = await Promise.all([loadTrainingState(supabase), loadLayout(supabase)]);
+  const { data: courseRows } = await supabase.from("event_courses").select("id, file_name, track");
+  const eventCourses = (courseRows ?? []).flatMap((row) => {
+    try {
+      const profile = courseProfile(unpackTrack(row.track as PackedTrack));
+      return [{ id: row.id as string, name: (row.file_name as string | null) ?? "Event course", profile }];
+    } catch { return []; }
+  });
   const day = asked && DAY.test(asked) ? asked : state.today;
   const stored = day === state.today ? state.todayStored : ((await loadPlanDays(supabase, day, day))[0] ?? null);
   const session = sessionFor(state, day, stored);
@@ -44,6 +53,7 @@ export default async function RidePage({ searchParams }: { searchParams: Promise
         thresholdHr={state.athlete.thresholdHr}
         weightKg={state.athlete.weightKg}
         rideFields={layout.ride}
+        eventCourses={eventCourses}
       />
     );
   }
@@ -66,6 +76,7 @@ export default async function RidePage({ searchParams }: { searchParams: Promise
       thresholdHr={state.athlete.thresholdHr}
       weightKg={state.athlete.weightKg}
       rideFields={layout.ride}
+      eventCourses={eventCourses}
       initialSource={source === "library" || source === "custom" || source === "free" ? source : undefined}
       initialTrainer={source === "free" && trainer === "app" ? "app" : undefined}
       initialWorkout={workout}

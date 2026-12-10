@@ -25,6 +25,8 @@ interface StreamRow {
   cadence: string | null;
   route: string | null;
   intervals?: string | null;
+  virtual_speed?: string | null;
+  virtual_distance?: string | null;
 }
 
 const parse = <T>(text: string | null | undefined): T | null => {
@@ -64,6 +66,8 @@ function fitFor(ride: RideRow, stream: StreamRow | undefined): Uint8Array | null
     watts: watts.map((v) => v ?? 0),
     heartRate: heartRate.map((v) => v ?? 0),
     cadence: cadence.map((v) => v ?? 0),
+    virtualSpeed: parse<number[]>(stream.virtual_speed) ?? undefined,
+    virtualDistance: parse<number[]>(stream.virtual_distance) ?? undefined,
     indoor: !route?.length,
     route,
     laps: lapStarts(parse<RideInterval[]>(stream.intervals)),
@@ -74,7 +78,7 @@ function fitFor(ride: RideRow, stream: StreamRow | undefined): Uint8Array | null
 export async function rideFit(activityId: string): Promise<{ name: string; bytes: Uint8Array } | null> {
   const [ride] = (await sql().select("select id, name, started_at, duration_seconds, source from activities where id = ?", [activityId])) as unknown as RideRow[];
   if (!ride) return null;
-  const [stream] = (await sql().select("select step_seconds, watts, heart_rate, cadence, route, intervals from activity_streams where activity_id = ?", [activityId])) as unknown as StreamRow[];
+  const [stream] = (await sql().select("select step_seconds, watts, heart_rate, cadence, route, intervals, virtual_speed, virtual_distance from activity_streams where activity_id = ?", [activityId])) as unknown as StreamRow[];
   const bytes = fitFor(ride, stream);
   return bytes && { name: rideFileName(ride), bytes };
 }
@@ -97,7 +101,7 @@ const csvCell = (v: unknown) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-const RIDE_COLUMNS = ["started_at", "name", "source", "duration_seconds", "distance_meters", "average_power", "normalized_power", "intensity_factor", "training_stress", "average_hr", "ftp_used", "duplicate_of", "id"];
+const RIDE_COLUMNS = ["started_at", "name", "source", "duration_seconds", "distance_meters", "virtual_distance", "average_power", "normalized_power", "intensity_factor", "training_stress", "average_hr", "ftp_used", "duplicate_of", "id"];
 
 /** Tables left out of the export: only a hash of the Apple Health shortcut's token. */
 const SKIP = new Set(["ingest_tokens"]);

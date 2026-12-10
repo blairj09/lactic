@@ -15,13 +15,15 @@ export interface ChartStream {
   cadence: number[] | null;
   /** Target watts the app was holding; null points are free ride. Only on rides ridden here. */
   target: (number | null)[] | null;
+  virtualSpeed?: number[] | null;
+  virtualDistance?: number[] | null;
   /** The GPS track, on rides outside. */
   route?: Route | null;
 }
 
 /** Thins 1 Hz channels to `step` second means. A channel that never reads above zero is left out. */
 export function chartStream(
-  channels: { watts?: number[]; heartRate?: number[]; cadence?: number[]; target?: (number | null)[] },
+  channels: { watts?: number[]; heartRate?: number[]; cadence?: number[]; target?: (number | null)[]; virtualSpeed?: number[]; virtualDistance?: number[] },
   step = CHART_STEP,
 ): ChartStream {
   const thin = (values: number[] | undefined, skipZeros: boolean) => {
@@ -44,6 +46,13 @@ export function chartStream(
   }
   return {
     step,
+    ...(channels.virtualSpeed && channels.virtualDistance ? {
+      virtualSpeed: Array.from({ length: Math.ceil(channels.virtualSpeed.length / step) }, (_, i) => {
+        const chunk = channels.virtualSpeed!.slice(i * step, (i + 1) * step);
+        return chunk.reduce((a, b) => a + b, 0) / chunk.length;
+      }),
+      virtualDistance: Array.from({ length: Math.ceil(channels.virtualDistance.length / step) }, (_, i) => channels.virtualDistance![Math.min((i + 1) * step, channels.virtualDistance!.length) - 1]),
+    } : {}),
     watts: thin(channels.watts, false),
     // A dropped strap or a coast reads zero; leave those out of the mean.
     heartRate: thin(channels.heartRate, true),

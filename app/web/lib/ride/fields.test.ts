@@ -97,3 +97,9 @@ describe("ride fields", () => {
     expect(fieldKey(custom({ metric: "power", window: 10 }))).toBe("custom:power:avg:10::");
   });
 });
+
+it("shows virtual fields in the rider's distance units", () => {
+  const input = ride({ virtualSpeed: 10, virtualDistance: 1609.344, units: "imperial" });
+  expect(showField({ metric: "virtual.distance" }, input, metrics)).toMatchObject({ value: "1.0", unit: "mi" });
+  expect(showField({ metric: "virtual.speed" }, input, metrics)).toMatchObject({ value: "22.4", unit: "mph" });
+});

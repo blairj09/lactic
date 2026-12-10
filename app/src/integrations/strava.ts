@@ -212,6 +212,8 @@ export async function postRideToStrava(activityId: string) {
     heartRate: stream.heartRate ?? [],
     cadence: stream.cadence ?? [],
     stepSeconds: stream.step,
+    virtualSpeed: stream.virtualSpeed ?? undefined,
+    virtualDistance: stream.virtualDistance ?? undefined,
     indoor: !stream.route?.length,
     route: stream.route ?? null,
     laps: lapStarts(stream.intervals),

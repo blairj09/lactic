@@ -172,6 +172,7 @@ interface ActivityRow {
   started_at: string;
   duration_seconds: number;
   distance_meters: number | null;
+  virtual_distance?: boolean | null;
   average_power: number | null;
 }
 
@@ -230,7 +231,7 @@ async function writeNewRides(): Promise<number> {
   if (!since) return 0;
   const from = new Date(Math.max(Date.parse(since), Date.now() - WRITE_WINDOW_DAYS * 86_400_000)).toISOString();
   const db = createClient();
-  const { data } = await db.from("activities").select("id, name, started_at, duration_seconds, distance_meters, average_power").gte("started_at", from).is("duplicate_of", null).order("started_at");
+  const { data } = await db.from("activities").select("id, name, started_at, duration_seconds, distance_meters, virtual_distance, average_power").gte("started_at", from).is("duplicate_of", null).order("started_at");
   const written = new Set(await getSetting<string[]>(WRITTEN, []));
   const todo = ((data ?? []) as ActivityRow[]).filter((a) => !written.has(a.id) && Date.parse(a.started_at) + a.duration_seconds * 1000 < Date.now());
   let saved = 0;
@@ -242,7 +243,7 @@ async function writeNewRides(): Promise<number> {
       name: a.name,
       startedAt: a.started_at,
       durationSeconds: a.duration_seconds,
-      distanceMeters: a.distance_meters,
+      distanceMeters: a.virtual_distance ? null : a.distance_meters,
       averagePower: a.average_power,
       indoor: !stream?.route,
       stepSeconds: stream?.step_seconds ?? 5,

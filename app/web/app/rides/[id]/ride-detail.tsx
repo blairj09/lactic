@@ -197,7 +197,7 @@ export default async function RideDetail({
           value={formatDuration(ride.durationSeconds)}
           sub={
             ride.distanceMeters
-              ? formatDistance(ride.distanceMeters, readUnits())
+              ? `${ride.virtualDistance ? "Virtual · " : ""}${formatDistance(ride.distanceMeters, readUnits())}`
               : undefined
           }
         />
@@ -281,7 +281,7 @@ export default async function RideDetail({
         route={stream?.route ?? null}
         distance={
           ride.distanceMeters
-            ? formatDistance(ride.distanceMeters, readUnits())
+            ? `${ride.virtualDistance ? "Virtual · " : ""}${formatDistance(ride.distanceMeters, readUnits())}`
             : undefined
         }
         curve={ride.powerCurve}

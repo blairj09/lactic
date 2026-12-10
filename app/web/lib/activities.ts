@@ -42,6 +42,7 @@ export interface NewRide {
   /** ISO timestamp. */
   startedAt: string;
   distanceMeters: number | null;
+  virtualDistance?: boolean;
   summary: RideSummary;
   /** The intervals.icu activity it came from. */
   intervalsId?: string;
@@ -64,6 +65,7 @@ export interface StoredRide {
   startedAt: Date;
   durationSeconds: number;
   distanceMeters: number | null;
+  virtualDistance?: boolean;
   averagePower: number | null;
   normalizedPower: number | null;
   intensityFactor: number | null;
@@ -146,6 +148,7 @@ export async function storeRides(supabase: Supabase, rides: NewRide[]): Promise<
       started_at: startedAt.toISOString(),
       duration_seconds: s.durationSeconds,
       distance_meters: ride.distanceMeters === null ? null : round(ride.distanceMeters, 1),
+      virtual_distance: ride.virtualDistance ?? false,
       average_power: s.averagePower === null ? null : round(s.averagePower, 1),
       normalized_power: s.normalizedPower === null ? null : round(s.normalizedPower, 1),
       average_hr: s.averageHeartRate === null ? null : round(s.averageHeartRate, 1),
@@ -180,6 +183,8 @@ async function storeStreams(supabase: Supabase, userId: string, rides: NewRide[]
         watts: s.watts,
         heart_rate: s.heartRate,
         cadence: s.cadence,
+        virtual_speed: s.virtualSpeed ?? null,
+        virtual_distance: s.virtualDistance ?? null,
         target: s.target,
         workout: s.workout ?? null,
         intervals: s.intervals ?? null,
@@ -235,6 +240,8 @@ export async function loadStream(supabase: Supabase, activityId: string): Promis
     watts: data.watts,
     heartRate: data.heart_rate,
     cadence: data.cadence,
+    virtualSpeed: data.virtual_speed ?? null,
+    virtualDistance: data.virtual_distance ?? null,
     target: data.target,
     workout: data.workout,
     intervals: data.intervals,
@@ -377,6 +384,7 @@ function toStoredRide(r: any): StoredRide {
     startedAt: new Date(r.started_at),
     durationSeconds: r.duration_seconds,
     distanceMeters: num(r.distance_meters),
+    virtualDistance: !!r.virtual_distance,
     averagePower: num(r.average_power),
     normalizedPower: num(r.normalized_power),
     intensityFactor: num(r.intensity_factor),

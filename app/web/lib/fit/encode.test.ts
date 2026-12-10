@@ -45,6 +45,18 @@ describe("FIT encoding", () => {
     expect(imported.summary.averagePower).toBe(200);
   });
 
+  it("writes virtual speed and distance as an indoor ride", () => {
+    const fit = decodeFit(encodeRideFit({ startedAt, watts: [200, 220], heartRate: [], cadence: [], virtualSpeed: [8, 9], virtualDistance: [8, 17] }));
+    expect(fit.subSport).toBe(58);
+    expect(fit.totalDistanceMeters).toBe(17);
+    expect(fit.records.map((r) => [r.speed, r.distance])).toEqual([[8, 8], [9, 17]]);
+    expect(fit.records.every((r) => r.lat === undefined)).toBe(true);
+    const imported = rideFromFit(fit, "Virtual");
+    expect(imported.virtualDistance).toBe(true);
+    expect(imported.stream.virtualDistance).toEqual([17]);
+    expect(imported.stream.virtualSpeed).toEqual([8.5]);
+  });
+
   it("writes a stored 5-second stream with its GPS track as an outdoor ride", () => {
     const fit = decodeFit(
       encodeRideFit({
