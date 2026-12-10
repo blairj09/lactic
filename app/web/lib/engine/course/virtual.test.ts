@@ -55,3 +55,36 @@ it("uses the actual end of a partial final course segment", async () => {
   expect(virtualPosition(course, 250)![0]).toBeCloseTo(40.03, 6);
   expect(virtualPosition(course, 225)![0]).toBeCloseTo(40.025, 6);
 });
+
+it("loops with cumulative distance and reverses direction and grade at each end", async () => {
+  const { routeProgress, courseGrade } = await import("./virtual");
+  const course = { meters: 1000, grade: Array(10).fill(0.05), ele: Array(11).fill(0) };
+  expect(routeProgress(1050, 1000, "loop")).toEqual({ position: 50, direction: 1 });
+  expect(routeProgress(1050, 1000, "reverse")).toEqual({ position: 950, direction: -1 });
+  expect(routeProgress(2050, 1000, "reverse")).toEqual({ position: 50, direction: 1 });
+  expect(courseGrade(course, 1050, "reverse")).toBe(-0.05);
+  const result = advanceVirtualRide({ distance: 999, speed: 0, finished: false }, course, settings, 300, "loop");
+  expect(result.distance).toBeGreaterThan(1000);
+  expect(result.finished).toBe(false);
+});
+
+it("records looped and reversed positions and elevation at total distance", async () => {
+  const { virtualPosition, virtualElevation } = await import("./virtual");
+  const course = { meters: 200, grade: [0.05, 0.05], ele: [0, 5, 10], lat: [40, 40.01, 40.02], lng: [-105, -105.01, -105.02] };
+  expect(virtualPosition(course, 250, "loop")![0]).toBeCloseTo(40.005, 6);
+  expect(virtualPosition(course, 250, "reverse")![0]).toBeCloseTo(40.015, 6);
+  expect(virtualElevation(course, 250, "reverse")).toBeCloseTo(7.5);
+});
+
+it("keeps the recorded distance increasing while the reversed route retraces", async () => {
+  const { virtualPosition } = await import("./virtual");
+  const { encodeRideFit } = await import("../../fit/encode");
+  const { decodeFit } = await import("../../fit/decode");
+  const course = { meters: 200, grade: [0, 0], ele: [0, 0, 0], lat: [40, 40.01, 40.02], lng: [-105, -105.01, -105.02] };
+  const distances = [100, 200, 300];
+  const route = distances.map((distance, second): [number, number, number] => [...virtualPosition(course, distance, "reverse")!, second]);
+  const fit = decodeFit(encodeRideFit({ startedAt: new Date("2026-01-01T00:00:00Z"), watts: [200, 200, 200], cadence: [], heartRate: [], virtualDistance: distances, route }));
+  expect(fit.records.map((r) => r.distance)).toEqual(distances);
+  expect(fit.records[0].lat).toBeCloseTo(fit.records[2].lat!, 5);
+  expect(fit.records[1].lat).toBeGreaterThan(fit.records[2].lat!);
+});

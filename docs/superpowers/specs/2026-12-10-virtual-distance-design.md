@@ -33,3 +33,7 @@ Test flat, climbing, descending, zero/missing power, varied mass and model setti
 ## Workout on a route
 
 A workout can follow the selected route while the workout controls the trainer in ERG. The route grade affects simulated speed, not resistance. The workout continues if it outlasts the course, with position and distance held at the finish. For imported and saved courses, recorded course positions are kept in a virtual route separate from outdoor GPS tracks and written to FIT files marked as virtual activities; generated terrain has no real-world coordinates.
+
+## Route ends
+
+Before starting, the rider can stop at the end, loop to the start, or reverse at each end. Loop and reverse retain cumulative ride distance; reverse also reverses the grade and retraces the stored course. A point-to-point loop jumps from its finish to its start, so the FIT map can show a connecting line. ERG workouts continue to follow their targets in each mode.

@@ -49,7 +49,7 @@ Lactic sets the watts for every interval. The workout starts with your first ped
 
 - **Your fields.** Pick a layout (1 to 10 big numbers, with or without the chart), choose what each shows, and add pages to swipe through. Build your own fields without code, like 10-second power or % of FTP.
 - **Overlay.** Keeps the ride on top of Zwift, a video or a browser, full screen included.
-- **Virtual roads.** Follow a generated course or an imported GPX, TCX or FIT route, with trainer resistance following the grade on a free ride or ERG holding the targets during a workout. Saved distance and route positions are marked virtual.
+- **Virtual roads.** Follow a generated course or an imported GPX, TCX or FIT route, with trainer resistance following the grade on a free ride or ERG holding the targets during a workout. Choose to stop, loop, or reverse at the end. Saved distance and route positions are marked virtual.
 - **Free ride, with or without another app.** Hold watts in Lactic, or ride Zwift, Rouvy or MyWhoosh while Lactic floats your fields on top and records the ride without touching the trainer.
 - **Today's ride or the coach's pick.** The Ride page shows both, ready to start.
 - **Try it first.** [lactic.fit](https://lactic.fit/#ride) runs the live app in your browser with sample data: ride a workout on your trainer in Chrome or Edge, no install.
