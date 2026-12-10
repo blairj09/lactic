@@ -1,12 +1,15 @@
 // The export: a ride's FIT file reads back, and the zip holds every ride, the CSV and the tables
 // without any key.
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
 
 const store = new Map<string, string>();
+const session = new Map<string, string>();
+vi.mock("~/demo/flag", () => ({ isDemo: true }));
 Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) },
   window: Object.assign(new EventTarget(), { dispatchEvent: () => true }),
+  sessionStorage: { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => void session.set(k, v) },
 });
 
 const { openSqlJs } = await import("~/db/sqljs");
@@ -38,6 +41,14 @@ describe("export", () => {
     await expect(saveFitExportSettings({ enabled: true, product: 4062, unitId: "0" })).rejects.toThrow();
     await saveFitExportSettings({ enabled: false, product: 3122, unitId: "" });
     expect(decodeFit((await rideFitWithDefaults(ID))!.bytes).manufacturer).toBe(255);
+  });
+
+  it("restores demo export settings after the demo database is reset", async () => {
+    await saveFitExportSettings({ enabled: true, product: 4062, unitId: "1234567890" });
+    const { sql } = await import("~/db/sql");
+    await sql().execute("DELETE FROM app_settings WHERE key = ?", ["fit.garmin"]);
+    expect(await getFitExportSettings()).toEqual({ enabled: true, product: 4062, unitId: "1234567890" });
+    await saveFitExportSettings({ enabled: false, product: 3122, unitId: "" });
   });
   it("writes one ride as a FIT file at its stored resolution", async () => {
     const file = await rideFit(ID);
