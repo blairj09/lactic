@@ -7,6 +7,8 @@ Write for riders: what they can now do or what works better, one short line each
 ## Next
 
 - When Coach (or Claude) suggests several changes at once, like a week of races, Apply all adds them in one go, and one Undo takes them all back.
+- Export a ride with an optional Garmin device identity for Garmin Connect.
+
 
 ## 0.3.12
 
