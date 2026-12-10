@@ -9,6 +9,7 @@ import { isRampTest, type Levels, type Session } from "@/lib/engine/library";
 import { intervalAt, intervals, scaleWorkout, targetWattsAt, workoutDuration, type Workout } from "@/lib/engine/workout";
 import { workoutFromFile } from "@/lib/engine/erg";
 import { AutoPause, easeIn } from "@/lib/ride/auto-pause";
+import { virtualRoadChoice } from "@/lib/ride/virtual-choice";
 import { AutoStart, autoStartEnabled } from "@/lib/ride/auto-start";
 import { BLOCKS, DEFAULT_BLOCK, EXTEND_KINDS, clampMinutes, defaultExtendWatts, extendWorkout, extensionMinutes, type ExtendKind, type Extension } from "@/lib/ride/extend";
 import { templateById } from "@/lib/engine/templates";
@@ -29,12 +30,13 @@ import { ERG_STEP, addErgChange, clampErg, defaultErg, ergWorkout, type ErgChang
 import { UNDO_SECONDS, adaptable, applyFactors, judge, readAt, readRep, sameKind, workReps, type Adaptation, type Change } from "@/lib/ride/adapt";
 import { useExperiments } from "@/lib/use-experiments";
 import Nav from "@/components/nav";
-import { Notice, Page, Panel, Segmented, button, input } from "@/components/ui";
+import { Field, Notice, Page, Panel, Segmented, button, fileInput, input } from "@/components/ui";
 import { saveAppRide } from "../actions";
 import { deleteCustomWorkout, phoneRideFields, saveCustomWorkout, saveRideFields, setFavorite } from "./actions";
 import { allFields, pagesOf, standardSets, type RideSets } from "@/lib/ride/field-pages";
 import { liveNumbers, showFields, type FieldInputs } from "@/lib/ride/fields";
 import { MetricRegistry } from "@/lib/sdk/metrics";
+import Select from "@/components/select";
 import FieldEditor from "./field-editor";
 import WorkoutChart from "./workout-chart";
 import { holdCoachShortcut } from "../coach/open";
@@ -1374,35 +1376,51 @@ function RideOnThisDevice({
         {!trial && !ended && (
           <Panel title="Virtual road" meta={simulationOn ? <span>Virtual · {formatDistance(virtual.current.distance, readUnits())} · {speedIn(virtual.current.speed, readUnits()).toFixed(1)} {speedUnit(readUnits())}</span> : undefined}>
             {elapsed === 0 && !running && (
-              <div className="space-y-3 text-sm">
-                <label>Road <select className={input} value={virtualMode} onChange={(e) => { const mode = e.target.value as typeof virtualMode; setVirtualMode(mode); if (mode === "course") pickTrainer("lactic"); }}>
-                  <option value="off">Off</option><option value="flat">Flat virtual distance</option><option value="course" disabled={!free || appTrainer}>Route free ride</option>
-                </select></label>
-                {virtualMode !== "off" && !weightKg && <p>Add your weight in Settings to calculate virtual speed.</p>}
+              <div className="space-y-4">
+                <Field label="Road" className="sm:w-64">
+                  <Select aria-label="Road" className={`${input} w-full`} value={virtualMode} onChange={(value) => {
+                    const mode = value as typeof virtualMode;
+                    const next = virtualRoadChoice(mode, source, trainer);
+                    if (next.source !== source) ride(next.source);
+                    if (mode === "course") pickTrainer(next.trainer);
+                    setVirtualMode(mode);
+                  }}>
+                    <option value="off">Off</option>
+                    <option value="flat">Flat virtual distance</option>
+                    <option value="course">Route free ride</option>
+                  </Select>
+                </Field>
+                {!free && <p className="text-sm text-muted">Choosing a route switches to a free ride with Lactic controlling the trainer.</p>}
+                {free && appTrainer && <p className="text-sm text-muted">Choosing a route lets Lactic control the trainer.</p>}
+                {virtualMode !== "off" && !weightKg && <p className="text-sm text-muted">Add your weight in Settings to calculate virtual speed.</p>}
                 {virtualMode === "course" && <>
-                  <label>Terrain <select className={input} value={terrain} onChange={(e) => { setTerrain(e.target.value as Terrain); setImportedCourse(null); }} disabled={!!importedCourse}>
-                    <option value="flat">Flat</option><option value="rolling">Rolling</option><option value="climbing">Climbing</option>
-                  </select></label>{" "}
-                  {!importedCourse && <label>Length (km) <input className={`${input} w-20`} type="number" min="1" max="200" value={courseKm} onChange={(e) => setCourseKm(Math.min(200, Math.max(1, Number(e.target.value) || 1)))} /></label>}
-                  {eventCourses.length > 0 && <label className="block">Saved event course <select className={input} value="" onChange={(e) => {
-                    const course = eventCourses.find((item) => item.id === e.target.value);
+                  <div className="flex flex-wrap items-end gap-3">
+                    <Field label="Terrain" className="w-40">
+                      <Select aria-label="Terrain" className={`${input} w-full`} value={terrain} onChange={(value) => { setTerrain(value as Terrain); setImportedCourse(null); }} disabled={!!importedCourse}>
+                        <option value="flat">Flat</option><option value="rolling">Rolling</option><option value="climbing">Climbing</option>
+                      </Select>
+                    </Field>
+                    {!importedCourse && <Field label="Length (km)" className="w-28"><input aria-label="Length (km)" className={`${input} num w-full`} type="number" min="1" max="200" value={courseKm} onChange={(e) => setCourseKm(Math.min(200, Math.max(1, Number(e.target.value) || 1)))} /></Field>}
+                  </div>
+                  {eventCourses.length > 0 && <Field label="Saved event course" className="sm:w-72"><Select aria-label="Saved event course" className={`${input} w-full`} value="" onChange={(value) => {
+                    const course = eventCourses.find((item) => item.id === value);
                     if (course) setImportedCourse({ name: course.name, profile: course.profile.hasElevation ? course.profile : { ...course.profile, grade: course.profile.grade.map(() => 0) }, elevation: course.profile.hasElevation });
-                  }}><option value="">Choose a course</option>{eventCourses.map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}</select></label>}
-                  <label className="block">Course file <input type="file" accept=".gpx,.tcx,.fit" onChange={(e) => {
+                  }}><option value="">Choose a course</option>{eventCourses.map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}</Select></Field>}
+                  <Field label="Course file"><input className={fileInput} type="file" accept=".gpx,.tcx,.fit" onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (!file) return;
                     void file.arrayBuffer().then((bytes) => {
                       const profile = courseProfile(courseFromFile(file.name, new Uint8Array(bytes)));
                       setImportedCourse({ name: file.name, profile: profile.hasElevation ? profile : { ...profile, grade: profile.grade.map(() => 0) }, elevation: profile.hasElevation });
                     }).catch((err) => setError(String(err)));
-                  }} /></label>
-                  {importedCourse && <p>{importedCourse.name} · {formatDistance(importedCourse.profile.meters, readUnits())}{!importedCourse.elevation && " · no elevation; flat"} <button type="button" className="underline" onClick={() => setImportedCourse(null)}>Remove</button></p>}
+                  }} /></Field>
+                  {importedCourse && <p className="text-sm text-muted">{importedCourse.name} · {formatDistance(importedCourse.profile.meters, readUnits())}{!importedCourse.elevation && " · no elevation; flat"} <button type="button" className={button.ghost} onClick={() => setImportedCourse(null)}>Remove</button></p>}
                 </>}
-                {virtualMode !== "off" && <div className="flex flex-wrap gap-3">
-                  <label>Bike kg <input className={`${input} w-20`} type="number" min="1" max="40" step="0.5" value={bikeKg} onChange={(e) => setBikeKg(Number(e.target.value))} /></label>
-                  <label>CdA <input className={`${input} w-20`} type="number" min="0.1" max="1" step="0.01" value={cda} onChange={(e) => setCda(Number(e.target.value))} /></label>
-                  <label>Rolling resistance <input className={`${input} w-24`} type="number" min="0" max="0.05" step="0.0005" value={crr} onChange={(e) => setCrr(Number(e.target.value))} /></label>
-                  <label>Headwind m/s <input className={`${input} w-20`} type="number" min="-20" max="20" step="1" value={wind} onChange={(e) => setWind(Number(e.target.value))} /></label>
+                {virtualMode !== "off" && <div className="flex flex-wrap items-end gap-3">
+                  <Field label="Bike weight (kg)" className="w-32"><input aria-label="Bike weight (kg)" className={`${input} num w-full`} type="number" min="1" max="40" step="0.5" value={bikeKg} onChange={(e) => setBikeKg(Number(e.target.value))} /></Field>
+                  <Field label="CdA" className="w-24"><input aria-label="CdA" className={`${input} num w-full`} type="number" min="0.1" max="1" step="0.01" value={cda} onChange={(e) => setCda(Number(e.target.value))} /></Field>
+                  <Field label="Rolling resistance" className="w-36"><input aria-label="Rolling resistance" className={`${input} num w-full`} type="number" min="0" max="0.05" step="0.0005" value={crr} onChange={(e) => setCrr(Number(e.target.value))} /></Field>
+                  <Field label="Headwind (m/s)" className="w-36"><input aria-label="Headwind (m/s)" className={`${input} num w-full`} type="number" min="-20" max="20" step="1" value={wind} onChange={(e) => setWind(Number(e.target.value))} /></Field>
                 </div>}
               </div>
             )}
