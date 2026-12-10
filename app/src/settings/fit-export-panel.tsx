@@ -23,10 +23,10 @@ export function FitExportPanel() {
         <span><span className="block font-medium">Export rides with a Garmin device identity</span><span className="text-muted">Use this identity when exporting a ride as a FIT file.</span></span>
       </label>
       {settings.enabled && <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Garmin model"><Select aria-label="Garmin model" className={input} value={settings.product} onChange={(value) => { setSettings({ ...settings, product: Number(value) }); setResult(null); }}>
+        <Field label="Garmin model" className="min-w-0"><Select aria-label="Garmin model" className={`${input} w-full min-w-0`} value={settings.product} onChange={(value) => { setSettings({ ...settings, product: Number(value) }); setResult(null); }}>
           {GARMIN_MODELS.map((model) => <option key={model.product} value={model.product}>{model.name}</option>)}
         </Select></Field>
-        <Field label="Unit ID (optional)" hint="Use the unit ID of a matching device you own."><input className={input} type="text" inputMode="numeric" value={settings.unitId} onChange={(e) => { setSettings({ ...settings, unitId: e.target.value }); setResult(null); }} /></Field>
+        <Field className="min-w-0" label="Unit ID (optional)" hint="Use the unit ID of a matching device you own."><input className={`${input} w-full min-w-0`} type="text" inputMode="numeric" value={settings.unitId} onChange={(e) => { setSettings({ ...settings, unitId: e.target.value }); setResult(null); }} /></Field>
       </div>}
       {settings.enabled && <p className="text-sm text-muted">Garmin upload, device recognition, training metrics and challenge credit are not guaranteed.</p>}
       <div className="flex items-center gap-3"><button type="button" className={button.small} onClick={() => void save()}>Save</button>{result && <Result ok={result.ok}>{result.message}</Result>}</div>
