@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { decodeFit, FIT_SPORT_CYCLING } from "./decode";
 import { encodeRideFit, FIT_MANUFACTURER_DEVELOPMENT, fitCrc } from "./encode";
 import { rideFromFit } from "./ride";
+import { GARMIN_MODELS } from "./garmin-devices";
 
 const startedAt = new Date("2026-10-31T13:00:00Z");
 const seconds = 600;
@@ -74,11 +75,28 @@ describe("FIT encoding", () => {
   it("adds Garmin creator metadata matching file identity and model firmware", () => {
     const bytes = encodeRideFit(ride, { product: 3843, unitId: 1234567890 });
     const [device] = fitMessages(bytes, 23);
-    expect(Object.fromEntries(device)).toMatchObject({ 0: 0, 2: 1, 3: 1234567890, 4: 3843, 25: 5 });
+    expect(Object.fromEntries(device)).toMatchObject({ 0: 0, 2: 1, 3: 1234567890, 4: 3843, 5: 2922, 25: 5 });
     expect(device.get(253)).toBe(Math.round(startedAt.getTime() / 1000) - 631065600);
     expect(Object.fromEntries(fitMessages(bytes, 49)[0])).toMatchObject({ 0: 2922 });
     expect(fitMessages(encodeRideFit(ride), 23)).toHaveLength(0);
     expect(fitMessages(encodeRideFit(ride), 49)).toHaveLength(0);
+  });
+
+  it("includes known firmware for a supported watch", () => {
+    const bytes = encodeRideFit(ride, { product: 3906 });
+    expect(fitMessages(bytes, 23)[0].get(5)).toBe(2511);
+    expect(fitMessages(bytes, 49)[0].get(0)).toBe(2511);
+  });
+
+  it("writes each catalog model's firmware consistently or leaves it unknown", () => {
+    expect(new Set(GARMIN_MODELS.map((m) => m.product)).size).toBe(GARMIN_MODELS.length);
+    for (const model of GARMIN_MODELS) {
+      const bytes = encodeRideFit({ ...ride, watts: [150], heartRate: [140], cadence: [90] }, { product: model.product });
+      expect(fitMessages(bytes, 23)[0].get(5)).toBe(model.software ?? 0xffff);
+      const creator = fitMessages(bytes, 49);
+      if (model.software === undefined) expect(creator).toHaveLength(0);
+      else expect(creator[0].get(0)).toBe(model.software);
+    }
   });
 
   it("rejects invalid Garmin product and unit IDs", () => {

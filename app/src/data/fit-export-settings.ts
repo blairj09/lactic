@@ -1,12 +1,7 @@
 import { getSetting, setSetting } from "~/settings/store";
 import { isDemo } from "~/demo/flag";
-
-export const GARMIN_MODELS = [
-  { product: 3121, name: "Edge 530" }, { product: 3122, name: "Edge 830" },
-  { product: 4061, name: "Edge 540" }, { product: 4062, name: "Edge 840" },
-  { product: 2713, name: "Edge 1030" }, { product: 3570, name: "Edge 1030 Plus" },
-  { product: 3843, name: "Edge 1040" }, { product: 4440, name: "Edge 1050" },
-] as const;
+import { GARMIN_MODELS } from "@/lib/fit/garmin-devices";
+export { GARMIN_MODELS } from "@/lib/fit/garmin-devices";
 
 export interface FitExportSettings { enabled: boolean; product: number; unitId: string }
 const KEY = "fit.garmin";

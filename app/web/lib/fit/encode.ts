@@ -6,6 +6,7 @@
 
 import { FIT_SPORT_CYCLING } from "./decode";
 import { FIT_EPOCH, fitWriter, type FitMessage } from "./writer";
+import { GARMIN_MODELS } from "./garmin-devices";
 
 export { fitCrc } from "./writer";
 
@@ -40,7 +41,7 @@ const MESSAGES = {
   fileId: { local: 0, global: 0, fields: [[0, "enum"], [1, "uint16"], [2, "uint16"], [3, "uint32z"], [4, "uint32"], [8, "string16"]] },
   garminFileId: { local: 0, global: 0, fields: [[0, "enum"], [1, "uint16"], [2, "uint16"], [3, "uint32z"], [4, "uint32"]] },
   fileCreator: { local: 7, global: 49, fields: [[0, "uint16"]] },
-  deviceInfo: { local: 8, global: 23, fields: [[253, "uint32"], [0, "uint8"], [2, "uint16"], [3, "uint32z"], [4, "uint16"], [25, "enum"]] },
+  deviceInfo: { local: 8, global: 23, fields: [[253, "uint32"], [0, "uint8"], [2, "uint16"], [3, "uint32z"], [4, "uint16"], [5, "uint16"], [25, "enum"]] },
   event: { local: 1, global: 21, fields: [[253, "uint32"], [0, "enum"], [1, "enum"]] },
   record: { local: 2, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"]] },
   lap: {
@@ -61,13 +62,6 @@ const MESSAGES = {
   /** A record with a GPS position. */
   placed: { local: 6, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [0, "sint32"], [1, "sint32"]] },
 } satisfies Record<string, FitMessage>;
-
-// Firmware identifiers used by Fit File Faker's device profiles, encoded in hundredths.
-// These are declared metadata, not the firmware installed on the rider's device.
-const GARMIN_SOFTWARE: Record<number, number> = {
-  3121: 975, 3122: 975, 4061: 2922, 4062: 2922,
-  2713: 1375, 3570: 675, 3843: 2922, 4440: 2922,
-};
 
 export interface GarminIdentity {
   product: number;
@@ -99,10 +93,10 @@ export function encodeRideFit(ride: RideSamples, garmin?: GarminIdentity): Uint8
 
   if (garmin) {
     write(MESSAGES.garminFileId, [4, 1, garmin.product, garmin.unitId ?? null, start]);
-    const software = GARMIN_SOFTWARE[garmin.product];
+    const software = GARMIN_MODELS.find((model) => model.product === garmin.product)?.software;
     if (software !== undefined) write(MESSAGES.fileCreator, [software]);
     // Index 0 is the recording device; source 5 means local, not a paired sensor.
-    write(MESSAGES.deviceInfo, [start, 0, 1, garmin.unitId ?? null, garmin.product, 5]);
+    write(MESSAGES.deviceInfo, [start, 0, 1, garmin.unitId ?? null, garmin.product, software ?? null, 5]);
   } else {
     write(MESSAGES.fileId, [4, FIT_MANUFACTURER_LACTIC, 0, 1, start, FIT_PRODUCT_NAME]);
   }
