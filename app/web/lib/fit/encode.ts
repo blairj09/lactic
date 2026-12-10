@@ -59,7 +59,16 @@ const MESSAGES = {
   placed: { local: 6, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [0, "sint32"], [1, "sint32"]] },
 } satisfies Record<string, FitMessage>;
 
-export function encodeRideFit(ride: RideSamples): Uint8Array {
+export interface GarminIdentity {
+  product: number;
+  unitId?: number;
+}
+
+export function encodeRideFit(ride: RideSamples, garmin?: GarminIdentity): Uint8Array {
+  if (garmin && (!Number.isInteger(garmin.product) || garmin.product < 1 || garmin.product >= 0xffff ||
+    (garmin.unitId !== undefined && (!Number.isInteger(garmin.unitId) || garmin.unitId < 1 || garmin.unitId > 0xffffffff)))) {
+    throw new Error("Invalid Garmin model or unit ID");
+  }
   const { write, finish } = fitWriter();
 
   const start = Math.round(ride.startedAt.getTime() / 1000) - FIT_EPOCH;
@@ -78,7 +87,9 @@ export function encodeRideFit(ride: RideSamples): Uint8Array {
   }
   const reading = (v: number | undefined, max: number) => (v !== undefined && Number.isFinite(v) && v >= 0 ? Math.min(Math.round(v), max) : null);
 
-  write(MESSAGES.fileId, [4, FIT_MANUFACTURER_LACTIC, 0, 1, start, FIT_PRODUCT_NAME]);
+  write(MESSAGES.fileId, garmin
+    ? [4, 1, garmin.product, garmin.unitId ?? null, start, ""]
+    : [4, FIT_MANUFACTURER_LACTIC, 0, 1, start, FIT_PRODUCT_NAME]);
   write(MESSAGES.event, [start, 0, 0]); // timer start
   for (let i = 0; i < samples; i++) {
     const hr = reading(ride.heartRate[i], 254);

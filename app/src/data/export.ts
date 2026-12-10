@@ -3,7 +3,7 @@
 // sent anywhere; files go where the rider saves them.
 
 import { strToU8, zipSync } from "fflate";
-import { encodeRideFit } from "@/lib/fit/encode";
+import { encodeRideFit, type GarminIdentity } from "@/lib/fit/encode";
 import { lapStarts, type RideInterval } from "@/lib/engine/ride-detail";
 import { TABLES } from "~/db/schema";
 import { sql, type Row } from "~/db/sql";
@@ -51,7 +51,7 @@ function rideFileName(ride: RideRow) {
   return `${ride.started_at.slice(0, 10)} ${safeName(ride.name ?? "Ride")}.fit`;
 }
 
-function fitFor(ride: RideRow, stream: StreamRow | undefined): Uint8Array | null {
+function fitFor(ride: RideRow, stream: StreamRow | undefined, garmin?: GarminIdentity): Uint8Array | null {
   if (!stream) return null;
   const watts = parse<number[]>(stream.watts) ?? [];
   const heartRate = parse<number[]>(stream.heart_rate) ?? [];
@@ -67,15 +67,15 @@ function fitFor(ride: RideRow, stream: StreamRow | undefined): Uint8Array | null
     indoor: !route?.length,
     route,
     laps: lapStarts(parse<RideInterval[]>(stream.intervals)),
-  });
+  }, garmin);
 }
 
 /** One ride as a FIT file, or null when it has no samples to write. */
-export async function rideFit(activityId: string): Promise<{ name: string; bytes: Uint8Array } | null> {
+export async function rideFit(activityId: string, garmin?: GarminIdentity): Promise<{ name: string; bytes: Uint8Array } | null> {
   const [ride] = (await sql().select("select id, name, started_at, duration_seconds, source from activities where id = ?", [activityId])) as unknown as RideRow[];
   if (!ride) return null;
   const [stream] = (await sql().select("select step_seconds, watts, heart_rate, cadence, route, intervals from activity_streams where activity_id = ?", [activityId])) as unknown as StreamRow[];
-  const bytes = fitFor(ride, stream);
+  const bytes = fitFor(ride, stream, garmin);
   return bytes && { name: rideFileName(ride), bytes };
 }
 

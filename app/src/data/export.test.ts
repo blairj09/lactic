@@ -38,6 +38,14 @@ describe("export", () => {
     expect(fit.records[3].power).toBe(210);
   });
 
+  it("applies Garmin identity to a requested ride export", async () => {
+    const normal = decodeFit((await rideFit(ID))!.bytes);
+    const garmin = decodeFit((await rideFit(ID, { product: 3122, unitId: 1234567890 }))!.bytes);
+    expect(normal.manufacturer).toBe(255);
+    expect(garmin).toMatchObject({ manufacturer: 1, product: 3122, serialNumber: 1234567890 });
+    expect(garmin.records).toEqual(normal.records);
+  });
+
   it("zips every ride with samples, a CSV of all rides and every table, without keys", async () => {
     const files = unzipSync(await exportEverything());
     expect(Object.keys(files).filter((f) => f.startsWith("rides/"))).toEqual(["rides/2026-11-01 Sweet spot 3x10.fit"]);

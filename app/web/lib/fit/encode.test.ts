@@ -23,6 +23,29 @@ describe("FIT encoding", () => {
     expect(text).toContain("Lactic\u0000");
   });
 
+  it("writes Garmin identity while preserving the ride and valid checksums", () => {
+    const normal = decodeFit(encodeRideFit(ride));
+    const bytes = encodeRideFit(ride, { product: 3122, unitId: 1234567890 });
+    const emulated = decodeFit(bytes);
+    expect(emulated).toMatchObject({ manufacturer: 1, product: 3122, serialNumber: 1234567890 });
+    expect(emulated.records).toEqual(normal.records);
+    expect(emulated.laps).toEqual(normal.laps);
+    expect(fitCrc(bytes.subarray(0, 14))).toBe(0);
+    expect(fitCrc(bytes)).toBe(0);
+    expect(String.fromCharCode(...bytes.subarray(0, 100))).not.toContain("Lactic\u0000");
+  });
+
+  it("leaves the unit ID absent when it is not provided", () => {
+    expect(decodeFit(encodeRideFit(ride, { product: 3121 })).serialNumber).toBeUndefined();
+  });
+
+  it("rejects invalid Garmin product and unit IDs", () => {
+    for (const unitId of [0, -1, 1.5, 4294967296, NaN]) {
+      expect(() => encodeRideFit(ride, { product: 3122, unitId })).toThrow();
+    }
+    expect(() => encodeRideFit(ride, { product: 65535 })).toThrow();
+  });
+
   it("writes a file whose header and whole-file checksums hold", () => {
     const bytes = encodeRideFit(ride);
     expect(fitCrc(bytes.subarray(0, 14))).toBe(0);
