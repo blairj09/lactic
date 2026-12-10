@@ -80,7 +80,7 @@ A daily recovery score from sleep, HRV and resting heart rate, plus sleep stages
 
 intervals.icu also brings in your ride history from Zwift, Garmin, Wahoo and most other apps. You can import FIT, GPX and TCX files (or a Strava archive) too, and connect Strava in **Settings → Connections** to post your rides there.
 
-On a ride page, **Export FIT** saves a Lactic file. In **Settings → Connections → FIT export**, you can instead choose a Garmin model and optionally enter the unit ID of a matching device you own. Upload success, device recognition, training metrics and challenge credit are not guaranteed and depend on Garmin and the ride data. Bulk exports and automatic uploads keep the Lactic identity.
+On a ride page, **Export FIT** saves a Lactic file. In **Settings → Connections → FIT export**, you can instead choose a Garmin model and optionally enter the unit ID of a matching device you own. The file declares a firmware version for that model; it does not read your device's version. Upload success, device recognition, training metrics and challenge credit are not guaranteed and depend on Garmin and the ride data. Bulk exports and automatic uploads keep the Lactic identity.
 
 ### Plugins
 

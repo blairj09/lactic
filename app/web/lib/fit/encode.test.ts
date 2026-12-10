@@ -12,6 +12,36 @@ const ride = {
   cadence: Array.from({ length: seconds }, () => 90),
 };
 
+// Inspect FIT messages independently of the ride decoder, which ignores device_info and file_creator.
+function fitMessages(bytes: Uint8Array, target: number): Map<number, number>[] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const definitions = new Map<number, { global: number; fields: [number, number][] }>();
+  const messages: Map<number, number>[] = [];
+  let offset = bytes[0];
+  const end = offset + view.getUint32(4, true);
+  while (offset < end) {
+    const header = bytes[offset++], local = header & 15;
+    if (header & 0x40) {
+      const global = view.getUint16(offset + 2, true), count = bytes[offset + 4];
+      offset += 5;
+      const fields: [number, number][] = [];
+      for (let i = 0; i < count; i++, offset += 3) fields.push([bytes[offset], bytes[offset + 1]]);
+      definitions.set(local, { global, fields });
+    } else {
+      const definition = definitions.get(local)!;
+      const values = new Map<number, number>();
+      for (const [field, size] of definition.fields) {
+        if (size === 1) values.set(field, view.getUint8(offset));
+        if (size === 2) values.set(field, view.getUint16(offset, true));
+        if (size === 4) values.set(field, view.getUint32(offset, true));
+        offset += size;
+      }
+      if (definition.global === target) messages.push(values);
+    }
+  }
+  return messages;
+}
+
 describe("FIT encoding", () => {
   it("uses the FIT checksum", () => {
     expect(fitCrc([..."123456789"].map((c) => c.charCodeAt(0)))).toBe(0xbb3d);
@@ -36,7 +66,19 @@ describe("FIT encoding", () => {
   });
 
   it("leaves the unit ID absent when it is not provided", () => {
-    expect(decodeFit(encodeRideFit(ride, { product: 3121 })).serialNumber).toBeUndefined();
+    const bytes = encodeRideFit(ride, { product: 3121 });
+    expect(decodeFit(bytes).serialNumber).toBeUndefined();
+    expect(fitMessages(bytes, 23)[0].get(3)).toBe(0); // FIT uint32z invalid
+  });
+
+  it("adds Garmin creator metadata matching file identity and model firmware", () => {
+    const bytes = encodeRideFit(ride, { product: 3843, unitId: 1234567890 });
+    const [device] = fitMessages(bytes, 23);
+    expect(Object.fromEntries(device)).toMatchObject({ 0: 0, 2: 1, 3: 1234567890, 4: 3843, 25: 5 });
+    expect(device.get(253)).toBe(Math.round(startedAt.getTime() / 1000) - 631065600);
+    expect(Object.fromEntries(fitMessages(bytes, 49)[0])).toMatchObject({ 0: 2922 });
+    expect(fitMessages(encodeRideFit(ride), 23)).toHaveLength(0);
+    expect(fitMessages(encodeRideFit(ride), 49)).toHaveLength(0);
   });
 
   it("rejects invalid Garmin product and unit IDs", () => {
