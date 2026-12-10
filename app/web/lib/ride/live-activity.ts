@@ -29,6 +29,7 @@ export interface LiveRide {
   erg: { watts: number } | null;
   /** A free ride with another app (Zwift) on the trainer: no target, just the clock. */
   appTrainer?: boolean;
+  virtualRoute?: boolean;
   allOut: boolean;
   finished: boolean;
   ended: boolean;
@@ -122,7 +123,7 @@ const round = (n: number | undefined) => (n === undefined || !Number.isFinite(n)
  */
 export function liveActivity(ride: LiveRide | null, now: number, place: string | null = null): LiveActivityState | null {
   if (!ride || ride.ended) return null;
-  const free = !!ride.erg || !!ride.appTrainer;
+  const free = !!ride.erg || !!ride.appTrainer || !!ride.virtualRoute;
   const roles = free ? [] : segmentRoles(ride.workout);
   const nowS = now / 1000;
   const phase: LivePhase = ride.finished ? "done" : ride.running ? "riding" : ride.elapsed === 0 ? "ready" : "paused";
@@ -130,7 +131,7 @@ export function liveActivity(ride: LiveRide | null, now: number, place: string |
   const current = free ? null : ride.current;
   const intervalLeft = current ? Math.max(0, Math.round(current.end - ride.position)) : 0;
   const rideLeft = free ? 0 : Math.max(0, Math.round(ride.duration - ride.position));
-  const target = ride.appTrainer
+  const target = ride.appTrainer || ride.virtualRoute
     ? null
     : free
     ? `${Math.round(ride.erg!.watts)} W`
@@ -142,7 +143,7 @@ export function liveActivity(ride: LiveRide | null, now: number, place: string |
           : describeTarget(current, ride.ftp)
         : null;
   const power = riding ? round(ride.powerAverage ?? ride.power) : null;
-  const goal = ride.appTrainer ? null : free ? ride.erg!.watts : ride.allOut ? null : ride.targetWatts;
+  const goal = ride.appTrainer || ride.virtualRoute ? null : free ? ride.erg!.watts : ride.allOut ? null : ride.targetWatts;
   const tone = power === null || !goal ? null : power < goal * 0.95 ? "under" : power > goal * 1.05 ? "over" : "on";
   const next = free ? undefined : ride.upcoming[0];
   const first = free ? undefined : intervals(ride.workout)[0];

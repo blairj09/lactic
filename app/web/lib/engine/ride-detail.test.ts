@@ -144,3 +144,11 @@ describe("today's ride", () => {
     expect(targets).toEqual([100, 100, 200, 200, null]);
   });
 });
+
+describe("virtual recording", () => {
+  it("keeps cumulative distance and mean speed in each stored interval", () => {
+    const stream = chartStream({ watts: [100, 100, 100, 100], virtualSpeed: [1, 2, 3, 4], virtualDistance: [1, 3, 6, 10] }, 2);
+    expect(stream.virtualSpeed).toEqual([1.5, 3.5]);
+    expect(stream.virtualDistance).toEqual([3, 10]);
+  });
+});

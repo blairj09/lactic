@@ -19,6 +19,7 @@ export const FIT_MANUFACTURER_LACTIC = FIT_MANUFACTURER_DEVELOPMENT;
 /** Written as the file's product name, which apps that don't know the manufacturer id can show. */
 export const FIT_PRODUCT_NAME = "Lactic";
 const SUB_SPORT_INDOOR_CYCLING = 6;
+const SUB_SPORT_VIRTUAL_ACTIVITY = 58;
 
 export interface RideSamples {
   startedAt: Date;
@@ -26,6 +27,11 @@ export interface RideSamples {
   watts: number[];
   heartRate: number[];
   cadence: number[];
+  /** Simulated speed (m/s) and cumulative distance (m), one per sample. */
+  virtual?: boolean;
+  virtualAltitude?: number[];
+  virtualSpeed?: number[];
+  virtualDistance?: number[];
   /** Seconds between samples. Default 1. */
   stepSeconds?: number;
   /** Indoor (the default) or a road ride outside. */
@@ -39,7 +45,7 @@ export interface RideSamples {
 const MESSAGES = {
   fileId: { local: 0, global: 0, fields: [[0, "enum"], [1, "uint16"], [2, "uint16"], [3, "uint32z"], [4, "uint32"], [8, "string16"]] },
   event: { local: 1, global: 21, fields: [[253, "uint32"], [0, "enum"], [1, "enum"]] },
-  record: { local: 2, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"]] },
+  record: { local: 2, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [6, "uint16"], [5, "uint32"], [2, "uint16"]] },
   lap: {
     local: 3,
     global: 19,
@@ -52,11 +58,11 @@ const MESSAGES = {
   session: {
     local: 4,
     global: 18,
-    fields: [[253, "uint32"], [2, "uint32"], [7, "uint32"], [8, "uint32"], [5, "enum"], [6, "enum"], [25, "uint16"], [26, "uint16"], [0, "enum"], [1, "enum"]],
+    fields: [[253, "uint32"], [2, "uint32"], [7, "uint32"], [8, "uint32"], [5, "enum"], [6, "enum"], [25, "uint16"], [26, "uint16"], [9, "uint32"], [0, "enum"], [1, "enum"]],
   },
   activity: { local: 5, global: 34, fields: [[253, "uint32"], [0, "uint32"], [1, "uint16"], [2, "enum"], [3, "enum"], [4, "enum"]] },
   /** A record with a GPS position. */
-  placed: { local: 6, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [0, "sint32"], [1, "sint32"]] },
+  placed: { local: 6, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [6, "uint16"], [5, "uint32"], [2, "uint16"], [0, "sint32"], [1, "sint32"]] },
 } satisfies Record<string, FitMessage>;
 
 export function encodeRideFit(ride: RideSamples): Uint8Array {
@@ -68,7 +74,7 @@ export function encodeRideFit(ride: RideSamples): Uint8Array {
   const seconds = samples * step;
   const end = start + Math.max(seconds - step, 0);
   const millis = seconds * 1000;
-  const subSport = ride.indoor === false ? 7 : SUB_SPORT_INDOOR_CYCLING; // 7 = road
+  const subSport = ride.virtual || ride.virtualDistance ? SUB_SPORT_VIRTUAL_ACTIVITY : ride.indoor === false ? 7 : SUB_SPORT_INDOOR_CYCLING; // 7 = road
   // Each timed GPS point goes on the sample nearest its second.
   const positions = new Map<number, [number, number]>();
   for (const [lat, lng, second] of ride.route ?? []) {
@@ -82,7 +88,7 @@ export function encodeRideFit(ride: RideSamples): Uint8Array {
   write(MESSAGES.event, [start, 0, 0]); // timer start
   for (let i = 0; i < samples; i++) {
     const hr = reading(ride.heartRate[i], 254);
-    const values = [start + i * step, reading(ride.watts[i], 0xfffe), hr === 0 ? null : hr, reading(ride.cadence[i], 254)];
+    const values = [start + i * step, reading(ride.watts[i], 0xfffe), hr === 0 ? null : hr, reading(ride.cadence[i], 254), reading((ride.virtualSpeed?.[i] ?? NaN) * 1000, 0xfffe), reading((ride.virtualDistance?.[i] ?? NaN) * 100, 0xfffffffe), reading(((ride.virtualAltitude?.[i] ?? NaN) + 500) * 5, 0xfffe)];
     const at = positions.get(i);
     if (at) write(MESSAGES.placed, [...values, ...at]);
     else write(MESSAGES.record, values);
@@ -116,7 +122,7 @@ export function encodeRideFit(ride: RideSamples): Uint8Array {
     // lap_trigger 0 = manual (a new block), 7 = session end.
     write(MESSAGES.lap, [start + (next - 1) * step, n, start + first * step, lapMillis, lapMillis, avgPower, maxPower, avgHr, maxHr, avgCadence, 9, 1, last ? 7 : 0]);
   });
-  write(MESSAGES.session, [end, start, millis, millis, FIT_SPORT_CYCLING, subSport, 0, firsts.length, 8, 1]);
+  write(MESSAGES.session, [end, start, millis, millis, FIT_SPORT_CYCLING, subSport, 0, firsts.length, reading((ride.virtualDistance?.at(-1) ?? NaN) * 100, 0xfffffffe), 8, 1]);
   write(MESSAGES.activity, [end, millis, 1, 0, 26, 1]);
 
   return finish();

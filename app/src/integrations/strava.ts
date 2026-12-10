@@ -202,7 +202,7 @@ export async function postRideToStrava(activityId: string) {
   const connection = await loadStrava(db);
   if (!connection) throw new Error("Connect Strava in Settings → Connections first.");
   if (connection.needsReconnect) throw new Error("Strava signed Lactic out. Connect Strava again in Settings.");
-  const { data: ride, error } = await db.from("activities").select("started_at").eq("id", activityId).maybeSingle();
+  const { data: ride, error } = await db.from("activities").select("started_at, virtual_distance").eq("id", activityId).maybeSingle();
   if (error) throw error;
   const stream = await loadStream(db, activityId);
   if (!ride || !stream || !(stream.watts?.length || stream.heartRate?.length)) throw new Error("This ride has no recording to send.");
@@ -212,8 +212,12 @@ export async function postRideToStrava(activityId: string) {
     heartRate: stream.heartRate ?? [],
     cadence: stream.cadence ?? [],
     stepSeconds: stream.step,
+    virtual: !!ride.virtual_distance || !!stream.virtualRoute,
+    virtualAltitude: stream.virtualAltitude ?? undefined,
+    virtualSpeed: stream.virtualSpeed ?? undefined,
+    virtualDistance: stream.virtualDistance ?? undefined,
     indoor: !stream.route?.length,
-    route: stream.route ?? null,
+    route: stream.virtualRoute ?? stream.route ?? null,
     laps: lapStarts(stream.intervals),
   });
   const { error: queueError } = await db
