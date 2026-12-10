@@ -1,8 +1,10 @@
 // Export buttons: one ride's FIT file on its page, everything in Settings → Your data.
 
-import { useState } from "react";
-import { button, input, Result } from "@/components/ui";
-import { exportEverything, rideFit, saveBytes } from "./export";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { button, Result } from "@/components/ui";
+import { exportEverything, rideFitWithDefaults, saveBytes } from "./export";
+import { GARMIN_MODELS, getFitExportSettings, type FitExportSettings } from "./fit-export-settings";
 
 type Outcome = { ok: boolean; message: string } | null;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -10,18 +12,13 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function ExportRideButton({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Outcome>(null);
-  const [model, setModel] = useState("3122");
-  const [unitId, setUnitId] = useState("");
-  async function go(emulate = false) {
-    const unit = unitId.trim();
-    if (emulate && unit && (!/^\d+$/.test(unit) || Number(unit) < 1 || Number(unit) > 0xffffffff)) {
-      setResult({ ok: false, message: "Enter a unit ID between 1 and 4294967295." });
-      return;
-    }
+  const [settings, setSettings] = useState<FitExportSettings | null>(null);
+  useEffect(() => { void getFitExportSettings().then(setSettings); }, []);
+  async function go() {
     setBusy(true);
     setResult(null);
     try {
-      const file = await rideFit(id, emulate ? { product: Number(model), unitId: unit ? Number(unit) : undefined } : undefined);
+      const file = await rideFitWithDefaults(id);
       if (!file) return setResult({ ok: false, message: "This ride has no recorded samples to export." });
       const to = await saveBytes(file.name, file.bytes, { name: "FIT file", extensions: ["fit"] });
       if (to) setResult({ ok: true, message: "Saved." });
@@ -37,20 +34,7 @@ export function ExportRideButton({ id }: { id: string }) {
       <button type="button" className={button.small} disabled={busy} onClick={() => void go()} title="A FIT file for Garmin Connect, Strava, TrainingPeaks and other apps">
         {busy ? "Saving…" : "Export FIT"}
       </button>
-      <details className="text-sm">
-        <summary className="cursor-pointer">Garmin device emulation</summary>
-        <div className="flex flex-wrap items-end gap-2 py-2">
-          <label>Garmin model <select className={input} value={model} onChange={(e) => setModel(e.target.value)}>
-            <option value="3121">Edge 530</option><option value="3122">Edge 830</option>
-            <option value="4061">Edge 540</option><option value="4062">Edge 840</option>
-            <option value="2713">Edge 1030</option><option value="3570">Edge 1030 Plus</option>
-            <option value="3843">Edge 1040</option><option value="4440">Edge 1050</option>
-          </select></label>
-          <label>Unit ID (optional) <input className={`${input} w-36`} type="text" inputMode="numeric" value={unitId} onChange={(e) => setUnitId(e.target.value)} /></label>
-          <button type="button" className={button.small} disabled={busy} onClick={() => void go(true)}>Export with Garmin identity</button>
-        </div>
-        <p className="text-muted">Use the unit ID of a matching device you own. Garmin recognition, training metrics and challenge credit are not guaranteed.</p>
-      </details>
+      {settings?.enabled && <Link href="/settings#fit-export" className="text-sm text-muted hover:text-ink">Garmin: {GARMIN_MODELS.find((m) => m.product === settings.product)?.name ?? "device"}</Link>}
     </div>
   );
 }
