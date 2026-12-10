@@ -6,6 +6,7 @@
 
 import { FIT_SPORT_CYCLING } from "./decode";
 import { FIT_EPOCH, fitWriter, type FitMessage } from "./writer";
+import { GARMIN_MODELS } from "./garmin-devices";
 
 export { fitCrc } from "./writer";
 
@@ -38,6 +39,9 @@ export interface RideSamples {
 
 const MESSAGES = {
   fileId: { local: 0, global: 0, fields: [[0, "enum"], [1, "uint16"], [2, "uint16"], [3, "uint32z"], [4, "uint32"], [8, "string16"]] },
+  garminFileId: { local: 0, global: 0, fields: [[0, "enum"], [1, "uint16"], [2, "uint16"], [3, "uint32z"], [4, "uint32"]] },
+  fileCreator: { local: 7, global: 49, fields: [[0, "uint16"]] },
+  deviceInfo: { local: 8, global: 23, fields: [[253, "uint32"], [0, "uint8"], [2, "uint16"], [3, "uint32z"], [4, "uint16"], [5, "uint16"], [25, "enum"]] },
   event: { local: 1, global: 21, fields: [[253, "uint32"], [0, "enum"], [1, "enum"]] },
   record: { local: 2, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"]] },
   lap: {
@@ -59,7 +63,16 @@ const MESSAGES = {
   placed: { local: 6, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [0, "sint32"], [1, "sint32"]] },
 } satisfies Record<string, FitMessage>;
 
-export function encodeRideFit(ride: RideSamples): Uint8Array {
+export interface GarminIdentity {
+  product: number;
+  unitId?: number;
+}
+
+export function encodeRideFit(ride: RideSamples, garmin?: GarminIdentity): Uint8Array {
+  if (garmin && (!Number.isInteger(garmin.product) || garmin.product < 1 || garmin.product >= 0xffff ||
+    (garmin.unitId !== undefined && (!Number.isInteger(garmin.unitId) || garmin.unitId < 1 || garmin.unitId > 0xffffffff)))) {
+    throw new Error("Invalid Garmin model or unit ID");
+  }
   const { write, finish } = fitWriter();
 
   const start = Math.round(ride.startedAt.getTime() / 1000) - FIT_EPOCH;
@@ -78,7 +91,15 @@ export function encodeRideFit(ride: RideSamples): Uint8Array {
   }
   const reading = (v: number | undefined, max: number) => (v !== undefined && Number.isFinite(v) && v >= 0 ? Math.min(Math.round(v), max) : null);
 
-  write(MESSAGES.fileId, [4, FIT_MANUFACTURER_LACTIC, 0, 1, start, FIT_PRODUCT_NAME]);
+  if (garmin) {
+    write(MESSAGES.garminFileId, [4, 1, garmin.product, garmin.unitId ?? null, start]);
+    const software = GARMIN_MODELS.find((model) => model.product === garmin.product)?.software;
+    if (software !== undefined) write(MESSAGES.fileCreator, [software]);
+    // Index 0 is the recording device; source 5 means local, not a paired sensor.
+    write(MESSAGES.deviceInfo, [start, 0, 1, garmin.unitId ?? null, garmin.product, software ?? null, 5]);
+  } else {
+    write(MESSAGES.fileId, [4, FIT_MANUFACTURER_LACTIC, 0, 1, start, FIT_PRODUCT_NAME]);
+  }
   write(MESSAGES.event, [start, 0, 0]); // timer start
   for (let i = 0; i < samples; i++) {
     const hr = reading(ride.heartRate[i], 254);

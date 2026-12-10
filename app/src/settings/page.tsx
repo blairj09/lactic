@@ -45,6 +45,7 @@ import { LayoutSetting } from "./layout-panel";
 import { PluginsSettings } from "./plugins-settings";
 import { pluginsAllowed } from "~/plugins/use-plugin-tab";
 import { AppHistory } from "~/history/history-panel";
+import { FitExportPanel } from "./fit-export-panel";
 
 export default async function SettingsPage() {
   const supabase = createClient();
@@ -199,6 +200,12 @@ export default async function SettingsPage() {
       ),
     },
     { key: "strava", section: "connections", text: "Strava post upload rides", node: <StravaSection /> },
+    {
+      key: "fit-export",
+      section: "connections",
+      text: "FIT export Garmin device emulation model unit ID",
+      node: <Section id="fit-export" title="FIT export" description="Choose how exported rides identify their device."><FitExportPanel /></Section>,
+    },
     {
       key: "import",
       section: "connections",
