@@ -94,7 +94,7 @@ describe("checks", () => {
   it("wants a pick for every key day in the weekly run", async () => {
     const s = scenario("workouts-plan-week");
     const days = keyDays(s.data());
-    const picks = days.map((d, i) => call("pick_workout", { date: d.date, workout_id: d.session!.template, reason: "Builds toward the gravel race." }, `p${i}`));
+    const picks = days.map((d, i) => call("pick_workout", { date: d.date, workout_id: d.session!.library ? `library:${d.session!.library}` : d.session!.template, reason: "Builds toward the gravel race." }, `p${i}`));
     const good = scripted(call("get_workouts", {}), ...picks, say("A steady week of tempo and sweet spot toward Ridgeline."));
     expect(await failures("workouts-plan-week", good)).toEqual([]);
     const partial = scripted(call("get_workouts", {}), picks[0], say("Picked one."));
