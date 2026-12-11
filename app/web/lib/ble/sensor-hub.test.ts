@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GATT } from "./protocol";
-import { SensorHub } from "./sensor-hub";
+import { SENSOR_QUIET_MS, SENSOR_SILENT_MS, SensorHub } from "./sensor-hub";
 
 /** A fake FTMS trainer: records control point writes and answers each with a success indication. */
 function fakeTrainer() {
@@ -317,5 +317,103 @@ describe("SensorHub hands off (another app has the trainer)", () => {
     measurement.value = new DataView(Uint8Array.from([0x00, 0x00, 180, 0x00]).buffer);
     listeners.forEach((l) => l());
     expect(hub.getState()).toMatchObject({ powerSource: "trainer", powerWatts: 180 });
+  });
+});
+
+/** A fake power meter or strap: one measurement characteristic, and a drop. */
+function fakeSensor(uuid: number, name: string) {
+  const listeners: (() => void)[] = [];
+  const measurement = {
+    uuid,
+    value: undefined as DataView | undefined,
+    addEventListener: (_: string, l: () => void) => listeners.push(l),
+    startNotifications: async () => measurement,
+    emit(bytes: number[]) {
+      measurement.value = new DataView(Uint8Array.from(bytes).buffer);
+      listeners.forEach((l) => l());
+    },
+  };
+  const events = new Map<string, Set<() => void>>();
+  const device = {
+    id: `${name}-1`,
+    name,
+    connects: 0,
+    addEventListener: (type: string, l: () => void) => events.set(type, (events.get(type) ?? new Set()).add(l)),
+    removeEventListener: (type: string, l: () => void) => events.get(type)?.delete(l),
+    gatt: {
+      connect: async () => {
+        device.connects++;
+        return { getPrimaryService: async () => ({ getCharacteristic: async () => measurement }) };
+      },
+      disconnect: vi.fn(),
+    },
+    drop: () => [...(events.get("gattserverdisconnected") ?? [])].forEach((l) => l()),
+  };
+  vi.stubGlobal("navigator", { bluetooth: { requestDevice: vi.fn(async () => device) } });
+  return { measurement, device };
+}
+
+describe("SensorHub when a link dies", () => {
+  it("clears the heart rate when the strap drops, rather than holding the last one", async () => {
+    const { measurement, device } = fakeSensor(GATT.characteristic.heartRateMeasurement, "STRAP");
+    const hub = new SensorHub();
+    await hub.connect("heartRate");
+    measurement.emit([0x00, 140]);
+    expect(hub.getState().heartRate).toBe(140);
+
+    device.drop();
+    expect(hub.getState().heartRate).toBeUndefined();
+    await settle();
+    await settle();
+    expect(device.connects).toBe(2);
+    measurement.emit([0x00, 152]);
+    expect(hub.getState().heartRate).toBe(152);
+  });
+
+  it("clears the power when the power meter in use drops", async () => {
+    const { measurement, device } = fakeSensor(GATT.characteristic.cyclingPowerMeasurement, "PEDALS");
+    const hub = new SensorHub();
+    await hub.connect("powerMeter");
+    measurement.emit([0x00, 0x00, 245, 0x00]);
+    expect(hub.getState().powerWatts).toBe(245);
+
+    device.drop();
+    expect(hub.getState().powerWatts).toBeUndefined();
+  });
+
+  it("blanks a sensor that goes quiet without a drop, and shows it again when it speaks", async () => {
+    const { measurement } = fakeSensor(GATT.characteristic.heartRateMeasurement, "STRAP");
+    const hub = new SensorHub();
+    await hub.connect("heartRate");
+    measurement.emit([0x00, 140]);
+
+    hub.checkSilence(Date.now() + SENSOR_QUIET_MS + 10);
+    expect(hub.getState().heartRate).toBeUndefined();
+    expect(hub.getState().links.heartRate.status).toBe("connected");
+
+    measurement.emit([0x00, 141]);
+    expect(hub.getState().heartRate).toBe(141);
+  });
+
+  it("reconnects a trainer that went silent, though the OS never reported a drop, and puts ERG back", async () => {
+    const { writes, bikeData, device } = fakeTrainer();
+    const hub = new SensorHub();
+    await hub.connect("trainer");
+    await hub.setTargetPower(245);
+    await settle();
+    bikeData.emit([0x44, 0x00, 0xb2, 0x0c, 0xb4, 0x00, 0xf5, 0x00]);
+    expect(hub.getState().powerWatts).toBe(245);
+
+    hub.checkSilence(Date.now() + SENSOR_QUIET_MS + 10);
+    expect(hub.getState().powerWatts).toBeUndefined();
+    expect(device.connects).toBe(1);
+
+    hub.checkSilence(Date.now() + SENSOR_SILENT_MS + 10);
+    await settle();
+    await settle();
+    expect(device.gatt.disconnect).toHaveBeenCalled();
+    expect(device.connects).toBe(2);
+    expect(hub.getState().links.trainer.status).toBe("connected");
+    expect(writes.slice(-2)).toEqual([[0x00], [0x05, 245, 0]]);
   });
 });
