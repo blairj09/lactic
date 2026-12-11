@@ -1,11 +1,11 @@
-// Experimental: the built-in coach names rides posted to Strava, following the rider's prompt
+// Experimental: the built-in coach names rides posted to Strava, following a style and the rider's own words
 // (Settings → Connections → Strava). One short call per ride, counted against the monthly AI limit
 // like any coach call. Any trouble (no coach, no key, limit reached, a slow or empty answer) and the
 // ride posts with the workout's name, as it would with this off. Names are kept per ride for this
 // session, so a retried upload doesn't ask again.
 
 import { stravaTitle } from "@/lib/strava/describe";
-import { cleanTitle, MAX_PROMPT, titleMessages, type TitledRide } from "@/lib/strava/coach-title";
+import { cleanTitle, DEFAULT_STYLE, isTitleStyle, MAX_PROMPT, titleMessages, type TitledRide, type TitleStyle } from "@/lib/strava/coach-title";
 import { builtinReady, coachSetup, SECRET_AI } from "~/ai/settings";
 import { complete } from "~/ai/client";
 import { secretStatus } from "~/platform/secrets";
@@ -18,14 +18,15 @@ const WAIT_MS = 25_000;
 
 export interface CoachNames {
   on: boolean;
+  style: TitleStyle;
   prompt: string;
 }
 
-export const NO_COACH_NAMES: CoachNames = { on: false, prompt: "" };
+export const NO_COACH_NAMES: CoachNames = { on: false, style: DEFAULT_STYLE, prompt: "" };
 
 export function parseCoachNames(value: unknown): CoachNames {
   const v = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
-  return { on: v.on === true, prompt: typeof v.prompt === "string" ? v.prompt.slice(0, MAX_PROMPT) : "" };
+  return { on: v.on === true, style: isTitleStyle(v.style) ? v.style : DEFAULT_STYLE, prompt: typeof v.prompt === "string" ? v.prompt.slice(0, MAX_PROMPT) : "" };
 }
 
 export async function loadCoachNames(): Promise<CoachNames> {
@@ -44,7 +45,7 @@ export async function coachCanName(): Promise<boolean> {
 }
 
 /** Asks the coach for a title. Throws on any trouble; `nameRide` turns that into the usual name. */
-export async function askCoachForTitle(ride: TitledRide, prompt: string): Promise<string> {
+export async function askCoachForTitle(ride: TitledRide, { style, prompt }: Pick<CoachNames, "style" | "prompt">): Promise<string> {
   if (!(await coachCanName())) throw new Error("The built-in Coach isn't set up.");
   const ask = complete({ maxTokens: 60, job: "strava_title" });
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -52,7 +53,7 @@ export async function askCoachForTitle(ride: TitledRide, prompt: string): Promis
     timer = setTimeout(() => reject(new Error("The coach took too long.")), WAIT_MS);
   });
   try {
-    const reply = await Promise.race([ask(titleMessages(ride, prompt), []), late]);
+    const reply = await Promise.race([ask(titleMessages(ride, style, prompt), []), late]);
     const title = cleanTitle(reply.content);
     if (!title) throw new Error("The coach didn't suggest a title.");
     return title;
@@ -71,7 +72,7 @@ export async function nameRide(activityId: string, ride: TitledRide): Promise<st
   const kept = named.get(activityId);
   if (kept) return kept;
   try {
-    const title = await askCoachForTitle(ride, settings.prompt);
+    const title = await askCoachForTitle(ride, settings);
     named.set(activityId, title);
     return title;
   } catch (e) {

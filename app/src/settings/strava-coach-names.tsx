@@ -5,11 +5,11 @@ import { useEffect, useState } from "react";
 import { button, input } from "@/components/ui";
 import { AutoTextarea } from "@/components/auto-textarea";
 import { ExperimentalTag } from "@/components/experimental-tag";
-import { MAX_PROMPT } from "@/lib/strava/coach-title";
+import { MAX_PROMPT, TITLE_STYLES } from "@/lib/strava/coach-title";
 import { coachCanName, loadCoachNames, saveCoachNames, type CoachNames } from "~/integrations/strava-names";
 import { previewCoachTitle } from "~/integrations/strava";
 
-const PLACEHOLDER = "Short and a bit silly. Work in the workout and how hard it was. No emoji.";
+const PLACEHOLDER = "Keep it under six words. No emoji.";
 
 export function StravaCoachNames() {
   const [settings, setSettings] = useState<CoachNames | null>(null);
@@ -35,7 +35,7 @@ export function StravaCoachNames() {
     setTried(null);
     void saveCoachNames(settings!);
     try {
-      const r = await previewCoachTitle(settings!.prompt);
+      const r = await previewCoachTitle(settings!);
       const when = new Date(r.ride.startedAt).toLocaleDateString("en-US", { weekday: "long" });
       setTried({ ok: true, title: r.title, usual: r.usual, when });
     } catch (e) {
@@ -72,8 +72,28 @@ export function StravaCoachNames() {
       </div>
       {on && (
         <div className="space-y-2 sm:pl-12">
-          <label className="block space-y-2">
-            <span className="block font-medium">How to name them</span>
+          <div className="space-y-2">
+            <span className="block font-medium">Style</span>
+            <div role="radiogroup" aria-label="Style" className="flex flex-wrap gap-1.5">
+              {TITLE_STYLES.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.style === st.id}
+                  onClick={() => save({ ...settings, style: st.id })}
+                  className={`h-8 rounded-full border px-3 text-sm font-medium transition-colors ${settings.style === st.id ? "border-primary bg-primary text-on-primary" : "border-control bg-surface hover:bg-raised"}`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+            <span className="block text-muted">{TITLE_STYLES.find((st) => st.id === settings.style)?.line}</span>
+          </div>
+          <label className="block space-y-2 pt-1">
+            <span className="block font-medium">
+              {settings.style === "own" ? "How to name them" : <>Add your own <span className="font-normal text-muted">(optional)</span></>}
+            </span>
             <AutoTextarea
               className={`${input} block h-auto w-full py-2 leading-5`}
               rows={2}

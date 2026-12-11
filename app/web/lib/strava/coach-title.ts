@@ -14,6 +14,21 @@ export const MAX_TITLE = 80;
 /** The rider's prompt is kept to a few sentences. */
 export const MAX_PROMPT = 500;
 
+export type TitleStyle = "punny" | "epic" | "deadpan" | "facts" | "own";
+
+/** Ready-made styles; the rider's own words add to any of them, or stand alone with "own". */
+export const TITLE_STYLES: { id: TitleStyle; label: string; line: string; ask: string }[] = [
+  { id: "punny", label: "Punny", line: "Wordplay on the workout and how it felt.", ask: "Make it a pun or playful wordplay on the workout and how hard it was." },
+  { id: "epic", label: "Epic", line: "A grand saga of a title.", ask: "Make it sound epic and over the top, like the title of a legendary quest." },
+  { id: "deadpan", label: "Deadpan", line: "Dry and understated.", ask: "Make it dry, deadpan and understated, a little wry." },
+  { id: "facts", label: "Just the facts", line: "The workout and its key number.", ask: "Keep it plain: the kind of workout and its single most telling number from the ride." },
+  { id: "own", label: "Your own", line: "Only your words.", ask: "" },
+];
+
+export const DEFAULT_STYLE: TitleStyle = "punny";
+
+export const isTitleStyle = (v: unknown): v is TitleStyle => TITLE_STYLES.some((s) => s.id === v);
+
 export interface TitledRide extends PostedRide {
   startedAt: string;
 }
@@ -48,16 +63,18 @@ export function rideFacts(ride: TitledRide): string {
   return lines.filter(Boolean).join("\n");
 }
 
-/** What the coach is asked: the rider's own instructions, then the ride. */
-export function titleMessages(ride: TitledRide, prompt: string) {
+/** What the coach is asked: the style and the rider's own words, then the ride. */
+export function titleMessages(ride: TitledRide, style: TitleStyle, prompt: string) {
   const own = prompt.trim().slice(0, MAX_PROMPT);
+  const styled = TITLE_STYLES.find((s) => s.id === style)?.ask ?? "";
   return [
     {
       role: "system" as const,
       content:
         "You name a cyclist's indoor training ride for its Strava post. Reply with the title only: one line, " +
         `under ${MAX_TITLE} characters, no quotes, no explanation. Don't invent numbers that aren't in the ride.` +
-        (own ? `\n\nThe rider's instructions for titles:\n${own}` : ""),
+        (styled ? `\n\n${styled}` : "") +
+        (own ? `\n\nThe rider's instructions for titles (these win over the style):\n${own}` : ""),
     },
     { role: "user" as const, content: rideFacts(ride) },
   ];

@@ -33,10 +33,17 @@ describe("coach-written Strava titles", () => {
   });
 
   it("puts the rider's prompt in the instructions", () => {
-    const [system, user] = titleMessages(ride, "  Puns only.  ");
-    expect(system.content).toContain("Puns only.");
+    const [system, user] = titleMessages(ride, "own", "  Mention the snow.  ");
+    expect(system.content).toContain("Mention the snow.");
+    expect(system.content).not.toContain("pun");
     expect(user.content).toContain("Sweet Spot");
-    expect(titleMessages(ride, "")[0].content).not.toContain("instructions for titles");
+    expect(titleMessages(ride, "epic", "")[0].content).not.toContain("instructions for titles");
+  });
+
+  it("adds a ready-made style, with the rider's words on top", () => {
+    const system = titleMessages(ride, "punny", "No emoji.")[0].content;
+    expect(system).toContain("pun");
+    expect(system).toContain("No emoji.");
   });
 
   it("cleans the coach's answer into one title", () => {

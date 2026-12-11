@@ -26,7 +26,7 @@ import { placeholder, secretStatus } from "~/platform/secrets";
 import { revalidatePath } from "~/shims/next-cache";
 import { logEvent } from "~/support/log";
 import { notifyChanged, registerJob } from "./background";
-import { askCoachForTitle, nameRide } from "./strava-names";
+import { askCoachForTitle, nameRide, type CoachNames } from "./strava-names";
 import type { TitledRide } from "@/lib/strava/coach-title";
 
 export const STRAVA_RELAY = "https://lactic.fit/api/strava";
@@ -320,13 +320,13 @@ async function describeRide(db: Db, activityId: string) {
 }
 
 /** Settings' "Try on last ride": the coach's title for the latest ride, beside the one it would replace. */
-export async function previewCoachTitle(prompt: string): Promise<{ title: string; usual: string; ride: TitledRide }> {
+export async function previewCoachTitle(names: Pick<CoachNames, "style" | "prompt">): Promise<{ title: string; usual: string; ride: TitledRide }> {
   const db = createClient();
   const { data, error } = await db.from("activities").select("id").order("started_at", { ascending: false }).limit(1).maybeSingle();
   if (error) throw error;
   const ride = data ? await postedRide(db, data.id as string) : null;
   if (!ride) throw new Error("Record a ride first, then try again.");
-  return { title: await askCoachForTitle(ride, prompt), usual: stravaTitle(ride), ride };
+  return { title: await askCoachForTitle(ride, names), usual: stravaTitle(ride), ride };
 }
 
 /** Sends one queued ride; resolves with what Strava said. */

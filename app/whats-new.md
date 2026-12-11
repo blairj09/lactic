@@ -6,7 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
-- Experimental: your coach can name the rides Lactic posts to Strava, in the style you describe. Turn on Coach names rides in Settings → Connections → Strava and try it on your last ride.
+- Experimental: your coach can name the rides Lactic posts to Strava: pick a style (Punny, Epic, Deadpan, Just the facts) or describe your own. Turn on Coach names rides in Settings → Connections → Strava and try it on your last ride.
 - When Bluetooth drops mid-ride, even when you turn it off and on, Lactic shows no heart rate or power instead of freezing on the last numbers, reconnects your trainer, strap and power meter by itself, and puts ERG back on your target.
 - The workout library grows from 55 to 202 workouts: 25 each for recovery, endurance, tempo, sweet spot, threshold, VO2 max, anaerobic and sprints, from 20-minute spins to 4-hour rides, plus the ramp and 20-minute FTP tests.
 - Apple Watch as your heart rate, on iPhone or computer rides: pick it in the Pair heart rate sheet or Settings → Bluetooth devices. The Watch starts a workout when your ride starts, shows your heart rate, interval and power, and has Pause, Skip and End. For a computer ride it goes through Lactic on your iPhone, over your home Wi-Fi.
