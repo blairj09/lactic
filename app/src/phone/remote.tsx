@@ -31,7 +31,7 @@ interface Reply {
 const OPEN_EVERY = 1000;
 const CLOSED_EVERY = 5000;
 
-const NAMES: ControlName[] = ["onPlayPause", "onSkip", "onBack", "onIntensity", "onErg", "onErgMode", "onGrade", "onExtend", "onEnd", "onExtendMinutes", "onExtendWatts", "onExtendKind", "onExtendBlock", "onHold", "onAdaptUndo", "onAdaptYes", "onAdaptNo", "onAdaptive", "onPage"];
+const NAMES: ControlName[] = ["onPlayPause", "onSkip", "onBack", "onIntensity", "onErg", "onErgMode", "onGrade", "onExtend", "onEnd", "onSave", "onDiscard", "onExtendMinutes", "onExtendWatts", "onExtendKind", "onExtendBlock", "onHold", "onAdaptUndo", "onAdaptYes", "onAdaptNo", "onAdaptive", "onPage"];
 
 /** The ride open on the paired computer, for the phone's Ride tab: it opens the remote instead. */
 export interface AwayRide {
@@ -184,7 +184,7 @@ export function ComputerRide() {
         NAMES.map((name) => [
           name,
           (...args: unknown[]) => {
-            if (name === "onEnd" && !window.confirm("End the ride on your computer? It's saved there.")) return;
+            if (name === "onEnd" && !window.confirm("End the ride on your computer?")) return;
             asking.current = true;
             void ask({ name, args: sendableArgs(args) }).finally(() => (asking.current = false));
           },

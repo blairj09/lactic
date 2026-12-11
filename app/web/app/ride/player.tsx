@@ -69,8 +69,10 @@ export interface PlayerData {
   holding: boolean;
   /** The ride so far: averages and TSS. */
   totals: RideTotals;
-  /** End was pressed: the ride is over and saving or saved. */
+  /** End was pressed: the ride is over. */
   ended: boolean;
+  /** After End: "ask" until the rider saves or discards it (onSave, onDiscard), then where that got to. Null when there's nothing to keep. */
+  keep?: "ask" | "saving" | "saved" | "discarded" | null;
   /** Adaptive workouts (an experiment): null when it doesn't apply to this ride; `on` is this ride's switch. */
   adaptive: { on: boolean } | null;
   /** A change adaptive workouts just made (an ease, with Undo) or suggests (a bump). */
@@ -116,8 +118,12 @@ export interface PlayerControls {
   onGrade: (delta: number) => void;
   /** At the end: add a block of the chosen minutes at the extend watts, and ride on. */
   onExtend: () => void;
-  /** Stops the ride, saves it, closes the overlay and shows the survey. */
+  /** Stops the ride, closes the overlay and asks whether to save or discard it. */
   onEnd: () => void;
+  /** After End: saves the ride. */
+  onSave: () => void;
+  /** After End: throws the ride away. */
+  onDiscard: () => void;
   onExtendMinutes: (minutes: number) => void;
   onExtendWatts: (watts: number) => void;
   onExtendKind: (kind: ExtendKind) => void;
@@ -794,7 +800,7 @@ function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData;
           <button
             className="inline-flex h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-raised text-lg font-medium text-ink transition-colors hover:bg-active hc:outline hc:outline-1 hc:outline-line"
             onClick={() => controls.onEnd()}
-            title="End the ride and save it"
+            title="End the ride"
           >
             <Icon d={ICON_STOP} className="size-6" />
             End ride
@@ -1259,7 +1265,7 @@ function DrawerControls({ data, controls, onResize }: { data: PlayerData; contro
           <button
             className={`${base} whitespace-nowrap px-[0.8em] ${D_TEXT} font-medium ${confirmEnd ? "bg-negative text-on-primary hover:opacity-85" : "bg-raised text-ink hover:bg-active"}`}
             onClick={() => (confirmEnd ? controls.onEnd() : setConfirmEnd(true))}
-            title="End the ride and save it"
+            title="End the ride"
           >
             {confirmEnd ? "Tap to end" : "End ride"}
           </button>
@@ -1350,7 +1356,7 @@ function MiniExtendOrEnd({ data, controls }: { data: PlayerData; controls: Playe
         <button
           className={`${base} flex-1 bg-raised px-[0.8em] end-wide:flex-none end-wide:px-[1.4em] ${text} font-medium text-ink hover:bg-active`}
           onClick={() => controls.onEnd()}
-          title="End the ride and save it"
+          title="End the ride"
         >
           End
         </button>
@@ -1373,7 +1379,7 @@ function MiniPaused({ data, controls }: { data: PlayerData; controls: PlayerCont
           <Icon d={ICON_PLAY} className={icon} />
           Resume
         </button>
-        <button className={`${base} bg-raised text-ink hover:bg-active`} onClick={() => controls.onEnd()} title="End the ride and save it">
+        <button className={`${base} bg-raised text-ink hover:bg-active`} onClick={() => controls.onEnd()} title="End the ride">
           <Icon d={ICON_STOP} className={icon} />
           End
         </button>

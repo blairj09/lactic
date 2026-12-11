@@ -19,7 +19,11 @@ import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.bluetooth.BluetoothAdapter
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ArrayNode
@@ -42,6 +46,23 @@ class Ble(private val context: Context, private val emit: (String, JsonNode) -> 
     private val connections = ConcurrentHashMap<String, Conn>()
     private var scanning = 0
     private val scanLock = Any()
+
+    /**
+     * Bluetooth turned off drops every link (and its scan); turned back on, a scan someone still
+     * wants starts again, so sensors waiting to reconnect are heard.
+     */
+    private val adapterState = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) {
+            when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
+                BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> connections.keys.toList().forEach(::disconnect)
+                BluetoothAdapter.STATE_ON -> synchronized(scanLock) { if (scanning > 0) startScanning() }
+            }
+        }
+    }
+
+    init {
+        try { context.registerReceiver(adapterState, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)) } catch (e: Exception) {}
+    }
 
     fun availability(): Pair<Boolean, String?> {
         val a = adapter ?: return false to "This phone has no Bluetooth"
@@ -85,15 +106,19 @@ class Ble(private val context: Context, private val emit: (String, JsonNode) -> 
 
     /** Scans nest: each start needs a stop. */
     fun scan() {
-        val a = adapter ?: throw LacticError("This phone has no Bluetooth")
-        if (!a.isEnabled) throw LacticError("Bluetooth is off. Turn it on in the quick settings.")
+        adapter ?: throw LacticError("This phone has no Bluetooth")
         synchronized(scanLock) {
-            if (scanning == 0) {
-                val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-                a.bluetoothLeScanner?.startScan(null, settings, scanCallback) ?: throw LacticError("Bluetooth is off. Turn it on in the quick settings.")
-            }
+            // With Bluetooth off the scan is still counted: it starts once Bluetooth is back on.
+            if (scanning == 0) startScanning()
             scanning++
         }
+    }
+
+    private fun startScanning() {
+        val a = adapter ?: return
+        if (!a.isEnabled) return
+        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        try { a.bluetoothLeScanner?.startScan(null, settings, scanCallback) } catch (e: Exception) {}
     }
 
     fun stopScan() {
@@ -248,6 +273,7 @@ class Ble(private val context: Context, private val emit: (String, JsonNode) -> 
             if (!c.closed && c.discovered.isCompleted) return services(c.gatt!!)
             disconnect(id) // Half connected: start over.
         }
+        if (adapter?.isEnabled != true) throw LacticError("Bluetooth is off. Turn it on in the quick settings.")
         val device = find(id)
         val conn = Conn(id)
         connections[id] = conn

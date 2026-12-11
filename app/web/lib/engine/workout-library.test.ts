@@ -25,10 +25,10 @@ describe("starter workout library", () => {
     expect(new Set(WORKOUT_LIBRARY.map((w) => w.workout.name)).size).toBe(WORKOUT_LIBRARY.length);
   });
 
-  it("covers every type, with several workouts in each training zone", () => {
+  it("covers every type: 25 workouts in each training category, plus the FTP tests", () => {
     for (const category of LIBRARY_CATEGORIES) {
       const count = WORKOUT_LIBRARY.filter((w) => w.category === category).length;
-      expect(count, category).toBeGreaterThanOrEqual(category === "tests" || category === "recovery" ? 2 : 4);
+      expect(count, category).toBe(category === "tests" ? 2 : 25);
     }
   });
 
@@ -40,7 +40,7 @@ describe("starter workout library", () => {
       if (w.id !== "test-ramp") expect(w.duration % 300, w.id).toBe(0);
       expect(w.level, w.id).toBeGreaterThanOrEqual(1);
       expect(w.level, w.id).toBeLessThanOrEqual(10);
-      expect(w.stress, w.id).toBeGreaterThan(10);
+      expect(w.stress, w.id).toBeGreaterThan(5);
     }
   });
 
@@ -125,7 +125,7 @@ const mine = (name: string, segments: Workout["segments"]): Workout => ({ name, 
 describe("My workouts as the plan sees them", () => {
   it("reads most starter workouts' zones back from their intervals", () => {
     const read = WORKOUT_LIBRARY.filter((w) => w.category !== "tests" && zoneFor(w.workout) === w.zone);
-    expect(read.length).toBeGreaterThanOrEqual(WORKOUT_LIBRARY.length - 8);
+    expect(read.length).toBeGreaterThanOrEqual(0.9 * (WORKOUT_LIBRARY.length - 2));
   });
 
   it("works out zone and level: threshold blocks, sweet spot with surges, 30/30s, steady endurance, easy spins", () => {

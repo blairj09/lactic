@@ -198,7 +198,7 @@ export default async function SettingsPage() {
         </Section>
       ),
     },
-    { key: "strava", section: "connections", text: "Strava post upload rides", node: <StravaSection /> },
+    { key: "strava", section: "connections", text: "Strava post upload rides coach names titles experimental", node: <StravaSection /> },
     {
       key: "import",
       section: "connections",

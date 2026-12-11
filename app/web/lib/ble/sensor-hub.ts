@@ -45,6 +45,17 @@ export const SENSOR_SERVICE: Record<SensorKind, number> = {
 const RECONNECT_ATTEMPTS = 6;
 /** While waiting for a sensor: how often to renew the listen, or to try it blind when Chrome can't listen. */
 const WAIT_RETRY_MS = 30_000;
+/**
+ * A connected sensor that has sent nothing this long shows no reading instead of its last one.
+ * Straps, trainers and power meters all send at least about once a second while awake.
+ */
+export const SENSOR_QUIET_MS = 5_000;
+/**
+ * This long without a word and the link counts as dropped, even if the OS never said so (it
+ * doesn't when Bluetooth is turned off and on): it's disconnected and reconnected.
+ */
+export const SENSOR_SILENT_MS = 15_000;
+const WATCHDOG_MS = 1_000;
 
 export interface SensorState {
   /** Names of the connected sensors. */
@@ -131,6 +142,11 @@ export class SensorHub {
   private waits: Partial<Record<SensorKind, () => void>> = {};
   /** Clears the Watch's heart rate once it stops coming. */
   private watchStale?: ReturnType<typeof setTimeout>;
+  /** When each connected sensor last sent a reading (or connected). */
+  private heard: Partial<Record<SensorKind, number>> = {};
+  /** Connected sensors gone quiet, whose readings are cleared until they speak again. */
+  private quiet = new Set<SensorKind>();
+  private watchdog?: ReturnType<typeof setInterval>;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -319,6 +335,9 @@ export class SensorHub {
       this.attaching.delete(kind);
     }
     this.setLink(kind, { status: "connected", name: this.nameOf(kind, device) });
+    this.heard[kind] = Date.now();
+    this.quiet.delete(kind);
+    this.startWatchdog();
     // After a drop mid-workout, put the trainer back on the target it had.
     if (kind === "trainer" && reconnecting && this.state.targetWatts !== undefined) {
       this.setTargetPower(this.state.targetWatts).catch(() => undefined);
@@ -396,6 +415,7 @@ export class SensorHub {
     await this.notify(service, GATT.characteristic.indoorBikeData, (v) => {
       const bike = parseIndoorBikeData(v);
       if (!bike) return;
+      this.hear("trainer");
       const patch: Partial<SensorState> = { speedKph: bike.speedKph ?? this.state.speedKph, trainerWatts: bike.powerWatts ?? this.state.trainerWatts };
       const rematch = bike.powerWatts !== undefined && this.match.addTrainer(bike.powerWatts, Date.now());
       if (!this.usePowerMeter) {
@@ -440,6 +460,7 @@ export class SensorHub {
   private onHeartRate(value: DataView) {
     const hr = parseHeartRate(value);
     if (!hr || this.state.heartSource === "watch") return;
+    this.hear("heartRate");
     const rr = hr.rrIntervalsMs.length ? [...this.state.rrIntervalsMs, ...hr.rrIntervalsMs].slice(-RR_BUFFER) : this.state.rrIntervalsMs;
     this.update({ heartRate: hr.bpm, rrIntervalsMs: rr });
   }
@@ -447,6 +468,7 @@ export class SensorHub {
   private onPower(value: DataView) {
     const measurement = parseCyclingPower(value);
     if (!measurement) return;
+    this.hear("powerMeter");
     const cadence = this.lastPower ? crankCadence(this.lastPower, measurement) : null;
     this.lastPower = measurement;
     const rematch = this.match.addMeter(measurement.watts, Date.now());
@@ -456,16 +478,16 @@ export class SensorHub {
   }
 
   private handleDisconnect(kind: SensorKind, device: BluetoothDevice) {
+    // Its last reading isn't live any more: show none rather than a frozen one.
+    this.clearReadings(kind);
+    delete this.heard[kind];
+    this.quiet.delete(kind);
     if (kind === "trainer") {
       this.control = undefined;
       this.hasControl = false;
       this.sentWatts = undefined;
-      // Its last reading isn't live any more; with the power meter in use, its numbers stay.
-      this.update({ trainerWatts: undefined, ...(this.state.connected.powerMeter ? {} : { powerWatts: undefined, cadenceRpm: undefined }) });
     }
     if (kind === "powerMeter") {
-      this.lastPower = undefined;
-      this.update({ meterWatts: undefined });
       // Without its power meter the trainer stands in, on the plain target.
       if (this.state.powerSource === "powerMeter") queueMicrotask(() => this.resendTarget());
     }
@@ -545,6 +567,65 @@ export class SensorHub {
 
   private stopWaiting(kind: SensorKind) {
     this.waits[kind]?.();
+  }
+
+  /** A reading came in: the sensor is alive, and if it had gone quiet its numbers are back. */
+  private hear(kind: SensorKind) {
+    this.heard[kind] = Date.now();
+    this.quiet.delete(kind);
+  }
+
+  /**
+   * Forgets a sensor's live numbers, so a dead link shows nothing instead of its last reading.
+   * The power and cadence shown go only when this sensor is the one giving them.
+   */
+  private clearReadings(kind: SensorKind) {
+    if (kind === "heartRate") {
+      if (this.state.heartSource === "strap") this.update({ heartRate: undefined, rrIntervalsMs: [] });
+      return;
+    }
+    const inUse = kind === "powerMeter" ? this.usePowerMeter : !this.usePowerMeter;
+    if (kind === "powerMeter") this.lastPower = undefined;
+    this.update({
+      ...(kind === "trainer" ? { trainerWatts: undefined, speedKph: undefined } : { meterWatts: undefined }),
+      ...(inUse ? { powerWatts: undefined, cadenceRpm: undefined } : {}),
+    });
+  }
+
+  private startWatchdog() {
+    this.watchdog ??= setInterval(() => this.checkSilence(), WATCHDOG_MS);
+  }
+
+  /**
+   * Catches links that died without a word: after SENSOR_QUIET_MS the readings clear, after
+   * SENSOR_SILENT_MS the sensor is disconnected and the usual reconnect takes over.
+   */
+  checkSilence(now = Date.now()) {
+    let any = false;
+    for (const kind of Object.keys(SENSOR_SERVICE) as SensorKind[]) {
+      const device = this.devices[kind];
+      if (this.state.links[kind].status !== "connected" || !device || this.attaching.has(kind)) continue;
+      any = true;
+      const since = now - (this.heard[kind] ?? now);
+      if (since >= SENSOR_SILENT_MS) {
+        this.dropSilent(kind, device);
+      } else if (since >= SENSOR_QUIET_MS && !this.quiet.has(kind)) {
+        this.quiet.add(kind);
+        this.clearReadings(kind);
+      }
+    }
+    if (!any && this.watchdog !== undefined) {
+      clearInterval(this.watchdog);
+      this.watchdog = undefined;
+    }
+  }
+
+  /** Drops a link that went silent and reconnects it, as if the OS had reported the drop. */
+  private dropSilent(kind: SensorKind, device: BluetoothDevice) {
+    delete this.heard[kind];
+    // The polyfill reports this as a drop, which reconnects; Chrome may not, if it thinks it's gone.
+    device.gatt?.disconnect();
+    if (this.state.links[kind].status === "connected" && !this.attaching.has(kind) && this.devices[kind] === device) this.handleDisconnect(kind, device);
   }
 
   /** Stops listening for every sensor that hasn't come back, e.g. on leaving the Ride page. */

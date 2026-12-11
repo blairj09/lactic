@@ -504,6 +504,16 @@ export const TABLES: Record<string, Table> = {
     foreignKeys: { activity_id: activity("cascade") },
     indexes: [["activity_id"]],
   },
+  /**
+   * The ride under way, saved every 15 s, so a crash or quit doesn't lose it: the next open offers to
+   * save or discard it. Gone once the ride is saved or discarded. One device's own: it never syncs
+   * (sync.rs LOCAL_TABLES).
+   */
+  ride_checkpoints: {
+    columns: { id, started_at: { type: "text", notNull: true }, ride: { type: "json", notNull: true }, updated_at: now },
+    primaryKey: ["id"],
+    unique: [["started_at"]],
+  },
   /** Plan changes proposed by an external coach over MCP, waiting in the app for the rider. */
   coach_proposals: {
     columns: {

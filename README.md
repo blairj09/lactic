@@ -47,6 +47,7 @@ Recovery, today's workout with **Start ride**, a shorter option when you're carr
 
 Lactic sets the watts for every interval. The workout starts with your first pedal stroke, and paired gear reconnects on its own.
 
+- **202 workouts built in.** 25 each for recovery, endurance, tempo, sweet spot, threshold, VO2 max, anaerobic and sprints, plus ramp and 20-minute FTP tests. Or build your own, or bring in .zwo, .erg and .mrc files.
 - **Your fields.** Pick a layout (1 to 10 big numbers, with or without the chart), choose what each shows, and add pages to swipe through. Build your own fields without code, like 10-second power or % of FTP.
 - **Overlay.** Keeps the ride on top of Zwift, a video or a browser, full screen included.
 - **Free ride, with or without another app.** Hold watts in Lactic, or ride Zwift, Rouvy or MyWhoosh while Lactic floats your fields on top and records the ride without touching the trainer.
@@ -78,7 +79,7 @@ A daily recovery score from sleep, HRV and resting heart rate, plus sleep stages
 | **Android** (Samsung, Pixel Watch, Fitbit) | [Health Sync](https://play.google.com/store/apps/details?id=nl.appyhapps.healthsync) sends Health Connect to intervals.icu. |
 | **Smart scale** | Over Bluetooth: Hume Body Pod, Xiaomi, Renpho and other QN scales, Etekcity ESF-551, and standard Bluetooth scales (Omron, A&D, Beurer, Sanitas). Or type your weight in. |
 
-intervals.icu also brings in your ride history from Zwift, Garmin, Wahoo and most other apps. You can import FIT, GPX and TCX files (or a Strava archive) too, and connect Strava in **Settings → Connections** to post your rides there. Indoor rides carry a virtual distance from your power and weight, so Strava counts them as Virtual Rides.
+intervals.icu also brings in your ride history from Zwift, Garmin, Wahoo and most other apps. You can import FIT, GPX and TCX files (or a Strava archive) too, and connect Strava in **Settings → Connections** to post your rides there, titled by your coach if you like (experimental). Indoor rides carry a virtual distance from your power and weight, so Strava counts them as Virtual Rides.
 
 ### Plugins
 

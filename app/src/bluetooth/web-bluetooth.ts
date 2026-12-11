@@ -147,13 +147,15 @@ class LServer {
   services: LService[] = [];
   readonly device: LDevice;
   private connecting: Promise<LServer> | null = null;
+  /** A disconnect still on its way to the OS, which a new connect waits out so it can't undo it. */
+  private closing: Promise<void> | null = null;
   constructor(device: LDevice) {
     this.device = device;
   }
   connect(): Promise<LServer> {
     if (this.connected) return Promise.resolve(this);
-    this.connecting ??= ble()
-      .connect(this.device.id)
+    this.connecting ??= (this.closing ?? Promise.resolve())
+      .then(() => ble().connect(this.device.id))
       .then((infos) => {
         this.services = infos.map((i) => new LService(this.device, i));
         this.connected = true;
@@ -168,11 +170,14 @@ class LServer {
     return this.connecting;
   }
   disconnect() {
-    if (!this.connected) {
-      void ble().disconnect(this.device.id).catch(() => undefined);
-      return;
-    }
-    void ble().disconnect(this.device.id).catch(() => undefined);
+    const closing: Promise<void> = ble()
+      .disconnect(this.device.id)
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.closing === closing) this.closing = null;
+      });
+    this.closing = closing;
+    if (!this.connected) return;
     this.leaving = true;
     this.dropped();
   }

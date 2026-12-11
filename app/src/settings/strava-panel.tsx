@@ -20,6 +20,7 @@ import {
   type StravaUpload,
 } from "~/integrations/strava";
 import { syncNow } from "~/integrations/background";
+import { StravaCoachNames } from "./strava-coach-names";
 
 const STATUS: Record<StravaUpload["status"], string> = {
   pending: "Waiting to go",
@@ -159,6 +160,7 @@ export function StravaPanel() {
           </span>
         </span>
       </label>
+      {connection.uploadRides && <StravaCoachNames />}
       {uploads.length > 0 && (
         <div className="space-y-1.5">
           <p className="font-medium">Recent rides</p>
