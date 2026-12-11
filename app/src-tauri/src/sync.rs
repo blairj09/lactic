@@ -74,7 +74,8 @@ fn is_local_setting(key: &str) -> bool {
 /// The tables that sync, parents before children (by foreign key).
 pub fn tables(conn: &Connection) -> rusqlite::Result<Vec<String>> {
     let mut stmt = conn.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sync_%' ORDER BY name")?;
-    let names: Vec<String> = stmt.query_map([], |r| r.get(0))?.filter(|n| !matches!(n, Ok(n) if LOCAL_TABLES.contains(&n.as_str()))).collect::<Result<_, _>>()?;
+    let mut names: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    names.retain(|n| !LOCAL_TABLES.contains(&n.as_str()));
     let mut parents: HashMap<String, HashSet<String>> = HashMap::new();
     for n in &names {
         let mut fk = conn.prepare(&format!("PRAGMA foreign_key_list({})", quote(n)))?;
