@@ -26,6 +26,8 @@ import { placeholder, secretStatus } from "~/platform/secrets";
 import { revalidatePath } from "~/shims/next-cache";
 import { logEvent } from "~/support/log";
 import { notifyChanged, registerJob } from "./background";
+import { askCoachForTitle, nameRide, type CoachNames } from "./strava-names";
+import type { TitledRide } from "@/lib/strava/coach-title";
 
 export const STRAVA_RELAY = "https://lactic.fit/api/strava";
 export const SECRET_STRAVA = "strava";
@@ -286,8 +288,8 @@ async function strava(path: string, init: RequestInit = {}): Promise<Response> {
   return res;
 }
 
-/** What to post: the title and description, from the stored ride. */
-async function describeRide(db: Db, activityId: string) {
+/** A stored ride as the Strava post's words are made from it. */
+async function postedRide(db: Db, activityId: string): Promise<TitledRide | null> {
   const { data: ride, error } = await db
     .from("activities")
     .select("name, started_at, duration_seconds, average_power, normalized_power, training_stress, intensity_factor, average_hr")
@@ -296,8 +298,9 @@ async function describeRide(db: Db, activityId: string) {
   if (error) throw error;
   if (!ride) return null;
   const { data: stream } = await db.from("activity_streams").select("workout, intervals").eq("activity_id", activityId).maybeSingle();
-  const posted = {
+  return {
     name: ride.name ?? null,
+    startedAt: ride.started_at as string,
     durationSeconds: ride.duration_seconds,
     averagePower: ride.average_power ?? null,
     normalizedPower: ride.normalized_power ?? null,
@@ -307,7 +310,23 @@ async function describeRide(db: Db, activityId: string) {
     workout: (stream?.workout as Workout | null) ?? null,
     intervals: (stream?.intervals as RideInterval[] | null) ?? null,
   };
-  return { startedAt: ride.started_at as string, name: stravaTitle(posted), description: stravaDescription(posted) };
+}
+
+/** What to post: the title (the coach's, when that experiment is on) and description, from the stored ride. */
+async function describeRide(db: Db, activityId: string) {
+  const posted = await postedRide(db, activityId);
+  if (!posted) return null;
+  return { startedAt: posted.startedAt, name: await nameRide(activityId, posted), description: stravaDescription(posted) };
+}
+
+/** Settings' "Try on last ride": the coach's title for the latest ride, beside the one it would replace. */
+export async function previewCoachTitle(names: Pick<CoachNames, "style" | "prompt">): Promise<{ title: string; usual: string; ride: TitledRide }> {
+  const db = createClient();
+  const { data, error } = await db.from("activities").select("id").order("started_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw error;
+  const ride = data ? await postedRide(db, data.id as string) : null;
+  if (!ride) throw new Error("Record a ride first, then try again.");
+  return { title: await askCoachForTitle(ride, names), usual: stravaTitle(ride), ride };
 }
 
 /** Sends one queued ride; resolves with what Strava said. */
