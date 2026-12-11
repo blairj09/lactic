@@ -8,6 +8,7 @@ import * as intervals from "@/lib/intervals/client";
 import { WORKOUT_DAYS } from "@/lib/intervals/calendar";
 import { pushPlan } from "@/lib/intervals/push";
 import { encodeRideFit } from "@/lib/fit/encode";
+import { virtualDistance, virtualSpeeds } from "@/lib/engine/virtual-speed";
 import { addDays } from "@/lib/engine/pmc";
 import { readWorkout } from "@/lib/engine/workout-edit";
 import { chartStream, MAX_ROUTE_POINTS, lapStarts, rideIntervals, type RoutePoint } from "@/lib/engine/ride-detail";
@@ -120,16 +121,18 @@ export async function saveAppRide(input: {
     const workout = input.workout ? readWorkout(input.workout) : null;
     const summary = summarizeRide({ ...stream, hasPower: stream.watts.some((w) => w > 0), hasHeartRate: stream.heartRate.some((h) => h > 0) });
     const blocks = workout && target && interval ? rideIntervals(workout, { interval, target, ...stream, cadence }) : null;
-    // Each workout block is a lap in the file sent to intervals.icu and Strava.
-    const fit = () => encodeRideFit({ startedAt: new Date(input.startedAt), ...stream, cadence, laps: lapStarts(blocks) });
     const supabase = await createClient();
+    // Indoors, distance is how far this power would carry the rider on a flat road, like Zwift's.
+    const speeds = virtualSpeeds(stream.watts, (await loadAthlete(supabase)).weightKg);
+    // Each workout block is a lap in the file sent to intervals.icu and Strava.
+    const fit = () => encodeRideFit({ startedAt: new Date(input.startedAt), ...stream, cadence, laps: lapStarts(blocks), speeds });
     const { ids } = await storeRides(supabase, [
       {
         source: "app",
         externalId: input.startedAt,
         name: input.name.slice(0, 200),
         startedAt: input.startedAt,
-        distanceMeters: null,
+        distanceMeters: stream.watts.some((w) => w > 0) ? virtualDistance(speeds) : null,
         summary,
         stream: {
           ...chartStream({ ...stream, cadence, target: target ?? undefined }),

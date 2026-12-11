@@ -4,6 +4,7 @@
 
 import { strToU8, zipSync } from "fflate";
 import { encodeRideFit } from "@/lib/fit/encode";
+import { virtualSpeeds } from "@/lib/engine/virtual-speed";
 import { lapStarts, type RideInterval } from "@/lib/engine/ride-detail";
 import { TABLES } from "~/db/schema";
 import { sql, type Row } from "~/db/sql";
@@ -51,7 +52,7 @@ function rideFileName(ride: RideRow) {
   return `${ride.started_at.slice(0, 10)} ${safeName(ride.name ?? "Ride")}.fit`;
 }
 
-function fitFor(ride: RideRow, stream: StreamRow | undefined): Uint8Array | null {
+function fitFor(ride: RideRow, stream: StreamRow | undefined, weightKg: number | null): Uint8Array | null {
   if (!stream) return null;
   const watts = parse<number[]>(stream.watts) ?? [];
   const heartRate = parse<number[]>(stream.heart_rate) ?? [];
@@ -61,6 +62,8 @@ function fitFor(ride: RideRow, stream: StreamRow | undefined): Uint8Array | null
   return encodeRideFit({
     startedAt: new Date(ride.started_at),
     stepSeconds: stream.step_seconds || 1,
+    // Rides recorded in Lactic get virtual distance; an imported ride keeps what its own file had.
+    speeds: ride.source === "app" ? virtualSpeeds(watts.map((v) => v ?? 0), weightKg, stream.step_seconds || 1) : null,
     watts: watts.map((v) => v ?? 0),
     heartRate: heartRate.map((v) => v ?? 0),
     cadence: cadence.map((v) => v ?? 0),
@@ -70,12 +73,18 @@ function fitFor(ride: RideRow, stream: StreamRow | undefined): Uint8Array | null
   });
 }
 
+/** The rider's weight for virtual speed, or null when it isn't set. */
+async function riderWeight(): Promise<number | null> {
+  const [row] = (await sql().select("select weight_kg from athlete_settings limit 1")) as unknown as { weight_kg: number | null }[];
+  return row?.weight_kg === null || row?.weight_kg === undefined ? null : Number(row.weight_kg);
+}
+
 /** One ride as a FIT file, or null when it has no samples to write. */
 export async function rideFit(activityId: string): Promise<{ name: string; bytes: Uint8Array } | null> {
   const [ride] = (await sql().select("select id, name, started_at, duration_seconds, source from activities where id = ?", [activityId])) as unknown as RideRow[];
   if (!ride) return null;
   const [stream] = (await sql().select("select step_seconds, watts, heart_rate, cadence, route, intervals from activity_streams where activity_id = ?", [activityId])) as unknown as StreamRow[];
-  const bytes = fitFor(ride, stream);
+  const bytes = fitFor(ride, stream, await riderWeight());
   return bytes && { name: rideFileName(ride), bytes };
 }
 
@@ -126,8 +135,9 @@ export async function exportEverything(): Promise<Uint8Array> {
   const rides = tables.activities as unknown as (RideRow & Row)[];
   const streams = new Map((tables.activity_streams as unknown as (StreamRow & { activity_id: string })[]).map((s) => [s.activity_id, s]));
   const taken = new Set<string>();
+  const weightKg = await riderWeight();
   for (const ride of rides) {
-    const bytes = fitFor(ride, streams.get(ride.id));
+    const bytes = fitFor(ride, streams.get(ride.id), weightKg);
     if (!bytes) continue;
     let name = rideFileName(ride);
     for (let n = 2; taken.has(name); n++) name = rideFileName(ride).replace(/\.fit$/, ` (${n}).fit`);

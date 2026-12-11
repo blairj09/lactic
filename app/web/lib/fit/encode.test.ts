@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { decodeFit, FIT_SPORT_CYCLING } from "./decode";
 import { encodeRideFit, FIT_MANUFACTURER_DEVELOPMENT, fitCrc } from "./encode";
 import { rideFromFit } from "./ride";
+import { virtualDistance, virtualSpeeds } from "../engine/virtual-speed";
 
 const startedAt = new Date("2026-10-31T13:00:00Z");
 const seconds = 600;
@@ -92,5 +93,24 @@ describe("FIT encoding", () => {
       [10, 100],
       [10, 200],
     ]);
+  });
+
+  it("writes virtual speed and distance as a virtual ride", () => {
+    const speeds = virtualSpeeds(ride.watts, 75);
+    const fit = decodeFit(encodeRideFit({ ...ride, speeds, laps: [300] }));
+    expect(fit.subSport).toBe(58);
+    expect(fit.totalDistanceMeters).toBeCloseTo(virtualDistance(speeds), 0);
+    expect(fit.records[599].distance).toBeCloseTo(virtualDistance(speeds), 0);
+    expect(fit.records[599].speed).toBeCloseTo(speeds[599], 2);
+    expect(rideFromFit(fit, "Sweet spot").distanceMeters).toBeCloseTo(virtualDistance(speeds), 0);
+    expect(fitCrc(encodeRideFit({ ...ride, speeds }))).toBe(0);
+  });
+
+  it("leaves virtual speed out of rides with a GPS track", () => {
+    const fit = decodeFit(
+      encodeRideFit({ startedAt, indoor: false, watts: [200, 200], heartRate: [], cadence: [], speeds: [8, 8], route: [[45.5, -122.6, 0]] }),
+    );
+    expect(fit.subSport).toBe(7);
+    expect(fit.totalDistanceMeters).toBeUndefined();
   });
 });

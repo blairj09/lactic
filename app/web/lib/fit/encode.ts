@@ -1,6 +1,6 @@
 // Writes a ride as a FIT activity file, so it can go to intervals.icu like any head unit's file, or
 // be exported to Garmin Connect, Strava and the rest. Records of power, heart rate and cadence (and
-// position where there's a GPS track), a lap per workout block (or one for the whole ride) and one
+// position where there's a GPS track, or virtual speed and distance indoors), a lap per workout block (or one for the whole ride) and one
 // cycling session.
 // No browser or Node APIs, so it runs and tests anywhere.
 
@@ -19,6 +19,9 @@ export const FIT_MANUFACTURER_LACTIC = FIT_MANUFACTURER_DEVELOPMENT;
 /** Written as the file's product name, which apps that don't know the manufacturer id can show. */
 export const FIT_PRODUCT_NAME = "Lactic";
 const SUB_SPORT_INDOOR_CYCLING = 6;
+const SUB_SPORT_ROAD = 7;
+/** What Zwift writes: Strava makes these a Virtual Ride and counts their distance. */
+const SUB_SPORT_VIRTUAL_ACTIVITY = 58;
 
 export interface RideSamples {
   startedAt: Date;
@@ -34,6 +37,11 @@ export interface RideSamples {
   route?: [number, number, number?][] | null;
   /** Ride seconds where a new lap starts (each workout block), from `lapStarts`. One lap when empty. */
   laps?: number[];
+  /**
+   * Virtual speed, m/s per sample (`virtualSpeeds`), for an indoor ride: written as speed and
+   * distance, and the ride becomes a virtual ride. Left out of rides with a GPS track.
+   */
+  speeds?: number[] | null;
 }
 
 const MESSAGES = {
@@ -46,17 +54,21 @@ const MESSAGES = {
     fields: [
       [253, "uint32"], [254, "uint16"], [2, "uint32"], [7, "uint32"], [8, "uint32"],
       [19, "uint16"], [20, "uint16"], [15, "uint8"], [16, "uint8"], [17, "uint8"],
-      [0, "enum"], [1, "enum"], [24, "enum"],
+      [0, "enum"], [1, "enum"], [24, "enum"], [9, "uint32"],
     ],
   },
   session: {
     local: 4,
     global: 18,
-    fields: [[253, "uint32"], [2, "uint32"], [7, "uint32"], [8, "uint32"], [5, "enum"], [6, "enum"], [25, "uint16"], [26, "uint16"], [0, "enum"], [1, "enum"]],
+    fields: [[253, "uint32"], [2, "uint32"], [7, "uint32"], [8, "uint32"], [5, "enum"], [6, "enum"], [25, "uint16"], [26, "uint16"], [0, "enum"], [1, "enum"],
+      [9, "uint32"], [14, "uint16"], [15, "uint16"],
+    ],
   },
   activity: { local: 5, global: 34, fields: [[253, "uint32"], [0, "uint32"], [1, "uint16"], [2, "enum"], [3, "enum"], [4, "enum"]] },
   /** A record with a GPS position. */
   placed: { local: 6, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [0, "sint32"], [1, "sint32"]] },
+  /** A record with virtual distance (m × 100) and speed (m/s × 1000). */
+  moving: { local: 7, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [5, "uint32"], [6, "uint16"]] },
 } satisfies Record<string, FitMessage>;
 
 export function encodeRideFit(ride: RideSamples): Uint8Array {
@@ -68,7 +80,20 @@ export function encodeRideFit(ride: RideSamples): Uint8Array {
   const seconds = samples * step;
   const end = start + Math.max(seconds - step, 0);
   const millis = seconds * 1000;
-  const subSport = ride.indoor === false ? 7 : SUB_SPORT_INDOOR_CYCLING; // 7 = road
+  // Virtual speed only for indoor rides without a GPS track, where it's all the distance there is.
+  const speeds =
+    ride.indoor !== false && !ride.route?.length && ride.speeds && ride.speeds.length > 0
+      ? Array.from({ length: samples }, (_, i) => {
+          const v = ride.speeds![i];
+          return Number.isFinite(v) && v > 0 ? v : 0;
+        })
+      : null;
+  const subSport = ride.indoor === false ? SUB_SPORT_ROAD : speeds ? SUB_SPORT_VIRTUAL_ACTIVITY : SUB_SPORT_INDOOR_CYCLING;
+  // Meters covered by the end of each sample.
+  const distance: number[] = [];
+  speeds?.reduce((sum, v, i) => (distance[i] = sum + v * step), 0);
+  const centimeters = (meters: number) => Math.min(Math.round(meters * 100), 0xfffffffe);
+  const millimetersPerSecond = (v: number) => Math.min(Math.round(v * 1000), 0xfffe);
   // Each timed GPS point goes on the sample nearest its second.
   const positions = new Map<number, [number, number]>();
   for (const [lat, lng, second] of ride.route ?? []) {
@@ -85,6 +110,7 @@ export function encodeRideFit(ride: RideSamples): Uint8Array {
     const values = [start + i * step, reading(ride.watts[i], 0xfffe), hr === 0 ? null : hr, reading(ride.cadence[i], 254)];
     const at = positions.get(i);
     if (at) write(MESSAGES.placed, [...values, ...at]);
+    else if (speeds) write(MESSAGES.moving, [...values, centimeters(distance[i]), millimetersPerSecond(speeds[i])]);
     else write(MESSAGES.record, values);
   }
   write(MESSAGES.event, [end, 0, 4]); // timer stop all
@@ -114,9 +140,16 @@ export function encodeRideFit(ride: RideSamples): Uint8Array {
     const [avgCadence] = stats(ride.cadence, 254, false);
     const last = n === firsts.length - 1;
     // lap_trigger 0 = manual (a new block), 7 = session end.
-    write(MESSAGES.lap, [start + (next - 1) * step, n, start + first * step, lapMillis, lapMillis, avgPower, maxPower, avgHr, maxHr, avgCadence, 9, 1, last ? 7 : 0]);
+    write(MESSAGES.lap, [start + (next - 1) * step, n, start + first * step, lapMillis, lapMillis, avgPower, maxPower, avgHr, maxHr, avgCadence, 9, 1, last ? 7 : 0, speeds ? centimeters(distance[next - 1] - (first > 0 ? distance[first - 1] : 0)) : null]);
   });
-  write(MESSAGES.session, [end, start, millis, millis, FIT_SPORT_CYCLING, subSport, 0, firsts.length, 8, 1]);
+  const total = speeds ? (distance[samples - 1] ?? 0) : null;
+  const top = speeds ? speeds.reduce((a, v) => Math.max(a, v), 0) : null;
+  write(MESSAGES.session, [
+    end, start, millis, millis, FIT_SPORT_CYCLING, subSport, 0, firsts.length, 8, 1,
+    total === null ? null : centimeters(total),
+    total === null || seconds === 0 ? null : millimetersPerSecond(total / seconds),
+    top === null ? null : millimetersPerSecond(top),
+  ]);
   write(MESSAGES.activity, [end, millis, 1, 0, 26, 1]);
 
   return finish();
