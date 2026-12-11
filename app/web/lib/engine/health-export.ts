@@ -37,6 +37,12 @@ export interface HealthWorkout {
  * 4.184 kJ to a kcal, that makes a kilojoule of work almost exactly one kcal burned.
  */
 const KCAL_PER_KJ = 1 / (4.184 * 0.24);
+
+/** Kcal burned for this many joules of work at the pedals, or null without any work. */
+export function kcalFromWork(joules: number): number | null {
+  return joules > 0 ? Math.round((joules / 1000) * KCAL_PER_KJ) : null;
+}
+
 /** One sample every this many seconds is plenty for Health's charts. */
 const SAMPLE_EVERY_S = 5;
 
@@ -45,7 +51,7 @@ export function rideKcal(ride: Pick<RideForHealth, "durationSeconds" | "averageP
   const step = ride.stepSeconds > 0 ? ride.stepSeconds : 1;
   const stream = (ride.watts ?? []).filter((w): w is number => typeof w === "number" && w > 0);
   const joules = stream.length ? stream.reduce((a, w) => a + w * step, 0) : ride.averagePower && ride.averagePower > 0 ? ride.averagePower * ride.durationSeconds : 0;
-  return joules > 0 ? Math.round((joules / 1000) * KCAL_PER_KJ) : null;
+  return kcalFromWork(joules);
 }
 
 function samples(stream: (number | null)[] | null, step: number, lo: number, hi: number): [number, number][] {

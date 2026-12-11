@@ -1,9 +1,10 @@
 // Writes a ride as a FIT activity file, so it can go to intervals.icu like any head unit's file, or
 // be exported to Garmin Connect, Strava and the rest. Records of power, heart rate and cadence (and
 // position where there's a GPS track, or virtual speed and distance indoors), a lap per workout block (or one for the whole ride) and one
-// cycling session.
+// cycling session, each lap and the session with power, heart rate, cadence, work and calorie totals.
 // No browser or Node APIs, so it runs and tests anywhere.
 
+import { kcalFromWork } from "../engine/health-export";
 import { FIT_SPORT_CYCLING } from "./decode";
 import { FIT_EPOCH, fitWriter, type FitMessage } from "./writer";
 
@@ -54,7 +55,7 @@ const MESSAGES = {
     fields: [
       [253, "uint32"], [254, "uint16"], [2, "uint32"], [7, "uint32"], [8, "uint32"],
       [19, "uint16"], [20, "uint16"], [15, "uint8"], [16, "uint8"], [17, "uint8"],
-      [0, "enum"], [1, "enum"], [24, "enum"], [9, "uint32"],
+      [0, "enum"], [1, "enum"], [24, "enum"], [9, "uint32"], [41, "uint32"], [11, "uint16"],
     ],
   },
   session: {
@@ -62,6 +63,7 @@ const MESSAGES = {
     global: 18,
     fields: [[253, "uint32"], [2, "uint32"], [7, "uint32"], [8, "uint32"], [5, "enum"], [6, "enum"], [25, "uint16"], [26, "uint16"], [0, "enum"], [1, "enum"],
       [9, "uint32"], [14, "uint16"], [15, "uint16"],
+      [48, "uint32"], [11, "uint16"], [20, "uint16"], [21, "uint16"], [16, "uint8"], [17, "uint8"], [18, "uint8"],
     ],
   },
   activity: { local: 5, global: 34, fields: [[253, "uint32"], [0, "uint32"], [1, "uint16"], [2, "enum"], [3, "enum"], [4, "enum"]] },
@@ -120,10 +122,9 @@ export function encodeRideFit(ride: RideSamples): Uint8Array {
     const i = Math.round(second / step);
     if (i > firsts.at(-1)! && i < samples) firsts.push(i);
   }
-  firsts.forEach((first, n) => {
-    const next = firsts[n + 1] ?? samples;
-    const lapMillis = (next - first) * step * 1000;
-    // Mean and max of a channel over the lap; heart rate leaves out its 0 (no reading) seconds.
+  // Power, heart rate and cadence over samples [first, next): means and maxes (heart rate leaves
+  // out its 0, no reading, seconds), the work in joules and the kcal that work burned.
+  const summary = (first: number, next: number) => {
     const stats = (values: number[], max: number, skipZeros: boolean): [number | null, number | null] => {
       let sum = 0, count = 0, top = 0;
       for (let i = first; i < next; i++) {
@@ -135,20 +136,36 @@ export function encodeRideFit(ride: RideSamples): Uint8Array {
       }
       return top > 0 ? [Math.round(sum / count), top] : [null, null];
     };
+    let joules = 0;
+    for (let i = first; i < next; i++) joules += (reading(ride.watts[i], 0xfffe) ?? 0) * step;
     const [avgPower, maxPower] = stats(ride.watts, 0xfffe, false);
     const [avgHr, maxHr] = stats(ride.heartRate, 254, true);
     const [avgCadence] = stats(ride.cadence, 254, false);
+    // Calories only from power: a heart-rate-only ride leaves them out rather than guess.
+    const kcal = kcalFromWork(joules);
+    return {
+      avgPower, maxPower, avgHr, maxHr, avgCadence,
+      work: joules > 0 ? Math.min(Math.round(joules), 0xfffffffe) : null,
+      kcal: kcal === null ? null : Math.min(kcal, 0xfffe),
+    };
+  };
+  firsts.forEach((first, n) => {
+    const next = firsts[n + 1] ?? samples;
+    const lapMillis = (next - first) * step * 1000;
+    const { avgPower, maxPower, avgHr, maxHr, avgCadence, work, kcal } = summary(first, next);
     const last = n === firsts.length - 1;
     // lap_trigger 0 = manual (a new block), 7 = session end.
-    write(MESSAGES.lap, [start + (next - 1) * step, n, start + first * step, lapMillis, lapMillis, avgPower, maxPower, avgHr, maxHr, avgCadence, 9, 1, last ? 7 : 0, speeds ? centimeters(distance[next - 1] - (first > 0 ? distance[first - 1] : 0)) : null]);
+    write(MESSAGES.lap, [start + (next - 1) * step, n, start + first * step, lapMillis, lapMillis, avgPower, maxPower, avgHr, maxHr, avgCadence, 9, 1, last ? 7 : 0, speeds ? centimeters(distance[next - 1] - (first > 0 ? distance[first - 1] : 0)) : null, work, kcal]);
   });
   const total = speeds ? (distance[samples - 1] ?? 0) : null;
+  const whole = summary(0, samples);
   const top = speeds ? speeds.reduce((a, v) => Math.max(a, v), 0) : null;
   write(MESSAGES.session, [
     end, start, millis, millis, FIT_SPORT_CYCLING, subSport, 0, firsts.length, 8, 1,
     total === null ? null : centimeters(total),
     total === null || seconds === 0 ? null : millimetersPerSecond(total / seconds),
     top === null ? null : millimetersPerSecond(top),
+    whole.work, whole.kcal, whole.avgPower, whole.maxPower, whole.avgHr, whole.maxHr, whole.avgCadence,
   ]);
   write(MESSAGES.activity, [end, millis, 1, 0, 26, 1]);
 
