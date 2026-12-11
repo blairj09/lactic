@@ -2,12 +2,14 @@
 // ended without the rider choosing Save or Discard. The ride screen keeps a copy every 15 s
 // (checkpoint-store.ts); the next open offers it here. A dialog on a computer, a sheet on a phone.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Result } from "@/components/ui";
 import { formatTime } from "@/lib/format";
 import { summarizeCheckpoint, type RideCheckpoint } from "@/lib/ride/checkpoint";
 import { saveAppRide } from "@/app/actions";
+import { saveRideFeedback } from "@/app/ride-feedback";
+import RideSurvey, { type SurveyAnswers } from "@/app/ride-survey";
 import KeepOrDiscard, { RideNumbers } from "@/app/ride/keep-or-discard";
 import { isPhone } from "~/platform/native";
 import { clearCheckpoint, unsavedRides } from "./checkpoint-store";
@@ -17,6 +19,9 @@ export function RecoverRide() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  /** How it felt, answered in the prompt: saved with the ride. */
+  const answers = useRef<SurveyAnswers | null>(null);
+  const onAnswers = useMemo(() => (a: SurveyAnswers | null) => void (answers.current = a), []);
 
   // Once, as Lactic opens: nothing is riding yet, so every copy is from an earlier run.
   useEffect(() => {
@@ -37,6 +42,8 @@ export function RecoverRide() {
     const result = await saveAppRide(ride).catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e), rideId: undefined }));
     setSaving(false);
     if (!result.ok) return setError(result.message);
+    // The ride is saved either way; a failed answer only means the survey asks again on its page.
+    if (answers.current) await saveRideFeedback({ appStartedAt: ride.startedAt, ...answers.current }).catch(() => undefined);
     await clearCheckpoint(ride.startedAt);
     next();
     if (result.rideId) navigate(`/rides/${result.rideId}`);
@@ -53,7 +60,7 @@ export function RecoverRide() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="recover-title"
-        className={`w-full space-y-4 border border-line bg-surface shadow-2xl ${
+        className={`max-h-full w-full space-y-4 overflow-y-auto border border-line bg-surface shadow-2xl ${
           phone ? "rounded-t-2xl px-5 pt-5 pb-[max(env(safe-area-inset-bottom),20px)]" : "max-w-md rounded-xl p-6"
         }`}
       >
@@ -65,6 +72,7 @@ export function RecoverRide() {
         </div>
         <RideShape ride={ride} />
         <Numbers ride={ride} />
+        <RideSurvey key={ride.startedAt} ride={{ appStartedAt: ride.startedAt }} name={ride.name} question="How did it feel?" onAnswers={onAnswers} narrow />
         {error && <Result ok={false}>{error}</Result>}
         <KeepOrDiscard saving={saving} onSave={() => void save()} onDiscard={() => void discard()} stacked={phone} />
       </div>
