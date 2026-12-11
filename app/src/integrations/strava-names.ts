@@ -7,14 +7,20 @@
 import { stravaTitle } from "@/lib/strava/describe";
 import { cleanTitle, DEFAULT_STYLE, isTitleStyle, MAX_PROMPT, titleMessages, type TitledRide, type TitleStyle } from "@/lib/strava/coach-title";
 import { builtinReady, coachSetup, SECRET_AI } from "~/ai/settings";
-import { complete } from "~/ai/client";
+import { complete, type ReplyInfo } from "~/ai/client";
 import { secretStatus } from "~/platform/secrets";
 import { getSetting, setSetting } from "~/settings/store";
 import { logEvent } from "~/support/log";
 
 export const COACH_NAMES_SETTING = "strava.coach_names";
 /** The coach gets this long before the ride posts with its usual name. */
-const WAIT_MS = 25_000;
+const WAIT_MS = 45_000;
+/**
+ * Room for the reply. A title is a few words, but models that think first (Gemini, DeepSeek, Kimi,
+ * Qwen and others on OpenRouter) spend tokens reasoning before they answer, and with too little room
+ * they stop with nothing written. Claude and GPT get extra thinking room from sampling().
+ */
+const REPLY_TOKENS = 2000;
 
 export interface CoachNames {
   on: boolean;
@@ -47,19 +53,29 @@ export async function coachCanName(): Promise<boolean> {
 /** Asks the coach for a title. Throws on any trouble; `nameRide` turns that into the usual name. */
 export async function askCoachForTitle(ride: TitledRide, { style, prompt }: Pick<CoachNames, "style" | "prompt">): Promise<string> {
   if (!(await coachCanName())) throw new Error("The built-in Coach isn't set up.");
-  const ask = complete({ maxTokens: 60, job: "strava_title" });
+  let info: ReplyInfo | null = null;
+  const ask = complete({ maxTokens: REPLY_TOKENS, job: "strava_title", onReply: (i) => (info = i) });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("The coach took too long.")), WAIT_MS);
+    timer = setTimeout(() => reject(new Error(`The coach took longer than ${WAIT_MS / 1000} seconds.`)), WAIT_MS);
   });
   try {
     const reply = await Promise.race([ask(titleMessages(ride, style, prompt), []), late]);
     const title = cleanTitle(reply.content);
-    if (!title) throw new Error("The coach didn't suggest a title.");
+    if (!title) throw new Error(emptyReason(info));
     return title;
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Why an answer had no title in it, in words the rider can act on. */
+export function emptyReason(info: ReplyInfo | null): string {
+  const model = info?.model ? ` (${info.model})` : "";
+  if (info?.finishReason === "length") return `The coach${model} ran out of room before writing a title${info.reasoned ? ", thinking it over" : ""}. Try again, or pick a different model in Settings → Coach.`;
+  if (info?.finishReason === "content_filter") return `The coach's provider blocked the answer${model}.`;
+  if (info?.reasoned) return `The coach${model} thought it over but wrote no title. Try again, or pick a different model in Settings → Coach.`;
+  return `The coach${model} answered with no title${info?.finishReason ? ` (it stopped with "${info.finishReason}")` : ""}. Try again, or pick a different model in Settings → Coach.`;
 }
 
 const named = new Map<string, string>();

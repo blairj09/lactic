@@ -46,3 +46,13 @@ describe("stallWatch", () => {
     vi.useRealTimers();
   });
 });
+
+describe("reply text", () => {
+  it("reads a string or the text parts of a content array", async () => {
+    const { textOf } = await import("./client");
+    expect(textOf("Hi")).toBe("Hi");
+    expect(textOf([{ type: "text", text: "Spin " }, { type: "text", text: "Doctor" }])).toBe("Spin Doctor");
+    expect(textOf(null)).toBeNull();
+    expect(textOf([])).toBeNull();
+  });
+});

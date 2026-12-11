@@ -80,20 +80,25 @@ export function titleMessages(ride: TitledRide, style: TitleStyle, prompt: strin
   ];
 }
 
+/** One line of an answer as a title: label, quotes and markdown stripped. */
+function asTitle(line: string): string {
+  return line
+    .replace(/^#+\s*/, "")
+    .replace(/^(suggested\s+)?(title|name)\s*:\s*/i, "")
+    .replace(/^["'“”‘’`*_]+|["'“”‘’`*_]+$/g, "")
+    .replace(/^(suggested\s+)?(title|name)\s*:\s*/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** The coach's answer as a title, or null if there's nothing usable in it. */
 export function cleanTitle(text: string | null | undefined): string | null {
   if (!text) return null;
-  const line = text
-    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+  const title = text
+    .replace(/<think>[\s\S]*?(<\/think>|$)/gi, "")
     .split("\n")
-    .map((l) => l.trim())
-    .find(Boolean);
-  if (!line) return null;
-  const title = line
-    .replace(/^(title|name)\s*:\s*/i, "")
-    .replace(/^["'“”‘’`*_]+|["'“”‘’`*_]+$/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+    .map(asTitle)
+    .find((l) => l && !/^(here'?s|here is|sure)\b.*:$/i.test(l));
   if (!title) return null;
   return [...title].length > MAX_TITLE ? [...title].slice(0, MAX_TITLE - 1).join("").trimEnd() + "…" : title;
 }

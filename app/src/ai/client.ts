@@ -141,8 +141,32 @@ function lastUsage(raw: string): { prompt_tokens?: number; completion_tokens?: n
   }
 }
 
+/** A reply's text: a string, or the text parts of a content array (some providers send parts). */
+export function textOf(content: unknown): string | null {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    const text = content.map((p) => (p && typeof p === "object" && typeof (p as { text?: unknown }).text === "string" ? (p as { text: string }).text : "")).join("");
+    return text || null;
+  }
+  return null;
+}
+
 /** One chat completion on the configured model (or `model` on the same provider). */
-export function complete({ maxTokens = 800, job = "chat", model, setup: given }: { maxTokens?: number; job?: string; model?: string; setup?: CoachSetup } = {}): Complete {
+/** How a non-streamed reply ended, for callers that explain an empty answer. */
+export interface ReplyInfo {
+  model: string;
+  finishReason: string | null;
+  /** The model wrote reasoning but no answer. */
+  reasoned: boolean;
+}
+
+export function complete({
+  maxTokens = 800,
+  job = "chat",
+  model,
+  setup: given,
+  onReply,
+}: { maxTokens?: number; job?: string; model?: string; setup?: CoachSetup; onReply?: (info: ReplyInfo) => void } = {}): Complete {
   return async (messages, tools, onText) => {
     const setup = given ?? (await coachSetup());
     const choice: ModelChoice = model ? { ...(setup.chat ?? {}), model } : (setup.chat ?? { model: "" });
@@ -191,9 +215,10 @@ export function complete({ maxTokens = 800, job = "chat", model, setup: given }:
     }
     const json = await response.json();
     const message = json?.choices?.[0]?.message;
+    onReply?.({ model: choice.model, finishReason: json?.choices?.[0]?.finish_reason ?? null, reasoned: Boolean(message?.reasoning || message?.reasoning_content || message?.reasoning_details?.length) });
     if (!message) throw new Error("The model returned no message");
     await record(job, t, choice, json.usage?.prompt_tokens ?? estimateTokens(payload), json.usage?.completion_tokens ?? estimateTokens(JSON.stringify(message)));
-    return { role: "assistant", content: message.content ?? null, tool_calls: message.tool_calls };
+    return { role: "assistant", content: textOf(message.content), tool_calls: message.tool_calls };
   };
 }
 
