@@ -6,14 +6,14 @@
 // GATT allows one operation at a time per device: every read, write and subscribe for a device
 // holds that device's lock while it runs.
 
-use btleplug::api::{Central, CentralEvent, CharPropFlags, Characteristic, Manager as _, Peripheral as _, ScanFilter, WriteType};
+use btleplug::api::{Central, CentralEvent, CentralState, CharPropFlags, Characteristic, Manager as _, Peripheral as _, ScanFilter, WriteType};
 use btleplug::platform::{Adapter, Manager, Peripheral};
 use futures::StreamExt;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager as _, State};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
@@ -109,6 +109,24 @@ impl Ble {
                     CentralEvent::DeviceDisconnected(id) => {
                         let _ = app2.emit("ble:disconnected", id.to_string());
                     }
+                    // Turning Bluetooth off drops every link, but CoreBluetooth doesn't report each
+                    // one, so say so for every device we were connected to: the web layer then
+                    // clears their readings and reconnects them once Bluetooth is back.
+                    CentralEvent::StateUpdate(CentralState::PoweredOff) => {
+                        let ble = app2.state::<Ble>();
+                        let dropped: Vec<(String, tokio::task::JoinHandle<()>)> = ble.listening.lock().await.drain().collect();
+                        for (id, task) in dropped {
+                            task.abort();
+                            let _ = app2.emit("ble:disconnected", id);
+                        }
+                    }
+                    // Back on: a scan that was running stopped with it, so start it again.
+                    CentralEvent::StateUpdate(CentralState::PoweredOn) => {
+                        let ble = app2.state::<Ble>();
+                        if *ble.scanning.lock().await > 0 {
+                            let _ = a2.start_scan(ScanFilter::default()).await;
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -148,6 +166,12 @@ impl Ble {
         }
         found.ok_or_else(|| "Device not found. Wake it up (pedal, put the strap on, or step on the scale) and try again.".into())
     }
+}
+
+/// Whether the OS holds a live link to the peripheral. CoreBluetooth never answers for one it has
+/// dropped from its own list, so a slow answer counts as no.
+async fn is_connected(p: &Peripheral) -> bool {
+    tokio::time::timeout(Duration::from_secs(2), p.is_connected()).await.ok().and_then(|r| r.ok()).unwrap_or(false)
 }
 
 fn props(flags: CharPropFlags) -> Vec<&'static str> {
@@ -217,7 +241,7 @@ pub async fn ble_connect(app: AppHandle, ble: State<'_, Ble>, id: String) -> Res
     let p = ble.find(&app, &id, Duration::from_secs(8)).await?;
     let lock = ble.lock_for(&id).await;
     let _guard = lock.lock().await;
-    if !p.is_connected().await.unwrap_or(false) {
+    if !is_connected(&p).await {
         tokio::time::timeout(Duration::from_secs(12), p.connect())
             .await
             .map_err(|_| "Timed out connecting".to_string())?
@@ -241,6 +265,9 @@ pub async fn ble_connect(app: AppHandle, ble: State<'_, Ble>, id: String) -> Res
                 let service = chars.iter().find(|c| c.uuid == n.uuid).map(|c| c.service_uuid.to_string()).unwrap_or_default();
                 let _ = app2.emit("ble:notify", Notification { id: id2.clone(), service, characteristic: n.uuid.to_string(), value: n.value });
             }
+            // The stream ended without us asking (we abort it to stop): readings won't come any more,
+            // so treat it as a drop and let the web layer reconnect and resubscribe.
+            let _ = app2.emit("ble:disconnected", id2);
         }),
     );
     Ok(p
@@ -259,7 +286,11 @@ pub async fn ble_disconnect(app: AppHandle, ble: State<'_, Ble>, id: String) -> 
         task.abort();
     }
     if let Ok(p) = ble.find(&app, &id, Duration::from_millis(0)).await {
-        let _ = p.disconnect().await;
+        // CoreBluetooth only answers a disconnect from a live link (and not at all with Bluetooth
+        // off), so don't wait on one that's already gone or for long.
+        if is_connected(&p).await {
+            let _ = tokio::time::timeout(Duration::from_secs(3), p.disconnect()).await;
+        }
     }
     Ok(())
 }
@@ -303,7 +334,7 @@ pub async fn ble_read(app: AppHandle, ble: State<'_, Ble>, id: String, service: 
 #[tauri::command]
 pub async fn ble_is_connected(app: AppHandle, ble: State<'_, Ble>, id: String) -> Result<bool, String> {
     match ble.find(&app, &id, Duration::from_millis(0)).await {
-        Ok(p) => Ok(p.is_connected().await.unwrap_or(false)),
+        Ok(p) => Ok(is_connected(&p).await),
         Err(_) => Ok(false),
     }
 }
