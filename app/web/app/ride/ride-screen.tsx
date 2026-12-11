@@ -16,6 +16,8 @@ import { customKey, isTwentyMinuteTest, libraryKey, librarySession as starterSes
 import FavoriteButton from "@/components/favorite-button";
 import { RideClock } from "@/lib/ride/clock";
 import { rideTotals } from "@/lib/ride/totals";
+import { checkpointDue, type RideCheckpoint } from "@/lib/ride/checkpoint";
+import { clearCheckpoint, writeCheckpoint } from "~/ride/checkpoint-store";
 import { SPRINT_GRADE, allOutAt, clampGrade, freeRideAt } from "@/lib/ride/sprint";
 import { blankWorkout } from "@/lib/engine/workout-edit";
 import type { CustomWorkout } from "@/lib/custom-workouts";
@@ -32,10 +34,12 @@ import { allFields, pagesOf, standardSets, type RideSets } from "@/lib/ride/fiel
 import { liveNumbers, showFields, type FieldInputs } from "@/lib/ride/fields";
 import { MetricRegistry } from "@/lib/sdk/metrics";
 import FieldEditor from "./field-editor";
+import KeepOrDiscard, { RideNumbers } from "./keep-or-discard";
 import WorkoutChart from "./workout-chart";
 import { holdCoachShortcut } from "../coach/open";
 import { holdNewDayRefresh } from "@/lib/new-day";
-import RideSurvey from "../ride-survey";
+import RideSurvey, { type SurveyAnswers } from "../ride-survey";
+import { saveRideFeedback } from "../ride-feedback";
 import { OVERLAY_SIZES, PlayerView, formatTime, pausedMidRide, type AdaptNotice, type PlayerControls, type PlayerData } from "./player";
 import RideNow, { DEFAULT_LIBRARY, librarySession, type LibraryChoice, type RideSource, type SuggestedRide, type TodayPick, type Trainer } from "./ride-now";
 import SensorPanel from "./sensor-panel";
@@ -289,7 +293,15 @@ function RideOnThisDevice({
   const editingFieldsRef = useRef(false);
   editingFieldsRef.current = editingFields;
   const startedAt = useRef<string | null>(null);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  /** "discarded": thrown away at the end, so nothing is left to save. */
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "discarded">("idle");
+  /** Discard was pressed once at the end: it asks again before the ride goes. */
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  /** How the ride felt, answered at the end before Save ride (RideSurvey's onAnswers). */
+  const answers = useRef<SurveyAnswers | null>(null);
+  const onAnswers = useMemo(() => (a: SurveyAnswers | null) => void (answers.current = a), []);
+  /** Seconds of riding in the last checkpoint written (see checkpoint.ts). */
+  const lastCheckpoint = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
   /** The saved ride, for a link to its page. */
   const [savedId, setSavedId] = useState<string | null>(null);
@@ -478,6 +490,7 @@ function RideOnThisDevice({
       intervalSamples.current.push(open ? -1 : (intervalAt(workout, at)?.index ?? -1));
       trace.current.push([samples.current.length + offset.current, powerWatts ?? 0, heartRate ?? 0, Math.round(cadenceRpm ?? 0)]);
     }
+    if (checkpointDue(samples.current.length, lastCheckpoint.current)) checkpoint();
     if (now !== elapsedRef.current) {
       elapsedRef.current = now;
       setElapsed(now);
@@ -534,7 +547,7 @@ function RideOnThisDevice({
   }, [running, pip.pip, hub]);
 
   // Warn before leaving with a ride that hasn't been saved.
-  const unsaved = canSave && elapsed >= 60 && saveState !== "saved";
+  const unsaved = canSave && elapsed >= 60 && saveState !== "saved" && saveState !== "discarded";
   useEffect(() => {
     if (!unsaved) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -546,7 +559,7 @@ function RideOnThisDevice({
   useEffect(() => (running ? holdCoachShortcut() : undefined), [running]);
 
   // No new-day refresh from the moment a ride starts until it's saved or thrown away.
-  const midRide = running || (elapsed > 0 && saveState !== "saved");
+  const midRide = running || (elapsed > 0 && saveState !== "saved" && saveState !== "discarded");
   useEffect(() => (midRide ? holdNewDayRefresh() : undefined), [midRide]);
   // The coach's app check reads the sensors from here, and only looks while a ride is under way.
   useEffect(() => setLiveRide({ hub, riding: midRide }), [hub, midRide]);
@@ -593,7 +606,9 @@ function RideOnThisDevice({
       ergChanges.current = [{ at: 0, watts: ergOnRef.current ? ergRef.current : null }];
       intensityChanges.current = [{ at: 0, percent: intensity }];
       startedAt.current = new Date().toISOString();
+      lastCheckpoint.current = 0;
       setSaveState("idle");
+      setConfirmDiscard(false);
       setNotice(null);
     }
     // In Chrome, opening the overlay needs the click that started the ride, so it happens here (and
@@ -620,6 +635,8 @@ function RideOnThisDevice({
 
   const pause = () => {
     tick.current();
+    // At every pause, and so at the end too: kept until the rider saves or discards the ride, even if Lactic closes first.
+    checkpoint();
     notePause();
     clock.current.pause(Date.now());
     autoPause.current.reset();
@@ -684,6 +701,8 @@ function RideOnThisDevice({
   }, [hub]);
 
   const reset = () => {
+    // Reset asks first when the ride wasn't saved, so its copy goes too.
+    if (startedAt.current) void clearCheckpoint(startedAt.current);
     clock.current.reset();
     setRunning(false);
     setElapsed(0);
@@ -710,8 +729,11 @@ function RideOnThisDevice({
     finished.current = false;
     setEnded(false);
     setSaveState("idle");
+    setConfirmDiscard(false);
+    lastCheckpoint.current = 0;
     setNotice(null);
     setSurvey(null);
+    answers.current = null;
     setRampResult(null);
     setTwentyResult(null);
     setKeptId(null);
@@ -876,40 +898,69 @@ function RideOnThisDevice({
     writePref(POWER_SOURCE_PREF, next);
   };
 
+  /** The ride so far, as saveAppRide takes it: what's saved at the end, and checkpointed on the way. */
+  const recording = (started: string): RideCheckpoint => ({
+    startedAt: started,
+    // A free ride follows no workout, so it isn't named after the one loaded beside it.
+    name: free ? FREE_RIDE_NAME : workout.name,
+    watts: [...samples.current],
+    heartRate: [...hrSamples.current],
+    cadence: [...cadenceSamples.current],
+    target: [...targetSamples.current],
+    interval: [...intervalSamples.current],
+    workout: open ? undefined : asRidden(),
+    plannedWorkoutId: source === "planned" ? plannedDay : undefined,
+    adaptations: [...adaptLog.current],
+    appTrainer,
+    savedAt: new Date().toISOString(),
+  });
+
+  /**
+   * Keeps a copy of the ride so far on this device, so a crash or quit doesn't lose it: the next
+   * open offers it back (RecoverRide). Every 15 s of riding, at each pause and at the end.
+   */
+  const checkpoint = () => {
+    const started = startedAt.current;
+    if (!started || !canSave || onFinished || samples.current.length === 0) return;
+    lastCheckpoint.current = samples.current.length;
+    void writeCheckpoint(recording(started));
+  };
+
   const save = async () => {
     const started = startedAt.current;
     if (!started) return;
-    // A free ride follows no workout, so it isn't named after the one loaded beside it.
-    const rideName = free ? FREE_RIDE_NAME : workout.name;
+    const ride = recording(started);
+    const rideName = ride.name;
+    const session = endSession();
     setSaveState("saving");
-    const result = await saveAppRide({
-      startedAt: started,
-      name: rideName,
-      watts: samples.current,
-      heartRate: hrSamples.current,
-      cadence: cadenceSamples.current,
-      target: targetSamples.current,
-      interval: intervalSamples.current,
-      workout: open ? undefined : asRidden(),
-      plannedWorkoutId: source === "planned" ? plannedDay : undefined,
-      adaptations: adaptLog.current,
-      appTrainer,
-    });
+    setConfirmDiscard(false);
+    const result = await saveAppRide(ride);
+    // How it felt, when answered beside Save ride: saved with it.
+    const felt = result.ok && answers.current ? await saveRideFeedback({ appStartedAt: started, ...answers.current, session }) : null;
     setSaveState(result.ok ? "saved" : "idle");
     if (result.ok) {
-      setNotice(result.message);
+      void clearCheckpoint(started);
+      setNotice(felt && !felt.ok ? `${result.message} Couldn't save how it felt: ${felt.message}` : result.message);
       setRampResult(isRampTest(workout) && !edited ? rampTestFtp(samples.current) : null);
       setTwentyResult(isTwentyMinuteTest(workout) && !edited ? twentyMinuteTestFtp(samples.current) : null);
       setSavedId(result.rideId ?? null);
-      // A library workout at full intensity can move its zone's level; a planned one is moved through its plan day.
-      const starter = source === "starter" ? libraryWorkout(starterId) : null;
-      const libraryRide = intensity !== 100 || edited ? null : source === "library" ? librarySession(library, levels) : starter ? starterSession(starter) : null;
-      setSurvey({
-        appStartedAt: started,
-        name: rideName,
-        session: libraryRide && { zone: libraryRide.zone, level: libraryRide.level, duration: libraryRide.duration, stress: libraryRide.stress },
-      });
+      // Not answered before saving: still asked after.
+      if (!felt) setSurvey({ appStartedAt: started, name: rideName, session });
     } else setError(result.message);
+  };
+
+  /** A library workout at full intensity can move its zone's level, so the survey says which; a planned one is moved through its plan day. */
+  const endSession = () => {
+    const starter = source === "starter" ? libraryWorkout(starterId) : null;
+    const libraryRide = intensity !== 100 || edited ? null : source === "library" ? librarySession(library, levels) : starter ? starterSession(starter) : null;
+    return libraryRide && { zone: libraryRide.zone, level: libraryRide.level, duration: libraryRide.duration, stress: libraryRide.stress };
+  };
+
+  /** Throws the ended ride away, and its copy with it. The page stays as it is until New ride. */
+  const discard = () => {
+    if (startedAt.current) void clearCheckpoint(startedAt.current);
+    setSaveState("discarded");
+    setNotice("Ride discarded.");
   };
 
   /** Imports a .zwo, .erg or .mrc file into My workouts (signed in) and loads it. */
@@ -974,7 +1025,6 @@ function RideOnThisDevice({
         onFinished({ name: workout.name, startedAt: startedAt.current, ftp, watts: [...samples.current], heartRate: [...hrSamples.current], cadence: [...cadenceSamples.current], rampTest: isRampTest(workout) && !edited, twentyMinuteTest: isTwentyMinuteTest(workout) && !edited, workout: asRidden(), trace: [...trace.current] });
       return;
     }
-    if (canSave && elapsedRef.current >= 60 && saveState === "idle") void save();
     window.setTimeout(() => endPanel.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
 
@@ -984,6 +1034,7 @@ function RideOnThisDevice({
   };
 
   const position = elapsed + offset.current;
+  const endTotals = ended ? rideTotals(samples.current, hrSamples.current, cadenceSamples.current, ftp) : { power: null, heartRate: null, cadence: null, tss: null };
   const shown = erg ? ergWorkout(ergChanges.current, position, ftp, ERG_AHEAD) : appTrainer ? appRideWorkout(position) : workout;
   const current = open ? null : intervalAt(workout, position);
   const allOut = !open && allOutAt(workout, position);
@@ -1053,6 +1104,7 @@ function RideOnThisDevice({
   const fieldValues = { ...showFields(fieldRefs, fieldInputs, metrics), ...pluginValues };
   const canStart = canStartRide(startRide, state.connected);
   const data: PlayerData = {
+    keep: !ended || !canSave || elapsed < 60 ? null : saveState === "idle" ? "ask" : saveState,
     workout: shown,
     // The chart: what was ridden at the intensity then, what's ahead at the intensity now.
     profile: erg || appTrainer ? undefined : riddenProfile(adapted, intensityChanges.current, position, intensity),
@@ -1167,6 +1219,8 @@ function RideOnThisDevice({
     onPlayPause: () => (running ? pause() : start()),
     onExtend: extend,
     onEnd: end,
+    onSave: () => void save(),
+    onDiscard: discard,
     onExtendMinutes: (minutes) => setExtendMinutes(clampMinutes(minutes)),
     onExtendKind: (kind) => {
       setExtendKind(kind);
@@ -1291,16 +1345,29 @@ function RideOnThisDevice({
           <div ref={endPanel} className="scroll-mt-4">
             <Panel title="Ride ended" meta={<span className="num">{formatTime(elapsed)}</span>}>
               <div className="space-y-4">
+                {canSave && elapsed >= 60 && (saveState === "idle" || saveState === "saving") ? (
+                  <>
+                    <RideNumbers
+                      items={[
+                        { label: "Avg power", value: endTotals.power === null ? null : String(endTotals.power), unit: "W" },
+                        { label: "Avg HR", value: endTotals.heartRate === null ? null : String(endTotals.heartRate), unit: "bpm" },
+                        { label: "Stress", value: endTotals.tss === null ? null : String(endTotals.tss) },
+                      ]}
+                    />
+                    {startedAt.current && (
+                      <RideSurvey key={startedAt.current} ride={{ appStartedAt: startedAt.current }} name={free ? FREE_RIDE_NAME : workout.name} question="How did it feel?" onAnswers={onAnswers} />
+                    )}
+                    <KeepOrDiscard saving={saveState === "saving"} onSave={() => void save()} onDiscard={discard} stacked={isPhone()} />
+                  </>
+                ) : (
                 <p className="text-[15px] text-muted">
-                  {saveState === "saving"
-                    ? "Saving the ride..."
-                    : notice
-                      ? notice
-                      : !canSave
-                        ? "Sign in to save rides."
-                        : elapsed < 60
-                          ? "Too short to save."
-                          : "Not saved yet."}
+                  {notice
+                    ? notice
+                    : !canSave
+                      ? "Sign in to save rides."
+                      : elapsed < 60
+                        ? "Too short to save."
+                        : ""}
                   {savedId && saveState === "saved" && (
                     <>
                       {" "}
@@ -1310,6 +1377,7 @@ function RideOnThisDevice({
                     </>
                   )}
                 </p>
+                )}
                 {rampResult && <RampTestResult test="ramp" result={{ watts: rampResult.watts, best: rampResult.bestMinute }} current={initialFtp ?? ftp} guess={ftpGuess} onSet={setFtp} />}
                 {twentyResult && <RampTestResult test="twentyMinute" result={twentyResult} current={initialFtp ?? ftp} guess={ftpGuess} onSet={setFtp} />}
                 {canSave && !erg && saveState === "saved" && (
@@ -1396,11 +1464,6 @@ function RideOnThisDevice({
                   {elapsed > 0 && !ended && !data.finished && !pausedMidRide(data) && (
                     <button className={`${button.secondary} max-md:hidden`} onClick={end}>
                       End ride
-                    </button>
-                  )}
-                  {ended && canSave && elapsed >= 60 && saveState !== "saved" && (
-                    <button className={button.secondary} disabled={saveState !== "idle"} onClick={save}>
-                      {saveState === "saving" ? "Saving..." : "Save ride"}
                     </button>
                   )}
                   {elapsed > 0 && (

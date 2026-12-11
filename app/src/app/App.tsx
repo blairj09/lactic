@@ -28,6 +28,7 @@ import { installSupportTools } from "~/support/tools";
 import { UpdatePrompt } from "~/updates/prompt";
 import { UndoToast } from "~/history/undo-toast";
 import { HandoffSheet } from "~/handoff/sheet";
+import { RecoverRide } from "~/ride/recover-ride";
 import { isPhone } from "~/platform/native";
 import { startPhoneBridge } from "~/phone/computer";
 import { PhoneWelcome, SOLO } from "~/phone/welcome";
@@ -160,6 +161,7 @@ function Shell() {
       <BluetoothPicker />
       {!isPhone() && <UpdatePrompt />}
       <UndoToast />
+      {onboarded && <RecoverRide />}
       {onboarded && !isPhone() && <HandoffSheet />}
       {onboarded && isPhone() && <ComputerRide />}
       {isPhone() && <PipRide />}
