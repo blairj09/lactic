@@ -3,6 +3,7 @@ import { decodeFit, FIT_SPORT_CYCLING } from "./decode";
 import { encodeRideFit, FIT_MANUFACTURER_DEVELOPMENT, fitCrc } from "./encode";
 import { rideFromFit } from "./ride";
 import { virtualDistance, virtualSpeeds } from "../engine/virtual-speed";
+import { kcalFromWork } from "../engine/health-export";
 
 const startedAt = new Date("2026-10-31T13:00:00Z");
 const seconds = 600;
@@ -82,6 +83,34 @@ describe("FIT encoding", () => {
     expect(fit.laps[0].averageHeartRate).toBe(140); // the seconds without a reading are left out
     expect(fit.totalTimerSeconds).toBe(seconds);
     expect(fitCrc(encodeRideFit({ ...ride, laps: [300, 450] }))).toBe(0);
+  });
+
+  it("writes work, calories and the ride's power, heart rate and cadence on each lap and the session", () => {
+    const fit = decodeFit(encodeRideFit({ ...ride, laps: [300, 450] }));
+    expect(fit.laps.map((l) => l.totalWorkJoules)).toEqual([45_000, 37_500, 37_500]);
+    expect(fit.laps.map((l) => l.totalCalories)).toEqual([45_000, 37_500, 37_500].map(kcalFromWork));
+    expect(fit).toMatchObject({
+      totalWorkJoules: 120_000,
+      totalCalories: kcalFromWork(120_000),
+      averagePower: 200,
+      maxPower: 250,
+      averageHeartRate: 140,
+      maxHeartRate: 140,
+      averageCadence: 90,
+    });
+    expect(fit.totalCalories).toBe(120); // about a kcal per kJ
+
+    const stored = decodeFit(encodeRideFit({ startedAt, stepSeconds: 5, watts: [100, 200], heartRate: [], cadence: [] }));
+    expect(stored.totalWorkJoules).toBe(1_500); // each sample counts for its 5 seconds
+  });
+
+  it("leaves work and calories out of a ride without power", () => {
+    const fit = decodeFit(encodeRideFit({ ...ride, watts: [] }));
+    expect(fit.totalWorkJoules).toBeUndefined();
+    expect(fit.totalCalories).toBeUndefined();
+    expect(fit.laps[0].totalCalories).toBeUndefined();
+    expect(fit.averagePower).toBeUndefined();
+    expect(fit.averageHeartRate).toBe(140);
   });
 
   it("keeps one lap without blocks, and drops lap starts outside the ride", () => {

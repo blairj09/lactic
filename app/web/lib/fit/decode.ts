@@ -31,6 +31,14 @@ export interface FitActivity {
   totalElapsedSeconds?: number;
   totalTimerSeconds?: number;
   totalDistanceMeters?: number;
+  /** Session totals and summaries, where the file has them. */
+  totalWorkJoules?: number;
+  totalCalories?: number;
+  averagePower?: number;
+  maxPower?: number;
+  averageHeartRate?: number;
+  maxHeartRate?: number;
+  averageCadence?: number;
   records: FitRecord[];
   /** Laps in file order. */
   laps: FitLap[];
@@ -42,6 +50,8 @@ export interface FitLap {
   averagePower?: number;
   maxPower?: number;
   averageHeartRate?: number;
+  totalWorkJoules?: number;
+  totalCalories?: number;
 }
 
 // Seconds between the Unix epoch and the FIT epoch (1989-12-31T00:00:00Z).
@@ -209,12 +219,19 @@ function apply(global: number, v: Map<number, number>, activity: FitActivity) {
       activity.totalElapsedSeconds = scaled(v.get(7), 1000);
       activity.totalTimerSeconds = scaled(v.get(8), 1000);
       activity.totalDistanceMeters = scaled(v.get(9), 100);
+      activity.totalWorkJoules = v.get(48);
+      activity.totalCalories = v.get(11);
+      activity.averagePower = v.get(20);
+      activity.maxPower = v.get(21);
+      activity.averageHeartRate = v.get(16);
+      activity.maxHeartRate = v.get(17);
+      activity.averageCadence = v.get(18);
       break;
     }
     case MESSAGE.lap: {
       const start = v.get(2);
       if (start === undefined) break;
-      activity.laps.push({ startTime: fitDate(start), totalElapsedSeconds: scaled(v.get(7), 1000), averagePower: v.get(19), maxPower: v.get(20), averageHeartRate: v.get(15) });
+      activity.laps.push({ startTime: fitDate(start), totalElapsedSeconds: scaled(v.get(7), 1000), averagePower: v.get(19), maxPower: v.get(20), averageHeartRate: v.get(15), totalWorkJoules: v.get(41), totalCalories: v.get(11) });
       break;
     }
     case MESSAGE.record: {
