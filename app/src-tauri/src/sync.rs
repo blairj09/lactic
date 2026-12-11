@@ -20,6 +20,8 @@ use std::collections::{HashMap, HashSet};
 
 /// app_settings keys that belong to one device (where its files are, its gear, its pairing).
 const LOCAL_SETTINGS: &[&str] = &["health.folder", "bluetooth.", "data.restored", "mcp.", "sync.", "phone.", "secrets.", "updates."];
+/// Tables that belong to one device and never sync: the ride under way on it.
+const LOCAL_TABLES: &[&str] = &["ride_checkpoints"];
 /// Roughly how much row data one page carries.
 const PAGE_BYTES: usize = 1_500_000;
 const PAGE_ROWS: usize = 2_000;
@@ -72,7 +74,7 @@ fn is_local_setting(key: &str) -> bool {
 /// The tables that sync, parents before children (by foreign key).
 pub fn tables(conn: &Connection) -> rusqlite::Result<Vec<String>> {
     let mut stmt = conn.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sync_%' ORDER BY name")?;
-    let names: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    let names: Vec<String> = stmt.query_map([], |r| r.get(0))?.filter(|n| !matches!(n, Ok(n) if LOCAL_TABLES.contains(&n.as_str()))).collect::<Result<_, _>>()?;
     let mut parents: HashMap<String, HashSet<String>> = HashMap::new();
     for n in &names {
         let mut fk = conn.prepare(&format!("PRAGMA foreign_key_list({})", quote(n)))?;
@@ -555,6 +557,13 @@ mod tests {
     fn names(c: &Connection) -> Vec<String> {
         let mut s = c.prepare("SELECT name FROM activities ORDER BY id").unwrap();
         s.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+    }
+
+    #[test]
+    fn ride_checkpoints_stay_on_their_device() {
+        let c = db();
+        c.execute_batch("CREATE TABLE ride_checkpoints (id TEXT PRIMARY KEY, started_at TEXT, ride TEXT, updated_at TEXT);").unwrap();
+        assert!(!tables(&c).unwrap().contains(&"ride_checkpoints".to_string()));
     }
 
     #[test]

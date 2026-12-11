@@ -3,6 +3,7 @@
 // rider's field pages and what's up next. Turned sideways it lays out like the desktop overlay.
 // The same screen runs a ride on the phone and the remote for the computer's ride.
 
+import KeepOrDiscard from "./keep-or-discard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { segmentRoles } from "@/lib/engine/segment-roles";
 import { describeTarget, formatTime } from "@/lib/format";
@@ -176,7 +177,7 @@ function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe,
             <ExtendOrEnd data={data} controls={controls} />
           </div>
         ) : data.ended ? (
-          <Ended data={data} />
+          <Ended data={data} controls={controls} />
         ) : page.kind === "ride" ? (
           <>
             <IntervalBlock data={data} />
@@ -208,7 +209,7 @@ function Landscape({ data, controls, pages, at, page, onHide, notice, swipe, onD
       {notice && <div className={`flex-none pt-2 ${sides}`}>{notice}</div>}
       <div className={`flex min-h-0 flex-1 gap-5 pt-[max(var(--safe-top,env(safe-area-inset-top)),12px)] ${sides}`} {...swipe}>
         {data.ended ? (
-          <Ended data={data} />
+          <Ended data={data} controls={controls} />
         ) : (
           <>
             <div className="flex w-[clamp(200px,32vw,300px)] flex-none flex-col">
@@ -519,11 +520,19 @@ function UpNext({ data }: { data: PlayerData }) {
   );
 }
 
-function Ended({ data }: { data: PlayerData }) {
+function Ended({ data, controls }: { data: PlayerData; controls: PlayerControls }) {
+  const keep = data.keep;
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
       <div className="text-lg font-semibold">Ride ended</div>
       <div className="num text-muted">{formatTime(data.elapsed)}</div>
+      {(keep === "ask" || keep === "saving") && (
+        <div className="mt-4 w-full max-w-xs">
+          <KeepOrDiscard saving={keep === "saving"} onSave={() => controls.onSave()} onDiscard={() => controls.onDiscard()} stacked />
+        </div>
+      )}
+      {keep === "saved" && <div className="text-muted">Saved</div>}
+      {keep === "discarded" && <div className="text-muted">Discarded</div>}
     </div>
   );
 }

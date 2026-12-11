@@ -1,0 +1,122 @@
+// "Unfinished ride": a ride Lactic closed during (a crash, a force quit, a flat battery) or that
+// ended without the rider choosing Save or Discard. The ride screen keeps a copy every 15 s
+// (checkpoint-store.ts); the next open offers it here. A dialog on a computer, a sheet on a phone.
+
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
+import { Result } from "@/components/ui";
+import { formatTime } from "@/lib/format";
+import { summarizeCheckpoint, type RideCheckpoint } from "@/lib/ride/checkpoint";
+import { saveAppRide } from "@/app/actions";
+import KeepOrDiscard, { RideNumbers } from "@/app/ride/keep-or-discard";
+import { isPhone } from "~/platform/native";
+import { clearCheckpoint, unsavedRides } from "./checkpoint-store";
+
+export function RecoverRide() {
+  const [rides, setRides] = useState<RideCheckpoint[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
+
+  // Once, as Lactic opens: nothing is riding yet, so every copy is from an earlier run.
+  useEffect(() => {
+    void unsavedRides()
+      .then(setRides)
+      .catch((e: unknown) => console.error("Couldn't read unfinished rides:", e));
+  }, []);
+
+  const ride = rides[0];
+  if (!ride) return null;
+  const next = () => {
+    setError(null);
+    setRides((r) => r.slice(1));
+  };
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    const result = await saveAppRide(ride).catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e), rideId: undefined }));
+    setSaving(false);
+    if (!result.ok) return setError(result.message);
+    await clearCheckpoint(ride.startedAt);
+    next();
+    if (result.rideId) navigate(`/rides/${result.rideId}`);
+  };
+  const discard = async () => {
+    await clearCheckpoint(ride.startedAt);
+    next();
+  };
+
+  const phone = isPhone();
+  return (
+    <div className={`fixed inset-0 z-50 flex bg-black/50 ${phone ? "items-end" : "items-center justify-center px-6"}`}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="recover-title"
+        className={`w-full space-y-4 border border-line bg-surface shadow-2xl ${
+          phone ? "rounded-t-2xl px-5 pt-5 pb-[max(env(safe-area-inset-bottom),20px)]" : "max-w-md rounded-xl p-6"
+        }`}
+      >
+        <div className="space-y-1">
+          <h2 id="recover-title" className="text-xl font-semibold tracking-tight">
+            Unfinished ride
+          </h2>
+          <p className="text-muted">Lactic closed before you saved this ride from {when(ride.startedAt)}.</p>
+        </div>
+        <RideShape ride={ride} />
+        <Numbers ride={ride} />
+        {error && <Result ok={false}>{error}</Result>}
+        <KeepOrDiscard saving={saving} onSave={() => void save()} onDiscard={() => void discard()} stacked={phone} />
+      </div>
+    </div>
+  );
+}
+
+function Numbers({ ride }: { ride: RideCheckpoint }) {
+  const s = summarizeCheckpoint(ride);
+  return (
+    <RideNumbers
+      items={[
+        { label: "Time", value: formatTime(s.seconds) },
+        { label: "Avg power", value: s.power === null ? null : String(s.power), unit: "W" },
+        { label: "Ride", value: ride.name },
+      ]}
+    />
+  );
+}
+
+/** "Thu, Dec 11 at 6:42 PM", or "today at 6:42 PM". */
+function when(iso: string): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (d.toDateString() === new Date().toDateString()) return `today at ${time}`;
+  return `${d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} at ${time}`;
+}
+
+/** What was asked (shaded) and the power ridden (a line), second by second. */
+function RideShape({ ride }: { ride: RideCheckpoint }) {
+  const { target, power, top, n } = useMemo(() => {
+    const n = ride.watts.length;
+    const step = Math.max(1, Math.round(n / 300));
+    const pick = <T,>(values: T[]) => values.filter((_, i) => i % step === 0);
+    // Power, averaged over each step so the line reads as effort, not noise.
+    const power = pick(ride.watts).map((_, j) => {
+      const slice = ride.watts.slice(j * step, j * step + step);
+      return slice.reduce((a, b) => a + b, 0) / slice.length;
+    });
+    const target = pick(ride.target);
+    const top = Math.max(100, ...power, ...target.map((t) => t ?? 0)) * 1.1;
+    return { target, power, top, n: power.length };
+  }, [ride]);
+  const x = (i: number) => (i / Math.max(n - 1, 1)) * 100;
+  const y = (w: number) => 100 - (w / top) * 100;
+  const area = target.some((t) => t !== null)
+    ? `M0,100 ${target.map((t, i) => `L${x(i).toFixed(2)},${y(t ?? 0).toFixed(2)}`).join(" ")} L100,100 Z`
+    : null;
+  return (
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-24 w-full text-ink" aria-hidden>
+      {area && <path d={area} className="fill-accent-soft" />}
+      <polyline points={power.map((w, i) => `${x(i).toFixed(2)},${y(w).toFixed(2)}`).join(" ")} fill="none" stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
