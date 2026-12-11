@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- The workout library grows from 55 to 202 workouts: 25 each for recovery, endurance, tempo, sweet spot, threshold, VO2 max, anaerobic and sprints, from 20-minute spins to 4-hour rides, plus the ramp and 20-minute FTP tests.
 - Apple Watch as your heart rate, on iPhone or computer rides: pick it in the Pair heart rate sheet or Settings → Bluetooth devices. The Watch starts a workout when your ride starts, shows your heart rate, interval and power, and has Pause, Skip and End. For a computer ride it goes through Lactic on your iPhone, over your home Wi-Fi.
 - Pairing a sport watch for heart rate now shows how to turn on broadcast for Garmin, Polar, Coros, Wahoo, Suunto, WHOOP and Wear OS.
 - Phone: leave Lactic mid-ride and a small floating window keeps the ride on top of any app, a show playing full screen included: the interval and its countdown, your power against the target, the workout bar and what's next. Drag it anywhere or tuck it off the edge. On Android it needs Android 12 or newer.
