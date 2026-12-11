@@ -99,8 +99,8 @@ const csvCell = (v: unknown) => {
 
 const RIDE_COLUMNS = ["started_at", "name", "source", "duration_seconds", "distance_meters", "average_power", "normalized_power", "intensity_factor", "training_stress", "average_hr", "ftp_used", "duplicate_of", "id"];
 
-/** Tables left out of the export: only a hash of the Apple Health shortcut's token. */
-const SKIP = new Set(["ingest_tokens"]);
+/** Tables left out of the export: a hash of the Apple Health shortcut's token, and the ride under way. */
+const SKIP = new Set(["ingest_tokens", "ride_checkpoints"]);
 
 const README = `Your Lactic data
 

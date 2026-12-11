@@ -2,13 +2,25 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { DIFFICULTIES, DIFFICULTY_LABELS, RPE_LABELS, type Difficulty } from "@/lib/engine/feedback";
+import {
+  DIFFICULTIES,
+  DIFFICULTY_LABELS,
+  RPE_LABELS,
+  type Difficulty,
+} from "@/lib/engine/feedback";
 import type { Session } from "@/lib/engine/library";
 import { Segmented, button, input } from "@/components/ui";
 import { saveRideFeedback } from "./ride-feedback";
 import { AutoTextarea } from "@/components/auto-textarea";
 
 const SKIPPED = "survey.skipped";
+
+/** The survey's answers, for saving with the ride (RideSurvey's onAnswers). */
+export interface SurveyAnswers {
+  difficulty: Difficulty;
+  rpe: number | null;
+  note: string;
+}
 
 function skippedRides(): string[] {
   try {
@@ -20,7 +32,10 @@ function skippedRides(): string[] {
 
 function skipRide(id: string) {
   try {
-    localStorage.setItem(SKIPPED, JSON.stringify([id, ...skippedRides()].slice(0, 30)));
+    localStorage.setItem(
+      SKIPPED,
+      JSON.stringify([id, ...skippedRides()].slice(0, 30)),
+    );
   } catch {}
 }
 
@@ -35,6 +50,7 @@ export default function RideSurvey({
   onDone,
   question,
   narrow = false,
+  onAnswers,
 }: {
   /** A stored ride's id, or the start time of a ride just saved on the Ride page. */
   ride: { id: string } | { appStartedAt: string };
@@ -46,19 +62,30 @@ export default function RideSurvey({
   question?: string;
   /** In a narrow column: the answers stay two by two. */
   narrow?: boolean;
+  /**
+   * Asked before the ride is saved (the end of a ride, beside Save ride and Discard): no Save or Skip
+   * of its own, the answers go here as they change and are saved with the ride.
+   */
+  onAnswers?: (answers: SurveyAnswers | null) => void;
 }) {
   const router = useRouter();
   const key = "id" in ride ? ride.id : ride.appStartedAt;
   const [difficulty, setDifficulty] = useState<Difficulty | null>(null);
   const [rpe, setRpe] = useState<number | null>(null);
   const [note, setNote] = useState("");
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(
+    null,
+  );
   const [hidden, setHidden] = useState(false);
   const [pending, start] = useTransition();
 
   useEffect(() => {
-    if (skippedRides().includes(key)) setHidden(true);
-  }, [key]);
+    if (!onAnswers && skippedRides().includes(key)) setHidden(true);
+  }, [key, onAnswers]);
+  useEffect(
+    () => onAnswers?.(difficulty ? { difficulty, rpe, note } : null),
+    [onAnswers, difficulty, rpe, note],
+  );
 
   if (hidden) return null;
   if (result?.ok) return <p className="text-sm text-muted">{result.message}</p>;
@@ -66,7 +93,15 @@ export default function RideSurvey({
   const submit = () =>
     start(async () => {
       if (!difficulty) return;
-      const saved = await saveRideFeedback({ ...("id" in ride ? { rideId: ride.id } : { appStartedAt: ride.appStartedAt }), difficulty, rpe, note, session });
+      const saved = await saveRideFeedback({
+        ...("id" in ride
+          ? { rideId: ride.id }
+          : { appStartedAt: ride.appStartedAt }),
+        difficulty,
+        rpe,
+        note,
+        session,
+      });
       setResult(saved);
       if (saved.ok) {
         onDone?.();
@@ -85,7 +120,10 @@ export default function RideSurvey({
       <p className="text-sm font-medium">{question ?? `How was ${name}?`}</p>
       <Segmented
         label="Difficulty"
-        options={DIFFICULTIES.map((d) => ({ value: d, label: DIFFICULTY_LABELS[d] }))}
+        options={DIFFICULTIES.map((d) => ({
+          value: d,
+          label: DIFFICULTY_LABELS[d],
+        }))}
         value={difficulty}
         onChange={setDifficulty}
         disabled={pending}
@@ -95,11 +133,17 @@ export default function RideSurvey({
         <>
           <div className="space-y-2">
             <p className="text-sm text-muted">
-              Effort, 1 to 10 (optional){rpe !== null && <span className="text-ink">: {RPE_LABELS[rpe]}</span>}
+              Effort, 1 to 10 (optional)
+              {rpe !== null && (
+                <span className="text-ink">: {RPE_LABELS[rpe]}</span>
+              )}
             </p>
             <Segmented
               label="Effort"
-              options={Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: <span className="num">{i + 1}</span> }))}
+              options={Array.from({ length: 10 }, (_, i) => ({
+                value: i + 1,
+                label: <span className="num">{i + 1}</span>,
+              }))}
               value={rpe}
               onChange={(v) => setRpe(v === rpe ? null : v)}
               disabled={pending}
@@ -117,14 +161,20 @@ export default function RideSurvey({
           />
         </>
       )}
-      <div className="flex flex-wrap items-center gap-3">
-        <button className={button.smallPrimary} disabled={!difficulty || pending} onClick={submit}>
-          {pending ? "Saving..." : "Save"}
-        </button>
-        <button className={button.ghost} disabled={pending} onClick={skip}>
-          Skip
-        </button>
-      </div>
+      {!onAnswers && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            className={button.smallPrimary}
+            disabled={!difficulty || pending}
+            onClick={submit}
+          >
+            {pending ? "Saving..." : "Save"}
+          </button>
+          <button className={button.ghost} disabled={pending} onClick={skip}>
+            Skip
+          </button>
+        </div>
+      )}
       {result && !result.ok && (
         <p className="text-sm text-negative" role="alert">
           {result.message}
