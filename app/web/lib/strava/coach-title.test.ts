@@ -50,6 +50,8 @@ describe("coach-written Strava titles", () => {
     expect(cleanTitle('"Sweet Spot, Sour Legs"')).toBe("Sweet Spot, Sour Legs");
     expect(cleanTitle("Title: **Legs of Fire**\nBecause it was hard.")).toBe("Legs of Fire");
     expect(cleanTitle("<think>hmm</think>\n\n  Wednesday Watts  ")).toBe("Wednesday Watts");
+    expect(cleanTitle("**\nHere's a title:\n\n# Spin Doctor")).toBe("Spin Doctor");
+    expect(cleanTitle("<think>still thinking")).toBeNull();
     expect(cleanTitle("   ")).toBeNull();
     expect(cleanTitle(null)).toBeNull();
     const long = cleanTitle("x".repeat(200))!;
