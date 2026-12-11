@@ -18,6 +18,7 @@ import { lapStarts, type RideInterval } from "@/lib/engine/ride-detail";
 import type { Workout } from "@/lib/engine/workout";
 import { stravaDescription, stravaTitle } from "@/lib/strava/describe";
 import { encodeRideFit } from "@/lib/fit/encode";
+import { virtualSpeeds } from "@/lib/engine/virtual-speed";
 import { loadStream } from "@/lib/activities";
 import { createClient } from "~/db/supabase-client";
 import { invoke, isDesktop, isPhone, os } from "~/platform/native";
@@ -208,9 +209,12 @@ export async function postRideToStrava(activityId: string) {
   if (error) throw error;
   const stream = await loadStream(db, activityId);
   if (!ride || !stream || !(stream.watts?.length || stream.heartRate?.length)) throw new Error("This ride has no recording to send.");
+  const { data: settings } = await db.from("athlete_settings").select("weight_kg").maybeSingle();
+  const weightKg = settings?.weight_kg === null || settings?.weight_kg === undefined ? null : Number(settings.weight_kg);
   const fit = encodeRideFit({
     startedAt: new Date(ride.started_at),
     watts: stream.watts ?? [],
+    speeds: virtualSpeeds(stream.watts ?? [], weightKg, stream.step),
     heartRate: stream.heartRate ?? [],
     cadence: stream.cadence ?? [],
     stepSeconds: stream.step,

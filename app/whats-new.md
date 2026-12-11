@@ -18,6 +18,7 @@ Write for riders: what they can now do or what works better, one short line each
 - Phone: a morning notification with your recovery and today's workout, and an evening nudge while the workout is still to ride, with an optional last call. Lines change with your day: a streak, your week so far, how you slept. Turn them on and pick the times in Settings → Notifications on each phone.
 - Phone: tapping a search box or text field no longer zooms the screen in.
 - Start with Zwift no longer swaps a workout you've picked for a free ride: open Zwift with a workout up on the Ride page and it stays, with Lactic on the trainer.
+- Indoor rides now have a distance, worked out from your power and weight as if on a flat road. Strava gets them as a Virtual Ride, so the miles count toward your totals, and the ride page, .fit files, intervals.icu and Apple Health show it too.
 - Changing intensity mid-workout no longer redraws the whole workout chart: what you've ridden keeps the targets you rode, and what's ahead shows at your new intensity. The saved ride keeps them too.
 
 ## 0.3.11

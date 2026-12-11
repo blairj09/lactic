@@ -13,6 +13,7 @@ import type { LibraryCategory, LibraryWorkout } from "@shared/engine/workout-lib
 import { STARTING_LEVELS } from "@shared/engine/library";
 import { workoutDuration } from "@shared/engine/workout";
 import { encodeRideFit } from "@shared/fit/encode";
+import { virtualSpeeds } from "@shared/engine/virtual-speed";
 import { Notice, Panel, Segmented, Stat, StatStrip, button, input } from "@/components/ui";
 import RideScreen, { type FinishedRide } from "@/app/ride/ride-screen";
 import WorkoutChart from "@/app/ride/workout-chart";
@@ -427,7 +428,9 @@ function downloadFor(): { label: string; href: string; file: string | null } {
   return { label: "Download Lactic", href: "/#download", file: null };
 }
 
-const rideFit = (ride: FinishedRide) => encodeRideFit({ startedAt: new Date(ride.startedAt), watts: ride.watts, heartRate: ride.heartRate, cadence: ride.cadence });
+// Distance is virtual, at a typical rider's weight: the test drive doesn't ask for one.
+const rideFit = (ride: FinishedRide) =>
+  encodeRideFit({ startedAt: new Date(ride.startedAt), watts: ride.watts, heartRate: ride.heartRate, cadence: ride.cadence, speeds: virtualSpeeds(ride.watts, null) });
 
 function saveFit(ride: FinishedRide, simulated: boolean) {
   countTestDrive("saved-fit", simulated);
