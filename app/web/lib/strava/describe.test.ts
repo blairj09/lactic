@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ramp, steady, type Workout } from "../engine/workout";
+import { WORKOUT_LIBRARY } from "../engine/workout-library";
 import { LACTIC_SIGNATURE, stravaDescription, stravaTitle, workoutShape, type PostedRide } from "./describe";
 
 const workout: Workout = {
@@ -11,7 +12,7 @@ const ride: PostedRide = { name: "Sweet Spot 3×12", durationSeconds: 4500, aver
 
 describe("rides posted to Strava", () => {
   it("draws the workout as one line of bars", () => {
-    expect(workoutShape(workout)).toBe("▂▂▃▅▅▅▂▂▅▅▅▂▂▅▅▅▆▆▂▂▁");
+    expect(workoutShape(workout)).toBe("▂▂▅▅▅▂▂▅▅▅▂▂▅▅▅▆▆▂▂");
   });
 
   it("gives every longer rep its own bar", () => {
@@ -26,7 +27,7 @@ describe("rides posted to Strava", () => {
       name: "30/15s",
       segments: [ramp(360, 0.45, 0.7), ...openers, steady(100, 0.55), ...set, steady(180, 0.5), ...set, steady(180, 0.5), ...set, steady(1740, 0.6), ramp(300, 0.6, 0.4)],
     };
-    expect(workoutShape(sets)).toBe("▂▂▆▇▇▂▇▇▇▂▇▇▇▂▇▇▇▂▂▂▂▂▁");
+    expect(workoutShape(sets)).toBe("▂▆▇▇▂▇▇▇▂▇▇▇▂▇▇▇▂▂▂▂");
   });
 
   it("uses only bars from one font, so the line stays even on Strava", () => {
@@ -39,8 +40,15 @@ describe("rides posted to Strava", () => {
     expect([...workoutShape(busy)]).toHaveLength(20);
   });
 
+  it("fits every library workout on one phone line, keeping the structure where it can", () => {
+    for (const entry of WORKOUT_LIBRARY) expect([...workoutShape(entry.workout)].length, entry.workout.name).toBeLessThanOrEqual(20);
+    const ladder = WORKOUT_LIBRARY.find((w) => w.id === "sweetspot-ladder")!.workout;
+    // 5, 10, 15, 10 and 5 minutes of sweet spot, each still its own step between easy bars.
+    expect(workoutShape(ladder)).toBe("▂▅▂▆▆▂▅▂▅▅▂▅▅▂▅▅▂▅▂▂");
+  });
+
   it("is the shape and the signature, nothing else", () => {
-    expect(stravaDescription(ride)).toBe(`▂▂▃▅▅▅▂▂▅▅▅▂▂▅▅▅▆▆▂▂▁\n\n${LACTIC_SIGNATURE}`);
+    expect(stravaDescription(ride)).toBe(`▂▂▅▅▅▂▂▅▅▅▂▂▅▅▅▆▆▂▂\n\n${LACTIC_SIGNATURE}`);
     expect(stravaDescription({ ...ride, workout: null })).toBe(LACTIC_SIGNATURE);
     expect(workoutShape({ name: "Free", segments: [{ kind: "freeRide", duration: 3600 }] })).toBe("▂".repeat(5));
   });
