@@ -45,7 +45,7 @@ Recovery, today's workout with **Start ride**, a shorter option when you're carr
 
 ### Rides that hold the watts
 
-Lactic sets the watts for every interval. The workout starts with your first pedal stroke, and paired gear reconnects on its own.
+Lactic sets the watts for every interval. The workout starts with your first pedal stroke, and paired gear reconnects on its own, even after a Bluetooth drop. If Lactic crashes or quits mid-ride, the ride is kept for you to save.
 
 - **202 workouts built in.** 25 each for recovery, endurance, tempo, sweet spot, threshold, VO2 max, anaerobic and sprints, plus ramp and 20-minute FTP tests. Or build your own, or bring in .zwo, .erg and .mrc files.
 - **Your fields.** Pick a layout (1 to 10 big numbers, with or without the chart), choose what each shows, and add pages to swipe through. Build your own fields without code, like 10-second power or % of FTP.
