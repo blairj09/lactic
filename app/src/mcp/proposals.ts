@@ -6,7 +6,7 @@ import { applyChange } from "@/app/coach/actions";
 import type { Proposal } from "@/lib/coach/changes";
 import { createClient } from "~/db/supabase-client";
 import { revalidatePath } from "~/shims/next-cache";
-import { recordChange } from "~/history/changes";
+import { recordChange, setChangeTitle } from "~/history/changes";
 
 /** Tells the stack in Lactic's corner to reload. */
 export const PROPOSALS_CHANGED = "lactic:proposals";
@@ -41,4 +41,29 @@ export async function decideProposal(id: string, apply: boolean): Promise<{ stat
   revalidatePath("/");
   globalThis.dispatchEvent?.(new Event(PROPOSALS_CHANGED));
   return { status, message };
+}
+
+/**
+ * Applies the waiting proposals `ids`, in order, as one App history entry (one Undo). Each goes
+ * through the engine from what the ones before it wrote. Stops at the first that fails and throws;
+ * the ones before it stay applied.
+ */
+export async function applyAll(ids: string[]): Promise<{ applied: number; message: string }> {
+  const supabase = createClient();
+  const rows = (await Promise.all(ids.map(loadProposal))).filter((r): r is ProposalRow => r?.status === "pending");
+  let applied = 0;
+  try {
+    await recordChange({ author: "ai_app", client: rows[0]?.client ?? null }, async () => {
+      for (const row of rows) {
+        await applyChange(supabase, row.proposal.change);
+        await supabase.from("coach_proposals").update({ status: "applied" }).eq("id", row.id);
+        applied++;
+      }
+      setChangeTitle(`Applied ${applied} AI coach ${applied === 1 ? "change" : "changes"}`);
+    });
+  } finally {
+    revalidatePath("/");
+    globalThis.dispatchEvent?.(new Event(PROPOSALS_CHANGED));
+  }
+  return { applied, message: `Applied ${applied} ${applied === 1 ? "change" : "changes"}.` };
 }

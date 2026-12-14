@@ -119,3 +119,29 @@ export function ProposalCard({ proposal, onApply, onDismiss }: { proposal: Propo
     </div>
   );
 }
+
+/** After a reply's cards (where the chat scrolls to) when two or more wait: Apply all and Dismiss all, then what was done. */
+export function ProposalBulkBar({ waiting, decided, onApplyAll, onDismissAll }: { waiting: number; decided: string | null; onApplyAll: () => Promise<void>; onDismissAll: () => Promise<void> }) {
+  const [pending, start] = useTransition();
+  const [which, setWhich] = useState<"apply" | "dismiss" | null>(null);
+  if (waiting < 2 && !decided) return null;
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface py-2.5 pr-3 pl-4 text-sm">
+      {waiting >= 2 ? (
+        <>
+          <span className="font-semibold">{waiting} changes</span>
+          <div className="flex gap-2">
+            <button className={button.smallPrimary} disabled={pending} onClick={() => (setWhich("apply"), start(onApplyAll))}>
+              {pending && which === "apply" ? "Applying..." : "Apply all"}
+            </button>
+            <button className={button.small} disabled={pending} onClick={() => (setWhich("dismiss"), start(onDismissAll))}>
+              Dismiss all
+            </button>
+          </div>
+        </>
+      ) : (
+        <span className="text-[13px] text-muted">{decided}</span>
+      )}
+    </div>
+  );
+}

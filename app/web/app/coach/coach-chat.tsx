@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Proposal } from "@/lib/coach/changes";
 import type { StoredMessage } from "@/lib/coach/store";
-import { applyProposal, dismissProposal, markDraftAdded } from "./actions";
+import { applyAllProposals, applyProposal, dismissAllProposals, dismissProposal, markDraftAdded } from "./actions";
 import { PluginDraftCard, pluginDraft } from "~/plugins/draft-card";
-import { ProposalCard } from "./proposal-card";
+import { ProposalBulkBar, ProposalCard } from "./proposal-card";
 import { FeedbackCard } from "./feedback-card";
 import { streamCoach } from "./events";
 import { Prose } from "./prose";
@@ -143,6 +143,9 @@ export default function CoachChat({
     }
   }
 
+  // What Apply all / Dismiss all did, per message, for the bar to say once the cards are decided.
+  const [bulk, setBulk] = useState<Record<string, string>>({});
+
   const updateProposal = (
     id: string,
     index: number,
@@ -253,6 +256,25 @@ export default function CoachChat({
                   />
                 ),
               )}
+              <ProposalBulkBar
+                waiting={m.proposals.filter((p) => p.status === "pending" && !pluginDraft(p)).length}
+                decided={bulk[m.id] ?? null}
+                onApplyAll={async () => {
+                  const result = await applyAllProposals(m.id);
+                  for (const i of result.applied ?? []) updateProposal(m.id, i, { status: "applied" });
+                  if (result.applied?.length) {
+                    setBulk((b) => ({ ...b, [m.id]: `Applied ${result.applied!.length} ${result.applied!.length === 1 ? "change" : "changes"}` }));
+                    router.refresh();
+                  }
+                  if (!result.ok) setError(result.message);
+                }}
+                onDismissAll={async () => {
+                  const result = await dismissAllProposals(m.id);
+                  if (!result.ok) return setError(result.message);
+                  setMessages((all) => all.map((x) => (x.id === m.id ? { ...x, proposals: x.proposals.map((p) => (p.status === "pending" && !pluginDraft(p) ? { ...p, status: "dismissed" } : p)) } : x)));
+                  setBulk((b) => ({ ...b, [m.id]: "Dismissed" }));
+                }}
+              />
               <FeedbackCard meta={m.meta} />
             </div>
           ),

@@ -6,6 +6,8 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- When Coach (or Claude) suggests several changes at once, like a week of races, Apply all adds them in one go, and one Undo takes them all back.
+
 ## 0.3.12
 
 - The workout shape on rides posted to Strava now always fits on one line on your phone; long workouts are drawn a little more compactly.
