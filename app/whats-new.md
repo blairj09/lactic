@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- When Coach (or Claude) suggests several changes at once, like a week of races, Apply all adds them in one go, and one Undo takes them all back.
 - The workout shape on rides posted to Strava now always fits on one line on your phone; long workouts are drawn a little more compactly.
 - Exported .fit files now carry the ride's work (kJ) and calories, plus average and max power and heart rate for the whole ride, so Garmin Connect and other apps show them.
 - Experimental: your coach can name the rides Lactic posts to Strava: pick a style (Punny, Epic, Deadpan, Just the facts) or describe your own. Turn on Coach names rides in Settings → Connections → Strava and try it on your last ride.

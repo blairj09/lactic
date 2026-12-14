@@ -6,7 +6,7 @@ import { ProposalFields, ProposalPlan, ProposalWorkout } from "@/app/coach/propo
 import { button, Result } from "@/components/ui";
 import type { Proposal } from "@/lib/coach/changes";
 import { createClient } from "~/db/supabase-client";
-import { decideProposal, PROPOSALS_CHANGED } from "./proposals";
+import { applyAll, decideProposal, PROPOSALS_CHANGED } from "./proposals";
 
 interface Row {
   id: string;
@@ -44,11 +44,30 @@ export function ExternalSuggestions() {
     }
   }
 
+  async function decideAll() {
+    setBusy("all");
+    setResult(null);
+    try {
+      const { message } = await applyAll(rows.map((r) => r.id));
+      setResult({ ok: true, message });
+    } catch (e) {
+      setResult({ ok: false, message: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(null);
+      void load();
+    }
+  }
+
   if (!rows.length && !result) return null;
   return (
-    <aside className="fixed right-4 bottom-4 z-30 w-[min(24rem,calc(100vw-2rem))] space-y-3 rounded-lg border border-line bg-surface p-4 shadow-xl" aria-label="Suggestions from your AI coach">
+    <aside className="fixed right-4 bottom-4 z-30 max-h-[calc(100vh-2rem)] w-[min(24rem,calc(100vw-2rem))] space-y-3 overflow-y-auto rounded-lg border border-line bg-surface p-4 shadow-xl" aria-label="Suggestions from your AI coach">
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold">From your AI coach</p>
+        {rows.length > 1 && (
+          <button type="button" className={button.smallPrimary} disabled={busy !== null} onClick={() => void decideAll()}>
+            {busy === "all" ? "Applying…" : `Apply all ${rows.length}`}
+          </button>
+        )}
         {!rows.length && (
           <button type="button" className="text-sm text-muted hover:text-ink" onClick={() => setResult(null)} aria-label="Close">
             ×

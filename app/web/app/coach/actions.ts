@@ -123,6 +123,47 @@ export async function applyProposal(messageId: string, index: number): Promise<A
   }, { author: "coach", toast: true });
 }
 
+/** Plugin drafts need their own review screen, so Apply all leaves them for the rider. */
+const bulkApplicable = (p: { status: string; change: PlanChange }) => p.status === "pending" && !(p.change.kind === "app" && p.change.setting.setting === "plugin_draft");
+
+/**
+ * Applies every waiting change in a coach reply, in order, as one App history entry (one Undo).
+ * Each goes through the engine from the data the ones before it wrote. Stops at the first that
+ * fails; the ones before it stay applied and marked.
+ */
+export async function applyAllProposals(messageId: string): Promise<ActionResult & { applied?: number[] }> {
+  const applied: number[] = [];
+  const result = await attempt(async () => {
+    const supabase = await createClient();
+    const message = await loadMessage(supabase, messageId);
+    const proposals = [...message.proposals];
+    try {
+      for (const [i, p] of proposals.entries()) {
+        if (!bulkApplicable(p)) continue;
+        await applyChange(supabase, p.change);
+        proposals[i] = { ...p, status: "applied" };
+        applied.push(i);
+      }
+    } finally {
+      if (applied.length) await saveProposals(supabase, messageId, proposals);
+    }
+    const title = `Applied ${applied.length} coach ${applied.length === 1 ? "change" : "changes"}`;
+    setChangeTitle(title);
+    return `${title}.`;
+  }, { author: "coach", toast: true });
+  return { ...result, applied };
+}
+
+/** Dismisses every waiting change in a coach reply (not plugin drafts, as Apply all). */
+export async function dismissAllProposals(messageId: string): Promise<ActionResult> {
+  return attempt(async () => {
+    const supabase = await createClient();
+    const message = await loadMessage(supabase, messageId);
+    await saveProposals(supabase, messageId, message.proposals.map((p) => (bulkApplicable(p) ? { ...p, status: "dismissed" } : p)));
+    return "Dismissed.";
+  });
+}
+
 /**
  * A plugin draft the rider added on its own review screen (src/plugins/draft-card.tsx). Marked
  * applied only when that exact file is what's added now, so this can't stand in for Apply.
