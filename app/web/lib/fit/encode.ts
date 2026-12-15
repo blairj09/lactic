@@ -33,7 +33,7 @@ export interface RideSamples {
   cadence: number[];
   /** Seconds between samples. Default 1. */
   stepSeconds?: number;
-  /** Indoor (the default) or a road ride outside. */
+  /** Indoor (the default) or a road ride outside. An indoor ride's `route` is a virtual course. */
   indoor?: boolean;
   /** GPS points as [lat, lng, ride second]. */
   route?: [number, number, number?][] | null;
@@ -41,9 +41,11 @@ export interface RideSamples {
   laps?: number[];
   /**
    * Virtual speed, m/s per sample (`virtualSpeeds`), for an indoor ride: written as speed and
-   * distance, and the ride becomes a virtual ride. Left out of rides with a GPS track.
+   * distance, and the ride becomes a virtual ride. Left out of outdoor rides.
    */
   speeds?: number[] | null;
+  /** Virtual course elevation, meters per sample, written with `speeds` on an indoor route ride. */
+  altitudes?: number[] | null;
 }
 
 // The writer defines each local number once per file, so every message written to the same file
@@ -77,6 +79,10 @@ const MESSAGES = {
   placed: { local: 6, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [0, "sint32"], [1, "sint32"]] },
   /** A record with virtual distance (m × 100) and speed (m/s × 1000). */
   moving: { local: 7, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [5, "uint32"], [6, "uint16"]] },
+  /** A virtual route record: distance, speed and elevation (m × 5 + 500). */
+  climbing: { local: 10, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [5, "uint32"], [6, "uint16"], [2, "uint16"]] },
+  /** A virtual route record at a point on an imported course. */
+  routed: { local: 11, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"], [5, "uint32"], [6, "uint16"], [2, "uint16"], [0, "sint32"], [1, "sint32"]] },
 } satisfies Record<string, FitMessage>;
 
 export interface GarminIdentity {
@@ -97,9 +103,9 @@ export function encodeRideFit(ride: RideSamples, garmin?: GarminIdentity): Uint8
   const seconds = samples * step;
   const end = start + Math.max(seconds - step, 0);
   const millis = seconds * 1000;
-  // Virtual speed only for indoor rides without a GPS track, where it's all the distance there is.
+  // Virtual speed only for indoor rides, where it's all the distance there is.
   const speeds =
-    ride.indoor !== false && !ride.route?.length && ride.speeds && ride.speeds.length > 0
+    ride.indoor !== false && ride.speeds && ride.speeds.length > 0
       ? Array.from({ length: samples }, (_, i) => {
           const v = ride.speeds![i];
           return Number.isFinite(v) && v > 0 ? v : 0;
@@ -111,6 +117,8 @@ export function encodeRideFit(ride: RideSamples, garmin?: GarminIdentity): Uint8
   speeds?.reduce((sum, v, i) => (distance[i] = sum + v * step), 0);
   const centimeters = (meters: number) => Math.min(Math.round(meters * 100), 0xfffffffe);
   const millimetersPerSecond = (v: number) => Math.min(Math.round(v * 1000), 0xfffe);
+  const altitudes = speeds && ride.altitudes?.length ? ride.altitudes : null;
+  const altitude = (meters: number | undefined) => (meters !== undefined && Number.isFinite(meters) ? Math.min(Math.max(Math.round((meters + 500) * 5), 0), 0xfffe) : null);
   // Each timed GPS point goes on the sample nearest its second.
   const positions = new Map<number, [number, number]>();
   for (const [lat, lng, second] of ride.route ?? []) {
@@ -134,8 +142,10 @@ export function encodeRideFit(ride: RideSamples, garmin?: GarminIdentity): Uint8
     const hr = reading(ride.heartRate[i], 254);
     const values = [start + i * step, reading(ride.watts[i], 0xfffe), hr === 0 ? null : hr, reading(ride.cadence[i], 254)];
     const at = positions.get(i);
-    if (at) write(MESSAGES.placed, [...values, ...at]);
-    else if (speeds) write(MESSAGES.moving, [...values, centimeters(distance[i]), millimetersPerSecond(speeds[i])]);
+    const moved = speeds ? [...values, centimeters(distance[i]), millimetersPerSecond(speeds[i])] : null;
+    if (moved && (at || altitudes)) write(at ? MESSAGES.routed : MESSAGES.climbing, [...moved, altitude(altitudes?.[i]), ...(at ?? [])]);
+    else if (at) write(MESSAGES.placed, [...values, ...at]);
+    else if (moved) write(MESSAGES.moving, moved);
     else write(MESSAGES.record, values);
   }
   write(MESSAGES.event, [end, 0, 4]); // timer stop all

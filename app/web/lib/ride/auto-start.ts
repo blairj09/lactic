@@ -4,6 +4,11 @@
 
 import { isPedaling } from "./auto-pause";
 
+/** Demo riders choose when to begin; other rides start automatically unless changed in Setup. */
+export function autoStartEnabled(preference: string | null, demo: boolean): boolean {
+  return preference === "1" || (preference !== "0" && !demo);
+}
+
 /** Seconds of pedaling before a ride starts by itself. */
 export const START_AFTER = 3;
 

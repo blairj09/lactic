@@ -27,3 +27,13 @@ describe("auto-start", () => {
     for (let t = 0; t <= 10_000; t += 1000) expect(auto.update(10, 15, t)).toBe(false);
   });
 });
+
+describe("auto-start defaults", () => {
+  it("waits for Start in the demo while retaining explicit preferences", async () => {
+    const { autoStartEnabled } = await import("./auto-start");
+    expect(autoStartEnabled(null, true)).toBe(false);
+    expect(autoStartEnabled(null, false)).toBe(true);
+    expect(autoStartEnabled("1", true)).toBe(true);
+    expect(autoStartEnabled("0", false)).toBe(false);
+  });
+});

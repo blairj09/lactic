@@ -18,7 +18,7 @@ import { lapStarts, type RideInterval } from "@/lib/engine/ride-detail";
 import type { Workout } from "@/lib/engine/workout";
 import { stravaDescription, stravaTitle } from "@/lib/strava/describe";
 import { encodeRideFit } from "@/lib/fit/encode";
-import { virtualSpeeds } from "@/lib/engine/virtual-speed";
+import { storedRidePlace } from "@/lib/fit/stored";
 import { loadStream } from "@/lib/activities";
 import { createClient } from "~/db/supabase-client";
 import { invoke, isDesktop, isPhone, os } from "~/platform/native";
@@ -205,7 +205,7 @@ export async function postRideToStrava(activityId: string) {
   const connection = await loadStrava(db);
   if (!connection) throw new Error("Connect Strava in Settings → Connections first.");
   if (connection.needsReconnect) throw new Error("Strava signed Lactic out. Connect Strava again in Settings.");
-  const { data: ride, error } = await db.from("activities").select("started_at").eq("id", activityId).maybeSingle();
+  const { data: ride, error } = await db.from("activities").select("started_at, source").eq("id", activityId).maybeSingle();
   if (error) throw error;
   const stream = await loadStream(db, activityId);
   if (!ride || !stream || !(stream.watts?.length || stream.heartRate?.length)) throw new Error("This ride has no recording to send.");
@@ -214,12 +214,10 @@ export async function postRideToStrava(activityId: string) {
   const fit = encodeRideFit({
     startedAt: new Date(ride.started_at),
     watts: stream.watts ?? [],
-    speeds: virtualSpeeds(stream.watts ?? [], weightKg, stream.step),
     heartRate: stream.heartRate ?? [],
     cadence: stream.cadence ?? [],
     stepSeconds: stream.step,
-    indoor: !stream.route?.length,
-    route: stream.route ?? null,
+    ...storedRidePlace({ ...stream, source: ride.source, watts: stream.watts ?? [] }, weightKg),
     laps: lapStarts(stream.intervals),
   });
   const { error: queueError } = await db

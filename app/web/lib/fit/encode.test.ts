@@ -93,6 +93,13 @@ describe("FIT encoding", () => {
     expect(emulated.records[599].distance).toBeCloseTo(virtualDistance(virtual.speeds), 0);
   });
 
+  it("keeps virtual route records intact with Garmin identity", () => {
+    const route = { ...ride, speeds: virtualSpeeds(ride.watts, 75), altitudes: ride.watts.map((_, i) => 100 + i / 10), route: [[40, -105, 0], [40.001, -105.001, 300]] as [number, number, number][] };
+    const bytes = encodeRideFit(route, { product: 3843, unitId: 1234567890 });
+    expect(fitCrc(bytes)).toBe(0);
+    expect(decodeFit(bytes).records).toEqual(decodeFit(encodeRideFit(route)).records);
+  });
+
   it("includes known firmware for a supported watch", () => {
     const bytes = encodeRideFit(ride, { product: 3906 });
     expect(fitMessages(bytes, 23)[0].get(5)).toBe(2511);
@@ -137,6 +144,38 @@ describe("FIT encoding", () => {
     const imported = rideFromFit(fit, "Sweet spot");
     expect(imported.summary.durationSeconds).toBe(seconds);
     expect(imported.summary.averagePower).toBe(200);
+  });
+
+  it("reads a virtual ride back as virtual, with its speed", () => {
+    const fit = decodeFit(encodeRideFit({ startedAt, watts: [200, 220], heartRate: [], cadence: [], speeds: [8, 9] }));
+    expect(fit.subSport).toBe(58);
+    expect(fit.totalDistanceMeters).toBe(17);
+    expect(fit.records.map((r) => [r.speed, r.distance])).toEqual([[8, 8], [9, 17]]);
+    expect(fit.records.every((r) => r.lat === undefined && r.altitude === undefined)).toBe(true);
+    const imported = rideFromFit(fit, "Virtual");
+    expect(imported.virtualDistance).toBe(true);
+    expect(imported.distanceMeters).toBe(17);
+    expect(imported.stream.virtualSpeed).toEqual([8.5]);
+  });
+
+  it("writes virtual route positions and elevation without classifying the ride as outdoor", () => {
+    const fit = decodeFit(encodeRideFit({ startedAt, watts: [200, 200], heartRate: [], cadence: [], speeds: [8, 8], altitudes: [1500, 1501], route: [[40, -105, 0], [40.001, -105.001, 1]] }));
+    expect(fit.subSport).toBe(58);
+    expect(fit.records[1].lat).toBeCloseTo(40.001, 5);
+    expect(fit.records[1]).toMatchObject({ distance: 16, speed: 8, altitude: 1501 });
+    const imported = rideFromFit(fit, "Virtual");
+    expect(imported.stream.route).toBeNull();
+    expect(imported.stream.virtualRoute?.length).toBe(2);
+    expect(imported.stream.virtualAltitude).toEqual([1501]);
+    expect(fitCrc(encodeRideFit({ startedAt, watts: [200, 200], heartRate: [], cadence: [], speeds: [8, 8], altitudes: [1500, 1501], route: [[40, -105, 0]] }))).toBe(0);
+  });
+
+  it("writes elevation on generated terrain, and speed at course points without elevation", () => {
+    const terrain = decodeFit(encodeRideFit({ startedAt, watts: [200, 200], heartRate: [], cadence: [], speeds: [8, 8], altitudes: [10, 12] }));
+    expect(terrain.records.map((r) => [r.altitude, r.distance, r.lat])).toEqual([[10, 8, undefined], [12, 16, undefined]]);
+    const course = decodeFit(encodeRideFit({ startedAt, watts: [200, 200], heartRate: [], cadence: [], speeds: [8, 8], route: [[40, -105, 1]] }));
+    expect(course.records[1]).toMatchObject({ distance: 16, speed: 8, altitude: undefined });
+    expect(course.records[1].lat).toBeCloseTo(40, 5);
   });
 
   it("writes a stored 5-second stream with its GPS track as an outdoor ride", () => {

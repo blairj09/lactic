@@ -113,6 +113,8 @@ export const METRICS = {
     "so_far.np",
     "so_far.tss",
     "so_far.kj",
+    "virtual.speed",
+    "virtual.distance",
   ],
   rides: ["ride.np", "ride.tss", "ride.duration", "ride.avg_hr"],
   fitness: ["fitness.ctl", "fitness.atl", "fitness.tsb", "plan.week_done"],

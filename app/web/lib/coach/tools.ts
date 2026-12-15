@@ -759,6 +759,7 @@ function rideSummary(r: StoredRide, tz: string, units?: UnitSystem) {
     source: r.source,
     minutes: Math.round(r.durationSeconds / 60),
     km: r.distanceMeters === null ? null : round(r.distanceMeters / 1000, 1),
+    virtualDistance: r.virtualDistance ?? false,
     ...(units === "imperial" && r.distanceMeters !== null ? { miles: round(r.distanceMeters / M_PER_MILE, 1) } : {}),
     averageWatts: r.averagePower === null ? null : round(r.averagePower),
     normalizedWatts: r.normalizedPower === null ? null : round(r.normalizedPower),

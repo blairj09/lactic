@@ -144,3 +144,11 @@ describe("today's ride", () => {
     expect(targets).toEqual([100, 100, 200, 200, null]);
   });
 });
+
+describe("virtual recording", () => {
+  it("keeps mean speed and the closing elevation of each stored interval", () => {
+    const stream = chartStream({ watts: [100, 100, 100, 100], virtualSpeed: [1, 2, 3, 4], virtualAltitude: [10, 11, 12, 13] }, 2);
+    expect(stream.virtualSpeed).toEqual([1.5, 3.5]);
+    expect(stream.virtualAltitude).toEqual([11, 13]);
+  });
+});

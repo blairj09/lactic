@@ -144,3 +144,10 @@ describe("free ride with another app on the trainer", () => {
     expect(s.started).toBe(Math.round(NOW / 1000 - 600));
   });
 });
+
+it("shows a virtual route as a free ride without an ERG target", () => {
+  const activity = liveActivity(at(600, { virtualRoute: true, erg: null, targetWatts: null }), NOW)!;
+  expect(activity.title).toBe("Free ride");
+  expect(activity.target).toBeNull();
+  expect(activity.rideEnd).toBeNull();
+});

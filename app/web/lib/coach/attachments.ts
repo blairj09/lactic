@@ -136,10 +136,10 @@ const hms = (seconds: number) => {
 };
 
 /** A ride file's numbers, from the engine's summary, with stress when FTP is known. */
-export function describeRide(ride: { name: string; startedAt: string; distanceMeters: number | null; summary: RideSummary }, ftp: number | null, thresholdHeartRate: number | null) {
+export function describeRide(ride: { name: string; startedAt: string; distanceMeters: number | null; virtualDistance?: boolean; summary: RideSummary }, ftp: number | null, thresholdHeartRate: number | null) {
   const s = ride.summary;
   const lines = [`Ride "${ride.name}", started ${ride.startedAt}`, `Duration: ${hms(s.durationSeconds)}`];
-  if (ride.distanceMeters) lines.push(`Distance: ${(ride.distanceMeters / 1000).toFixed(1)} km`);
+  if (ride.distanceMeters) lines.push(`${ride.virtualDistance ? "Virtual distance" : "Distance"}: ${(ride.distanceMeters / 1000).toFixed(1)} km`);
   if (s.averagePower !== null) lines.push(`Average power: ${Math.round(s.averagePower)} W`);
   if (s.normalizedPower !== null) lines.push(`Normalized power: ${Math.round(s.normalizedPower)} W`);
   if (s.averageHeartRate !== null) lines.push(`Average heart rate: ${Math.round(s.averageHeartRate)} bpm`);

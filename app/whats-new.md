@@ -8,7 +8,8 @@ Write for riders: what they can now do or what works better, one short line each
 
 - When Coach (or Claude) suggests several changes at once, like a week of races, Apply all adds them in one go, and one Undo takes them all back.
 - Export a ride with an optional Garmin device identity for Garmin Connect.
-
+- Ride a virtual road from a course file, saved event or generated hills, with ERG targets during a workout or grade resistance on a free ride. Choose to stop, loop or reverse at the end.
+- Distance on rides you ride in Lactic now shows as virtual, and stays out of Apple Health.
 
 ## 0.3.12
 
