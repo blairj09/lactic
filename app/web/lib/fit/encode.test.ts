@@ -84,6 +84,15 @@ describe("FIT encoding", () => {
     expect(fitMessages(encodeRideFit(ride), 49)).toHaveLength(0);
   });
 
+  it("keeps virtual speed and distance records intact with Garmin identity", () => {
+    const virtual = { ...ride, speeds: virtualSpeeds(ride.watts, 75) };
+    const bytes = encodeRideFit(virtual, { product: 3843, unitId: 1234567890 });
+    expect(fitCrc(bytes)).toBe(0);
+    const emulated = decodeFit(bytes);
+    expect(emulated.records).toEqual(decodeFit(encodeRideFit(virtual)).records);
+    expect(emulated.records[599].distance).toBeCloseTo(virtualDistance(virtual.speeds), 0);
+  });
+
   it("includes known firmware for a supported watch", () => {
     const bytes = encodeRideFit(ride, { product: 3906 });
     expect(fitMessages(bytes, 23)[0].get(5)).toBe(2511);

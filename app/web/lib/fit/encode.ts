@@ -46,11 +46,13 @@ export interface RideSamples {
   speeds?: number[] | null;
 }
 
+// The writer defines each local number once per file, so every message written to the same file
+// needs its own number. fileId and garminFileId share 0 because a file has only one of them.
 const MESSAGES = {
   fileId: { local: 0, global: 0, fields: [[0, "enum"], [1, "uint16"], [2, "uint16"], [3, "uint32z"], [4, "uint32"], [8, "string16"]] },
   garminFileId: { local: 0, global: 0, fields: [[0, "enum"], [1, "uint16"], [2, "uint16"], [3, "uint32z"], [4, "uint32"]] },
-  fileCreator: { local: 7, global: 49, fields: [[0, "uint16"]] },
-  deviceInfo: { local: 8, global: 23, fields: [[253, "uint32"], [0, "uint8"], [2, "uint16"], [3, "uint32z"], [4, "uint16"], [5, "uint16"], [25, "enum"]] },
+  fileCreator: { local: 8, global: 49, fields: [[0, "uint16"]] },
+  deviceInfo: { local: 9, global: 23, fields: [[253, "uint32"], [0, "uint8"], [2, "uint16"], [3, "uint32z"], [4, "uint16"], [5, "uint16"], [25, "enum"]] },
   event: { local: 1, global: 21, fields: [[253, "uint32"], [0, "enum"], [1, "enum"]] },
   record: { local: 2, global: 20, fields: [[253, "uint32"], [7, "uint16"], [3, "uint8"], [4, "uint8"]] },
   lap: {
