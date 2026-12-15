@@ -19,6 +19,8 @@ export async function deleteEverything(): Promise<void> {
   // The copy a restore keeps of what it replaced.
   if (isDesktop) await invoke("db_forget_previous");
   for (const name of ALL_SECRETS) await deleteSecret(name);
+  // The Garmin Connect sign-in, which only the Rust core can reach.
+  if (isDesktop) await invoke("garmin_disconnect");
   try {
     localStorage.clear();
   } catch {

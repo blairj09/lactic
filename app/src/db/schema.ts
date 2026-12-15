@@ -560,6 +560,38 @@ export const TABLES: Record<string, Table> = {
     primaryKey: ["activity_id"],
     foreignKeys: { activity_id: activity("cascade") },
   },
+  /** The rider's Garmin Connect, for uploading rides recorded here. The tokens live in the computer's keychain (src-tauri/src/garmin.rs). */
+  garmin_connections: {
+    columns: {
+      user_id: user,
+      display_name: { type: "text", notNull: true, default: "" },
+      full_name: { type: "text", notNull: true, default: "" },
+      upload_rides: { type: "bool", notNull: true, default: true },
+      // Upload with the Garmin model and unit ID chosen under FIT export.
+      use_device: { type: "bool", notNull: true, default: false },
+      // Set when Garmin turned a token renewal down: the rider has to connect again.
+      needs_reconnect: { type: "bool", notNull: true, default: false },
+      connected_at: now,
+      updated_at: now,
+    },
+    primaryKey: ["user_id"],
+  },
+  /** Rides recorded here on their way to Garmin Connect. pending → sending → processing (uploaded, not yet named) → sent, or skipped/failed. */
+  garmin_uploads: {
+    columns: {
+      activity_id: { type: "uuid", notNull: true },
+      user_id: user,
+      fit_base64: { type: "text" },
+      status: { type: "text", notNull: true, default: "pending" },
+      garmin_id: { type: "text" },
+      error: { type: "text" },
+      tries: { type: "int", notNull: true, default: 0 },
+      created_at: now,
+      updated_at: now,
+    },
+    primaryKey: ["activity_id"],
+    foreignKeys: { activity_id: activity("cascade") },
+  },
   /**
    * The rider's layouts (web/lib/sdk/layout.ts): tabs, Today's cards and ride field pages, one
    * active per device ("desktop" or "phone"). `layout` is checked by parseLayout() on every load.

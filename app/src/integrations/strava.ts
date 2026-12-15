@@ -293,7 +293,7 @@ async function strava(path: string, init: RequestInit = {}): Promise<Response> {
 }
 
 /** A stored ride as the Strava post's words are made from it. */
-async function postedRide(db: Db, activityId: string): Promise<TitledRide | null> {
+export async function postedRide(db: Db, activityId: string): Promise<TitledRide | null> {
   const { data: ride, error } = await db
     .from("activities")
     .select("name, started_at, duration_seconds, average_power, normalized_power, training_stress, intensity_factor, average_hr")

@@ -26,6 +26,7 @@ import { isPreview } from "~/app/beta";
 import AppStartSwitch from "~/ride/app-start-switch";
 import { canWatchApps } from "~/ride/app-start";
 import { StravaSection } from "./strava-panel";
+import { GarminSection } from "./garmin-panel";
 import { TakeTour } from "~/tour/take-tour";
 import { FeedbackSetting } from "~/feedback/dialog";
 import { AboutSetting } from "~/updates/check-button";
@@ -200,6 +201,7 @@ export default async function SettingsPage() {
       ),
     },
     { key: "strava", section: "connections", text: "Strava post upload rides coach names titles experimental", node: <StravaSection /> },
+    { key: "garmin", section: "connections", text: "Garmin Connect upload rides device Training Effect", node: <GarminSection /> },
     {
       key: "fit-export",
       section: "connections",

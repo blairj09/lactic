@@ -7,7 +7,7 @@ import { bodyComposition, bodyCompositionFromReported, type SegmentImpedance } f
 import * as intervals from "@/lib/intervals/client";
 import { WORKOUT_DAYS } from "@/lib/intervals/calendar";
 import { pushPlan } from "@/lib/intervals/push";
-import { encodeRideFit } from "@/lib/fit/encode";
+import { encodeRideFit, type GarminIdentity } from "@/lib/fit/encode";
 import { virtualDistance, virtualSpeeds } from "@/lib/engine/virtual-speed";
 import { addDays } from "@/lib/engine/pmc";
 import { readWorkout } from "@/lib/engine/workout-edit";
@@ -125,7 +125,7 @@ export async function saveAppRide(input: {
     // Indoors, distance is how far this power would carry the rider on a flat road, like Zwift's.
     const speeds = virtualSpeeds(stream.watts, (await loadAthlete(supabase)).weightKg);
     // Each workout block is a lap in the file sent to intervals.icu and Strava.
-    const fit = () => encodeRideFit({ startedAt: new Date(input.startedAt), ...stream, cadence, laps: lapStarts(blocks), speeds });
+    const fit = (garmin?: GarminIdentity) => encodeRideFit({ startedAt: new Date(input.startedAt), ...stream, cadence, laps: lapStarts(blocks), speeds }, garmin);
     const { ids } = await storeRides(supabase, [
       {
         source: "app",
@@ -161,9 +161,19 @@ export async function saveAppRide(input: {
     } catch (e) {
       console.error("Couldn't queue the ride for Strava:", e);
     }
+    // Uploaded to Garmin Connect when it's connected, skipped the same way: Zwift and other trainer apps usually upload there too.
+    let skippedGarmin = false;
+    try {
+      const garmin = await import("~/integrations/garmin");
+      if (input.appTrainer === true) skippedGarmin = (await garmin.loadGarmin())?.uploadRides === true;
+      else if (ids[0]) await garmin.queueGarminRide(ids[0], fit);
+    } catch (e) {
+      console.error("Couldn't queue the ride for Garmin Connect:", e);
+    }
     refresh();
     rideId = ids[0];
-    return skippedStrava ? "Ride saved. Not posted to Strava, since the other app usually does." : "Ride saved.";
+    const skipped = [skippedStrava && "Strava", skippedGarmin && "Garmin Connect"].filter(Boolean).join(" or ");
+    return skipped ? `Ride saved. Not sent to ${skipped}, since the other app usually does.` : "Ride saved.";
   });
   return { ...result, rideId };
 }
