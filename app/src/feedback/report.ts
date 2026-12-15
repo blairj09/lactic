@@ -108,7 +108,9 @@ export function relayPayload(input: FeedbackInput) {
 
 /** The app check without the troubleshooting guide (that's Lactic's own text, not the rider's). */
 export function diagnosticsText(report: Record<string, unknown>): string {
-  const { guide: _guide, ...rest } = report;
+  // The guides are for the coach, not for whoever reads the issue.
+  const { guide: _guide, howLacticWorks: _how, ...rest } = report;
   void _guide;
+  void _how;
   return JSON.stringify(rest, null, 2);
 }

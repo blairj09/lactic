@@ -242,10 +242,16 @@ pub async fn ble_connect(app: AppHandle, ble: State<'_, Ble>, id: String) -> Res
     let lock = ble.lock_for(&id).await;
     let _guard = lock.lock().await;
     if !is_connected(&p).await {
-        tokio::time::timeout(Duration::from_secs(12), p.connect())
-            .await
-            .map_err(|_| "Timed out connecting".to_string())?
-            .map_err(|e| e.to_string())?;
+        match tokio::time::timeout(Duration::from_secs(12), p.connect()).await {
+            Ok(result) => result.map_err(|e| e.to_string())?,
+            Err(_) => {
+                // The OS keeps trying a connect nobody waits for any more, and can finish it later
+                // behind our back: on a trainer that takes one connection, that link then blocks
+                // the next try. Call it off.
+                let _ = tokio::time::timeout(Duration::from_secs(3), p.disconnect()).await;
+                return Err("Timed out connecting".into());
+            }
+        }
     }
     p.discover_services().await.map_err(|e| e.to_string())?;
     // One task per device forwards its notifications for as long as it's connected.

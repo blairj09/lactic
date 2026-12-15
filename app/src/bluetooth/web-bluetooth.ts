@@ -6,6 +6,7 @@ import { combined, fullUuid, hasNativeBluetooth, noBackend, systemBackend, type 
 import { simBackend } from "./sim";
 import { getSetting } from "~/settings/store";
 import { logEvent } from "~/support/log";
+import { setSensorLog } from "@/lib/ble/sensor-hub";
 
 type Uuid = number | string;
 interface Filter {
@@ -185,6 +186,11 @@ class LServer {
   private label() {
     return `${this.device.name ?? "a device"}${this.device.id.startsWith("sim:") ? " (simulated)" : ""}`;
   }
+  /** Whether the OS still holds the link; undefined when it can't say. */
+  async stillConnected(): Promise<boolean | undefined> {
+    if (!this.connected) return false;
+    return ble().isConnected?.(this.device.id);
+  }
   dropped() {
     if (!this.connected) return;
     logEvent("bluetooth", this.leaving ? "info" : "warn", this.leaving ? `Disconnected ${this.label()}` : `${this.label()} dropped the connection`);
@@ -363,6 +369,7 @@ const bluetooth = {
 export async function installWebBluetooth({ keepChrome = false } = {}) {
   if (keepChrome && typeof navigator !== "undefined" && navigator.bluetooth && navigator.bluetooth !== (bluetooth as unknown as Bluetooth)) native = navigator.bluetooth;
   await loadSim().catch(() => undefined);
+  setSensorLog((level, message) => logEvent("bluetooth", level, message));
   window.addEventListener("lactic:settings", (e) => {
     if ((e as CustomEvent).detail === SIM_SETTING) void loadSim();
   });
