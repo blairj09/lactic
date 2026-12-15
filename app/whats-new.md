@@ -10,6 +10,7 @@ Write for riders: what they can now do or what works better, one short line each
 - Trainers that refuse control after a dropout (some older Tacx trainers do) are asked again and put back on your target, and a trainer that goes quiet while you're not pedaling is no longer disconnected.
 - The app check you can attach to feedback now includes a detailed Bluetooth log: connects, drops, retries and what your trainer answered.
 - Send feedback can save the app check and full activity log to a file, for help by email or on a forum.
+- Phone sync no longer gets stuck on Syncing…: a try that gets no answer now stops, says why and lets you sync again, and big batches of changes from the phone are no longer turned away.
 
 ## 0.3.12
 
