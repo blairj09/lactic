@@ -11,6 +11,7 @@ Write for riders: what they can now do or what works better, one short line each
 - The app check you can attach to feedback now includes a detailed Bluetooth log: connects, drops, retries and what your trainer answered.
 - Send feedback can save the app check and full activity log to a file, for help by email or on a forum.
 - Phone sync no longer gets stuck on Syncing…: a try that gets no answer now stops, says why and lets you sync again, and big batches of changes from the phone are no longer turned away.
+- When your phone can't sync, it says why: Settings → Phone shows when it last synced and spots a phone on a different Wi-Fi from your computer, Today on the phone flags it, and the computer's Recovery card says when the phone last synced.
 
 ## 0.3.12
 

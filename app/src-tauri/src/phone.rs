@@ -494,13 +494,15 @@ pub struct Status {
     listening: bool,
     port: Option<u16>,
     computer: String,
+    /// This computer's addresses, so Settings can say which network a phone has to be on.
+    hosts: Vec<String>,
 }
 
 #[tauri::command]
 pub async fn phone_status(phone: State<'_, Arc<Phone>>) -> Result<Status, String> {
     let saved = phone.saved.lock().await.clone();
     let listening = phone.listening.load(Ordering::SeqCst);
-    Ok(Status { devices: saved.devices, listening, port: listening.then(|| phone.port.load(Ordering::SeqCst) as u16), computer: computer_name() })
+    Ok(Status { devices: saved.devices, listening, port: listening.then(|| phone.port.load(Ordering::SeqCst) as u16), computer: computer_name(), hosts: hosts() })
 }
 
 #[derive(Serialize)]
