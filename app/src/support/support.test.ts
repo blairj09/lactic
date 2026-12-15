@@ -164,18 +164,19 @@ describe("app tools", () => {
   });
 
   it("only look while a ride is under way", async () => {
-    setLiveRide({ hub: { getState: () => ({ links: {}, trainerStatus: "ERG", powerSource: "trainer" }) } as never, riding: true });
+    setLiveRide({ hub: { getState: () => ({ links: {}, trainerStatus: "ERG", powerSource: "trainer" }), deviceInfo: () => ({ trainer: "Tacx, NEO 2T, firmware 1.2" }) } as never, riding: true });
     expect((await runSupportTool("sync_now", { service: "intervals" })).content).toMatch(/^Error: A ride is under way/);
     expect((await runSupportTool("propose_app_change", { setting: "upload_rides", value: true, reason: "x" })).content).toMatch(/^Error: A ride is under way/);
     const report = JSON.parse((await runSupportTool("check_app", { area: "bluetooth" })).content);
     expect(report.riding).toBe(true);
     expect(report.bluetooth.rideScreen.trainer).toBe("ERG");
+    expect(report.bluetooth.rideScreen.gearSays.trainer).toContain("Tacx");
   });
 
   it("set the theme straight away, even mid-ride", async () => {
     const applied: string[] = [];
     Object.assign(window, { __applyTheme: (t: string) => applied.push(t) });
-    setLiveRide({ hub: { getState: () => ({ links: {}, trainerStatus: "ERG", powerSource: "trainer" }) } as never, riding: true });
+    setLiveRide({ hub: { getState: () => ({ links: {}, trainerStatus: "ERG", powerSource: "trainer" }), deviceInfo: () => ({ trainer: "Tacx, NEO 2T, firmware 1.2" }) } as never, riding: true });
     const r = JSON.parse(textOf(await callTool("set_appearance", { theme: "light" })));
     expect(r).toMatchObject({ ok: true, theme: "light", was: "system" });
     expect(store.get("mycoach:theme")).toBe("light");
