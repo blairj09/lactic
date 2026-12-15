@@ -244,7 +244,9 @@ enum Link {
       var req = URLRequest(url: url)
       req.httpMethod = "POST"
       req.httpBody = sealed
-      req.timeoutInterval = timeout
+      // The longest wait with nothing coming back: an address nobody answers at fails in 20 s, so
+      // the next way gets its turn instead of waiting out the whole time limit.
+      req.timeoutInterval = min(timeout, 20)
       req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
       req.setValue(pairing.deviceId, forHTTPHeaderField: "X-Lactic-Device")
       let (data, response) = try await URLSession.shared.data(for: req)

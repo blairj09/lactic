@@ -64,4 +64,22 @@ describe("syncWithComputer", () => {
     expect(tried).toBe(false);
     expect(last.running).toBe(false);
   });
+
+  it("lets go of a sync whose request never comes back", async () => {
+    vi.useFakeTimers();
+    try {
+      syncReplies = [() => new Promise(() => {})];
+      const first = syncWithComputer();
+      await vi.advanceTimersByTimeAsync(181_000);
+      await first;
+      expect(last.running).toBe(false);
+      expect(last.error).toBe("Your computer didn't answer in 180 s");
+      // The next sync starts afresh rather than joining the stuck one.
+      syncReplies = [() => ({ cursor: null, changes: [], more: false, applied: 0, rejected: [] })];
+      await syncWithComputer();
+      expect(last.error).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
