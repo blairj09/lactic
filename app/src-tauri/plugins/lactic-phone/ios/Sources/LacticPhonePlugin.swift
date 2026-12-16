@@ -312,7 +312,8 @@ enum Link {
     }
     // 4. Through iCloud: only sync, which is safe to answer late or twice.
     if kind == "sync" {
-      if let data = try await Mailbox.exchange(device: pairing.deviceId, sealed: sealed, wait: min(timeout, 45)) {
+      let asked = try Wire.fingerprint(kind: kind, body: body)
+      if let data = try await Mailbox.exchange(device: pairing.deviceId, sealed: sealed, fingerprint: asked, wait: min(timeout, 45)) {
         pairing.lastSentAt = Date().timeIntervalSince1970 * 1000
         do { return try answer(status: 200, data: data) } catch let e as ComputerSaid { throw LacticError(e.message) }
       }
