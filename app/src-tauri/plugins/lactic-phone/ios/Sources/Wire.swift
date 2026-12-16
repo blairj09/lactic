@@ -52,6 +52,14 @@ enum Wire {
     return sealed
   }
 
+  /// What a request asks, whenever it's sent: the same kind and body give the same fingerprint.
+  static func fingerprint(kind: String, body: JSONValue) throws -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    let data = try encoder.encode(["kind": .string(kind), "body": body] as [String: JSONValue])
+    return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+  }
+
   /// The computer's sealed answer: `{ok: true, body}` or `{ok: false, error}`.
   static func reply(_ data: Data, key: SymmetricKey) throws -> [String: JSONValue] {
     let opened = try AES.GCM.open(AES.GCM.SealedBox(combined: data), using: key)
