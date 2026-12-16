@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildIssue, diagnosticsText, githubBody, githubIssueUrl, issueTitle, MAX_URL, relayPayload } from "./report";
+import { buildIssue, checkFile, diagnosticsText, githubBody, githubIssueUrl, issueTitle, MAX_URL, relayPayload } from "./report";
 
 const system = { version: "0.1.1", os: "macos", osVersion: "15.1.0", arch: "aarch64" };
 
@@ -49,5 +49,15 @@ describe("feedback report", () => {
     const text = diagnosticsText({ coach: { mode: "none" }, guide: { coach: ["..."] } });
     expect(text).toContain("coach");
     expect(text).not.toContain("guide");
+  });
+});
+
+describe("saving the app check", () => {
+  it("puts the system line, the check and the whole log in one text file", () => {
+    const text = checkFile({ version: "0.3.13", os: "macos", arch: "aarch64", osVersion: "15.2" }, '{"riding":false}', ["a bluetooth warn: Trainer (NEO) dropped the connection", "b bluetooth info: Trainer (NEO): reconnected in 2.1 s"]);
+    expect(text.split("\n")[0]).toBe("Lactic 0.3.13 · macOS 15.2 aarch64");
+    expect(text).toContain('{"riding":false}');
+    expect(text).toContain("Activity log (2 events, newest last)");
+    expect(text.trimEnd().endsWith("reconnected in 2.1 s")).toBe(true);
   });
 });

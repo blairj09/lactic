@@ -108,7 +108,17 @@ export function relayPayload(input: FeedbackInput) {
 
 /** The app check without the troubleshooting guide (that's Lactic's own text, not the rider's). */
 export function diagnosticsText(report: Record<string, unknown>): string {
-  const { guide: _guide, ...rest } = report;
+  // The guides are for the coach, not for whoever reads the issue.
+  const { guide: _guide, howLacticWorks: _how, ...rest } = report;
   void _guide;
+  void _how;
   return JSON.stringify(rest, null, 2);
+}
+
+/**
+ * The app check as a file a rider can attach to an email or a forum post: the system line, the
+ * check, then the whole activity log (the check carries only its newest lines).
+ */
+export function checkFile(system: SystemInfo, diagnostics: string, log: string[]): string {
+  return [systemLine(system), `Saved ${new Date().toISOString()}`, "", "App check", diagnostics, "", `Activity log (${log.length} events, newest last)`, ...log, ""].join("\n");
 }

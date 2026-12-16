@@ -20,6 +20,9 @@ export const SOURCE_SETTING = "health.source";
 /** Set by Lactic on the iPhone each time it reads Health (synced, so the computer sees it too). */
 export const IPHONE_SETTING = "health.iphone";
 
+/** A paired phone quiet this long is worth pointing out: it syncs every few minutes while open. */
+const QUIET_MS = 3 * 3600_000;
+
 export interface IphoneHealth {
   /** When the iPhone last read Health. */
   at: string;
@@ -58,11 +61,12 @@ async function healthConnectedHere(): Promise<boolean> {
 
 // Today names the rider's recovery source from this.
 provideRecoverySetup(async () => {
-  const [picked, last, synced, connectedHere] = await Promise.all([
+  const [picked, last, synced, connectedHere, phone] = await Promise.all([
     getSetting<string | null>(SOURCE_SETTING, null),
     getSetting<{ nights: number; days: number } | null>("health.lastImport", null),
     getSetting<IphoneHealth | null>(IPHONE_SETTING, null),
     healthConnectedHere(),
+    pairedPhone().catch(() => null),
   ]);
   // On a phone that hasn't connected Health itself (a second Lactic app on the same iPhone, say),
   // the read that synced in was another app's: this phone isn't receiving anything, so Today asks
@@ -71,7 +75,7 @@ provideRecoverySetup(async () => {
   return {
     picked: picked === "apple" ? "apple" : picked === "watch" || picked === "android" ? "intervals" : null,
     appleReceiving: connectedHere && Boolean(iphone || (last && (last.nights > 0 || last.days > 0))),
-    iphone: iphone ? { readAt: iphone.at, here: isPhone() } : null,
+    iphone: iphone ? { readAt: iphone.at, here: isPhone(), quietSince: phone?.lastSeen && Date.now() - phone.lastSeen > QUIET_MS ? new Date(phone.lastSeen).toISOString() : null } : null,
     // On the Android app, the phone's own health store is Health Connect.
     appleName: os() === "android" ? "Health Connect" : "Apple Health",
   };

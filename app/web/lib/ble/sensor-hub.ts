@@ -3,13 +3,18 @@
 
 import {
   ControlOp,
+  ControlResult,
   GATT,
+  MachineStatus,
   controlPoint,
   crankCadence,
+  describeControlResponse,
   parseControlResponse,
+  parseMachineStatus,
   parseCyclingPower,
   parseHeartRate,
   parseIndoorBikeData,
+  shortUuid,
   type CyclingPowerMeasurement,
 } from "./protocol";
 import { deviceKind } from "./catalog";
@@ -56,6 +61,26 @@ export const SENSOR_QUIET_MS = 5_000;
  */
 export const SENSOR_SILENT_MS = 15_000;
 const WATCHDOG_MS = 1_000;
+/** A trainer that refuses control (often still holding the link it just lost) is asked again this often, a few times. */
+export const CONTROL_RETRY_MS = 3_000;
+export const CONTROL_RETRIES = 4;
+
+export type SensorLogLevel = "info" | "warn" | "error";
+type SensorLog = (level: SensorLogLevel, message: string) => void;
+let sensorLog: SensorLog = () => undefined;
+/**
+ * Where SensorHub writes its connection log (connects, drops, what the trainer answered). The app
+ * points it at the activity log, which riders can attach to feedback.
+ */
+export function setSensorLog(log: SensorLog) {
+  sensorLog = log;
+}
+
+const LABEL: Record<SensorKind, string> = { trainer: "Trainer", heartRate: "Heart rate", powerMeter: "Power meter" };
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** The polyfill's GATT server can ask the OS whether the link is still up; Chrome's can't. */
+type OsServer = BluetoothRemoteGATTServer & { stillConnected?: () => Promise<boolean | undefined> };
 
 export interface SensorState {
   /** Names of the connected sensors. */
@@ -147,6 +172,38 @@ export class SensorHub {
   /** Connected sensors gone quiet, whose readings are cleared until they speak again. */
   private quiet = new Set<SensorKind>();
   private watchdog?: ReturnType<typeof setInterval>;
+  /** Each connected sensor's subscribed characteristics, to subscribe again when it goes silent. */
+  private subscribed: Partial<Record<SensorKind, BluetoothRemoteGATTCharacteristic[]>> = {};
+  /** Kinds whose silence is being looked into right now. */
+  private probing = new Set<SensorKind>();
+  /** Asks for control again after the trainer refused it, with the count so far. */
+  private controlRetry?: ReturnType<typeof setTimeout>;
+  private controlRetries = 0;
+  /** What each device said it is (maker, model, firmware), read once per device. */
+  private info = new Map<string, string>();
+
+  /** "Trainer (Tacx Neo 2T)" for the connection log. */
+  private who(kind: SensorKind, device?: BluetoothDevice) {
+    const d = device ?? this.devices[kind];
+    return d ? `${LABEL[kind]} (${this.nameOf(kind, d)})` : LABEL[kind];
+  }
+
+  private log(level: SensorLogLevel, message: string) {
+    try {
+      sensorLog(level, message);
+    } catch {}
+  }
+
+  /** Maker, model and firmware of each connected sensor, as it reported them. */
+  deviceInfo(): Partial<Record<SensorKind, string>> {
+    const out: Partial<Record<SensorKind, string>> = {};
+    for (const kind of Object.keys(SENSOR_SERVICE) as SensorKind[]) {
+      const d = this.devices[kind];
+      const info = d && this.info.get(d.id);
+      if (info) out[kind] = info;
+    }
+    return out;
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -277,7 +334,8 @@ export class SensorHub {
         if (!device) return;
         try {
           await this.attach(kind, device, { attempts: 1 });
-        } catch {
+        } catch (e) {
+          this.log("info", `${this.who(kind, device)} didn't answer on opening Ride: ${errorText(e)}. Waiting for it to wake.`);
           this.setLink(kind, { status: "idle", name: this.nameOf(kind, device) });
           this.waitFor(kind, device);
         }
@@ -298,6 +356,7 @@ export class SensorHub {
         return await this.attach(kind, known, { attempts: 2 });
       } catch (e) {
         if (this.leaving.has(kind)) return;
+        this.log("warn", `${this.who(kind, known)} didn't connect: ${errorText(e)}`);
         this.setLink(kind, { status: "idle", name: this.nameOf(kind, known) });
         this.waitFor(kind, known);
         // The picker can't open now: the click that asked for it is too long ago.
@@ -315,9 +374,13 @@ export class SensorHub {
     this.known[kind] = device;
     this.setLink(kind, { status: reconnecting ? "reconnecting" : "connecting", name: this.nameOf(kind, device) });
     this.attaching.add(kind);
+    this.subscribed[kind] = [];
+    const started = Date.now();
+    if (reconnecting) this.log("info", `${this.who(kind, device)}: reconnecting (up to ${attempts} ${attempts === 1 ? "try" : "tries"})`);
     try {
       const server = await connectGatt(device, { attempts, cancelled: () => this.leaving.has(kind) });
       if (this.leaving.has(kind)) throw new DOMException("Connection cancelled", "AbortError");
+      if (kind !== "heartRate") await this.describe(kind, device, server);
       if (!this.watched.has(device)) {
         this.watched.add(device);
         device.addEventListener("gattserverdisconnected", () => {
@@ -326,14 +389,16 @@ export class SensorHub {
       }
       const primary = await server.getPrimaryService(SENSOR_SERVICE[kind]);
       if (kind === "trainer") await this.setUpTrainer(primary);
-      if (kind === "heartRate") await this.notify(primary, GATT.characteristic.heartRateMeasurement, (v) => this.onHeartRate(v));
-      if (kind === "powerMeter") await this.notify(primary, GATT.characteristic.cyclingPowerMeasurement, (v) => this.onPower(v));
+      if (kind === "heartRate") await this.notify(primary, GATT.characteristic.heartRateMeasurement, (v) => this.onHeartRate(v), "heartRate");
+      if (kind === "powerMeter") await this.notify(primary, GATT.characteristic.cyclingPowerMeasurement, (v) => this.onPower(v), "powerMeter");
     } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) this.log("warn", `${this.who(kind, device)}: connect failed after ${Math.round((Date.now() - started) / 1000)} s: ${errorText(e)}`);
       device.gatt?.disconnect();
       throw e;
     } finally {
       this.attaching.delete(kind);
     }
+    this.log("info", `${this.who(kind, device)}: ${reconnecting ? "reconnected" : "connected"} in ${Math.round((Date.now() - started) / 100) / 10} s`);
     this.setLink(kind, { status: "connected", name: this.nameOf(kind, device) });
     this.heard[kind] = Date.now();
     this.quiet.delete(kind);
@@ -349,6 +414,7 @@ export class SensorHub {
   }
 
   disconnect(kind: SensorKind) {
+    if (this.devices[kind]) this.log("info", `${this.who(kind)}: disconnected by the rider`);
     this.leaving.add(kind);
     this.stopWaiting(kind);
     const device = this.devices[kind];
@@ -397,6 +463,40 @@ export class SensorHub {
     await control.writeValueWithResponse(controlPoint.requestControl());
     // Assume success; a refusal arrives as an indication and flips this back.
     this.hasControl = true;
+    // Some trainers (older Tacx among them) come back from a drop stopped, and ignore targets until
+    // told to start. Trainers that don't need it answer "not supported", which is fine.
+    await control.writeValueWithResponse(controlPoint.startOrResume());
+  }
+
+  /**
+   * The trainer refused control or said it lost it: often it still holds the link that just dropped
+   * for a few seconds. Ask again a few times, then put the target or grade back.
+   */
+  private lostControl(why: string) {
+    this.hasControl = false;
+    if (this.state.handsOff || !this.control || this.controlRetry) return;
+    if (this.controlRetries >= CONTROL_RETRIES) {
+      this.log("error", `Trainer: ${why}; gave up after ${CONTROL_RETRIES} tries. Is another app or device controlling it?`);
+      this.update({ trainerStatus: "Trainer refused control. Is another app controlling it?" });
+      return;
+    }
+    this.controlRetries++;
+    this.log("warn", `Trainer: ${why}; asking again in ${(CONTROL_RETRY_MS * this.controlRetries) / 1000} s (try ${this.controlRetries} of ${CONTROL_RETRIES})`);
+    this.update({ trainerStatus: "Trainer refused control. Trying again" });
+    this.controlRetry = setTimeout(() => {
+      this.controlRetry = undefined;
+      if (this.hasControl || this.state.handsOff || !this.control) return;
+      const target = this.state.targetWatts;
+      if (target !== undefined) this.setTargetPower(target).catch(() => undefined);
+      else if (this.grade !== undefined) this.setSimulationGrade(this.grade).catch(() => undefined);
+      else this.enqueue((control) => this.ensureControl(control)).catch(() => undefined);
+    }, CONTROL_RETRY_MS * this.controlRetries);
+  }
+
+  private stopControlRetry() {
+    clearTimeout(this.controlRetry);
+    this.controlRetry = undefined;
+    this.controlRetries = 0;
   }
 
   private enqueue(work: (control: BluetoothRemoteGATTCharacteristic) => Promise<void>): Promise<void> {
@@ -404,7 +504,12 @@ export class SensorHub {
       // Checked again when the write runs: hands off may have come on while it was queued.
       if (this.state.handsOff) return;
       if (!this.control) throw new Error("No trainer connected");
-      await work(this.control);
+      try {
+        await work(this.control);
+      } catch (e) {
+        this.log("warn", `Trainer: a control write failed: ${errorText(e)}`);
+        throw e;
+      }
     });
     // Keep the queue alive after a failure so the next command still runs.
     this.writes = run.catch(() => undefined);
@@ -424,14 +529,24 @@ export class SensorHub {
       }
       this.update(patch);
       if (rematch && this.usePowerMeter) this.resendTarget();
-    });
+    }, "trainer");
     // Responses arrive as indications, which must be on before the first write.
     this.control = await this.notify(service, GATT.characteristic.fitnessMachineControlPoint, (v) => {
       const response = parseControlResponse(v);
       if (!response) return;
+      // Every answer but a routine target or grade goes in the log; refusals always do.
+      if (!response.succeeded || (response.request !== ControlOp.setTargetPower && response.request !== ControlOp.setIndoorBikeSimulation)) {
+        this.log(response.succeeded || response.result === ControlResult.notSupported ? "info" : "warn", `Trainer answered ${describeControlResponse(response)}`);
+      }
+      if (response.result === ControlResult.controlNotPermitted || (response.request === ControlOp.requestControl && !response.succeeded)) {
+        this.lostControl(`refused ${response.request === ControlOp.requestControl ? "control" : "a command"}`);
+        return;
+      }
       if (response.request === ControlOp.requestControl) {
         this.hasControl = response.succeeded;
         this.update({ trainerStatus: response.succeeded ? "In control" : "Trainer refused control. Is another app controlling it?" });
+      } else if (response.request === ControlOp.startOrResume) {
+        // Only there to wake trainers that need it; the target's answer sets the status.
       } else if (response.request === ControlOp.setTargetPower) {
         const target = this.state.targetWatts ?? 0;
         const matched = this.sentWatts !== undefined && this.sentWatts !== target ? ` (trainer sent ${this.sentWatts} W to match the power meter)` : "";
@@ -439,12 +554,53 @@ export class SensorHub {
       } else if (response.request === ControlOp.setIndoorBikeSimulation) {
         this.update({ trainerStatus: response.succeeded ? `Road at ${this.grade ?? 0}% grade` : "Trainer rejected the grade" });
       }
-    });
+      if (response.succeeded && (response.request === ControlOp.setTargetPower || response.request === ControlOp.setIndoorBikeSimulation)) this.stopControlRetry();
+    }, "trainer");
     this.hasControl = false;
+    // What the trainer says changed: control lost to another app, stopped, reset. Not every trainer has it.
+    await this.notify(service, GATT.characteristic.fitnessMachineStatus, (v) => {
+      const status = parseMachineStatus(v);
+      if (!status || status.op === 0x08 || status.op === 0x12) return;
+      this.log(status.op === MachineStatus.controlPermissionLost ? "warn" : "info", `Trainer says: ${status.name}`);
+      if (status.op === MachineStatus.controlPermissionLost) this.lostControl("lost control");
+    }, "trainer").catch(() => undefined);
     this.update({ trainerStatus: this.state.handsOff ? "Reading only" : "Trainer connected" });
   }
 
-  private async notify(service: BluetoothRemoteGATTService, uuid: number, handler: (value: DataView) => void) {
+  /**
+   * Notes in the log what a trainer or power meter offers (its services, which tell an FTMS trainer
+   * from one that only speaks Tacx's or another maker's own protocol) and, once per device, what it
+   * says it is. Never fails the connection.
+   */
+  private async describe(kind: SensorKind, device: BluetoothDevice, server: BluetoothRemoteGATTServer) {
+    try {
+      const services = await server.getPrimaryServices();
+      this.log("info", `${this.who(kind, device)} offers services ${services.map((s) => shortUuid(s.uuid)).join(", ") || "(none listed)"}`);
+    } catch {}
+    if (this.info.has(device.id)) return;
+    try {
+      const dis = await server.getPrimaryService(GATT.service.deviceInformation);
+      const read = async (uuid: number) => {
+        try {
+          const c = await dis.getCharacteristic(uuid);
+          const v = await c.readValue();
+          return new TextDecoder().decode(v).replace(/\0+$/, "").trim() || undefined;
+        } catch {
+          return undefined;
+        }
+      };
+      const maker = await read(GATT.characteristic.manufacturerName);
+      const model = await read(GATT.characteristic.modelNumber);
+      const firmware = await read(GATT.characteristic.firmwareRevision);
+      const hardware = await read(GATT.characteristic.hardwareRevision);
+      const text = [maker, model, firmware && `firmware ${firmware}`, hardware && `hardware ${hardware}`].filter(Boolean).join(", ");
+      if (!text) return;
+      this.info.set(device.id, text);
+      this.log("info", `${this.who(kind, device)} is ${text}`);
+    } catch {}
+  }
+
+  private async notify(service: BluetoothRemoteGATTService, uuid: number, handler: (value: DataView) => void, kind: SensorKind) {
     const characteristic = await service.getCharacteristic(uuid);
     // Chrome can hand back the same object after a reconnect; one listener is enough.
     if (!this.listening.has(characteristic)) {
@@ -454,6 +610,7 @@ export class SensorHub {
       });
     }
     await characteristic.startNotifications();
+    (this.subscribed[kind] ??= []).push(characteristic);
     return characteristic;
   }
 
@@ -478,14 +635,17 @@ export class SensorHub {
   }
 
   private handleDisconnect(kind: SensorKind, device: BluetoothDevice) {
+    if (!this.leaving.has(kind)) this.log("warn", `${this.who(kind, device)} dropped the connection`);
     // Its last reading isn't live any more: show none rather than a frozen one.
     this.clearReadings(kind);
+    delete this.subscribed[kind];
     delete this.heard[kind];
     this.quiet.delete(kind);
     if (kind === "trainer") {
       this.control = undefined;
       this.hasControl = false;
       this.sentWatts = undefined;
+      this.stopControlRetry();
     }
     if (kind === "powerMeter") {
       // Without its power meter the trainer stands in, on the plain target.
@@ -500,6 +660,10 @@ export class SensorHub {
     if (kind === "trainer") this.update({ trainerStatus: "Trainer dropped. Reconnecting" });
     this.attach(kind, device, { attempts: RECONNECT_ATTEMPTS, reconnecting: true }).catch(() => {
       if (this.devices[kind] !== device || this.leaving.has(kind)) return;
+      this.log(
+        "error",
+        `${this.who(kind, device)} didn't come back after ${RECONNECT_ATTEMPTS} tries. Listening for it to advertise.${kind === "trainer" ? " Some trainers take only one Bluetooth connection: another app or device may have taken it." : ""}`,
+      );
       this.setLink(kind, { status: "lost", name: this.nameOf(kind, device) });
       if (kind === "trainer") this.update({ trainerStatus: "Trainer lost" });
       this.waitFor(kind, device);
@@ -546,7 +710,12 @@ export class SensorHub {
         trying = false;
       }
     };
-    const onAdvertisement = () => void attempt();
+    let heardOnce = false;
+    const onAdvertisement = () => {
+      if (!heardOnce) this.log("info", `${this.who(kind, device)} heard advertising; connecting`);
+      heardOnce = true;
+      void attempt();
+    };
     // Listening is cheap and quiet, so renew it; only without it fall back to trying blind.
     const timer = setInterval(() => (canWatch ? listen() : void attempt()), WAIT_RETRY_MS);
     const stop = () => {
@@ -608,9 +777,10 @@ export class SensorHub {
       any = true;
       const since = now - (this.heard[kind] ?? now);
       if (since >= SENSOR_SILENT_MS) {
-        this.dropSilent(kind, device);
+        void this.dropSilent(kind, device);
       } else if (since >= SENSOR_QUIET_MS && !this.quiet.has(kind)) {
         this.quiet.add(kind);
+        this.log("info", `${this.who(kind, device)} went quiet: nothing for ${SENSOR_QUIET_MS / 1000} s`);
         this.clearReadings(kind);
       }
     }
@@ -620,12 +790,46 @@ export class SensorHub {
     }
   }
 
-  /** Drops a link that went silent and reconnects it, as if the OS had reported the drop. */
-  private dropSilent(kind: SensorKind, device: BluetoothDevice) {
-    delete this.heard[kind];
-    // The polyfill reports this as a drop, which reconnects; Chrome may not, if it thinks it's gone.
-    device.gatt?.disconnect();
-    if (this.state.links[kind].status === "connected" && !this.attaching.has(kind) && this.devices[kind] === device) this.handleDisconnect(kind, device);
+  /**
+   * A link that went silent. Where the OS can say the link is still up (the desktop and phone apps),
+   * it's kept and its notifications are switched on again: some trainers just stop sending while
+   * nobody pedals, and tearing down their one connection is what makes them hard to get back.
+   * Otherwise, or if the OS says it's gone, it's dropped and reconnected as if the OS had said so.
+   */
+  private async dropSilent(kind: SensorKind, device: BluetoothDevice) {
+    if (this.probing.has(kind)) return;
+    this.probing.add(kind);
+    const before = this.heard[kind];
+    try {
+      const server = device.gatt as OsServer | undefined;
+      const alive = server?.stillConnected ? await server.stillConnected().catch(() => undefined) : undefined;
+      if (this.devices[kind] !== device || this.state.links[kind].status !== "connected" || this.attaching.has(kind)) return;
+      // Spoke up while we asked.
+      if (this.heard[kind] !== before) return;
+      if (alive) {
+        this.log("info", `${this.who(kind, device)} silent for ${SENSOR_SILENT_MS / 1000} s but still connected; subscribing again`);
+        // Back to quiet, so it's looked at again after another SENSOR_SILENT_MS - SENSOR_QUIET_MS.
+        this.heard[kind] = Date.now() - SENSOR_QUIET_MS;
+        for (const c of this.subscribed[kind] ?? []) {
+          await this.serial(() => c.startNotifications()).catch((e) => this.log("warn", `${this.who(kind, device)}: subscribing again failed: ${errorText(e)}`));
+        }
+        return;
+      }
+      this.log("warn", `${this.who(kind, device)} silent for ${SENSOR_SILENT_MS / 1000} s${alive === false ? " and the OS says it's gone" : ""}; reconnecting`);
+      delete this.heard[kind];
+      // The polyfill reports this as a drop, which reconnects; Chrome may not, if it thinks it's gone.
+      device.gatt?.disconnect();
+      if (this.state.links[kind].status === "connected" && !this.attaching.has(kind) && this.devices[kind] === device) this.handleDisconnect(kind, device);
+    } finally {
+      this.probing.delete(kind);
+    }
+  }
+
+  /** Runs a GATT operation in turn with the trainer's writes, one at a time. */
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.writes.then(work);
+    this.writes = run.catch(() => undefined);
+    return run;
   }
 
   /** Stops listening for every sensor that hasn't come back, e.g. on leaving the Ride page. */
