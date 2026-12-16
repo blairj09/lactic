@@ -1,6 +1,13 @@
 {
   "outputDirectory": ".",
   "ignoreCommand": "node scripts/should-build.mjs",
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true,
+      "claude/**": true
+    }
+  },
   "functions": {
     "api/strava-post.js": {
       "maxDuration": 30
