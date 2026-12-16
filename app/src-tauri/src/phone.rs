@@ -18,7 +18,7 @@ use crate::secrets::{KeyState, KeyValue, Secrets};
 use crate::sync;
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
-use axum::{body::Bytes, extract::State as AxState, http::{HeaderMap, StatusCode}, response::IntoResponse, routing::post, Router};
+use axum::{body::Bytes, extract::{DefaultBodyLimit, State as AxState}, http::{HeaderMap, StatusCode}, response::IntoResponse, routing::post, Router};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -290,7 +290,7 @@ pub async fn listen(app: AppHandle) -> Result<u16, String> {
     }
     phone.port.store(port as u64, Ordering::SeqCst);
     phone.listening.store(true, Ordering::SeqCst);
-    let router = Router::new().route(PATH, post(handle).get(here)).with_state(app.clone());
+    let router = with_room(Router::new().route(PATH, post(handle).get(here))).with_state(app.clone());
     // On a Mac, the iPhone can also come straight over peer-to-peer Wi-Fi, whatever network each is on.
     #[cfg(target_os = "macos")]
     if let Some(direct) = direct::listen(port) {
@@ -307,6 +307,15 @@ pub async fn listen(app: AppHandle) -> Result<u16, String> {
         app.state::<Arc<Phone>>().listening.store(false, Ordering::SeqCst);
     });
     Ok(port)
+}
+
+/// The most one request from the phone may carry. axum turns away anything over 2 MB unless told
+/// otherwise, and a sync page from the phone is about 1.5 MB of rows plus the row that tipped it
+/// over, so one long ride or a big batch went over and every retry failed the same way.
+const MAX_REQUEST_BYTES: usize = 256 * 1024 * 1024;
+
+fn with_room<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> {
+    router.layer(DefaultBodyLimit::max(MAX_REQUEST_BYTES))
 }
 
 /// Opened in a browser (Safari on the phone, say), so a rider can check the phone reaches this computer.
@@ -485,13 +494,15 @@ pub struct Status {
     listening: bool,
     port: Option<u16>,
     computer: String,
+    /// This computer's addresses, so Settings can say which network a phone has to be on.
+    hosts: Vec<String>,
 }
 
 #[tauri::command]
 pub async fn phone_status(phone: State<'_, Arc<Phone>>) -> Result<Status, String> {
     let saved = phone.saved.lock().await.clone();
     let listening = phone.listening.load(Ordering::SeqCst);
-    Ok(Status { devices: saved.devices, listening, port: listening.then(|| phone.port.load(Ordering::SeqCst) as u16), computer: computer_name() })
+    Ok(Status { devices: saved.devices, listening, port: listening.then(|| phone.port.load(Ordering::SeqCst) as u16), computer: computer_name(), hosts: hosts() })
 }
 
 #[derive(Serialize)]
@@ -810,6 +821,24 @@ mod tests {
         // A fixed case, so this side and the phone's Swift can't drift apart together.
         let fixed = pairing_key(&[1u8; 32], &[2u8; 32], "test");
         assert_eq!(b64url(&fixed), "J8pHG4sZGDAV5zM_3G8-zR4VMraP8_CnZwlozAkmT8o");
+    }
+
+    /// A sync page well past axum's 2 MB default still reaches the handler.
+    #[test]
+    fn big_sync_pages_get_through() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let router = with_room(Router::new().route(PATH, post(|body: Bytes| async move { body.len().to_string() })));
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            tokio::spawn(async move {
+                let _ = axum::serve(listener, router).await;
+            });
+            let body = vec![b'x'; 12 * 1024 * 1024];
+            let res = reqwest::Client::new().post(format!("http://127.0.0.1:{port}{PATH}")).body(body).send().await.unwrap();
+            assert_eq!(res.status(), 200);
+            assert_eq!(res.text().await.unwrap(), (12 * 1024 * 1024).to_string());
+        });
     }
 
     /// The direct link end to end on a Mac: this side's peer-to-peer listener and Bonjour

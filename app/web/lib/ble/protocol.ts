@@ -5,6 +5,7 @@ export const GATT = {
     fitnessMachine: 0x1826,
     heartRate: 0x180d,
     cyclingPower: 0x1818,
+    deviceInformation: 0x180a,
   },
   characteristic: {
     indoorBikeData: 0x2ad2,
@@ -12,6 +13,10 @@ export const GATT = {
     fitnessMachineStatus: 0x2ada,
     heartRateMeasurement: 0x2a37,
     cyclingPowerMeasurement: 0x2a63,
+    manufacturerName: 0x2a29,
+    modelNumber: 0x2a24,
+    firmwareRevision: 0x2a26,
+    hardwareRevision: 0x2a27,
   },
 } as const;
 
@@ -125,6 +130,30 @@ export const controlPoint = {
   },
 };
 
+const RESULT_NAMES: Record<number, string> = {
+  [ControlResult.success]: "success",
+  [ControlResult.notSupported]: "not supported",
+  [ControlResult.invalidParameter]: "invalid parameter",
+  [ControlResult.operationFailed]: "operation failed",
+  [ControlResult.controlNotPermitted]: "control not permitted",
+};
+
+const OP_NAMES: Record<number, string> = {
+  [ControlOp.requestControl]: "request control",
+  [ControlOp.reset]: "reset",
+  [ControlOp.setTargetResistance]: "set resistance",
+  [ControlOp.setTargetPower]: "set target power",
+  [ControlOp.startOrResume]: "start",
+  [ControlOp.stopOrPause]: "stop",
+  [ControlOp.setIndoorBikeSimulation]: "set grade",
+};
+
+/** "set target power: control not permitted", for the connection log. */
+export function describeControlResponse(response: ControlResponse): string {
+  const op = OP_NAMES[response.request] ?? `op 0x${response.request.toString(16).padStart(2, "0")}`;
+  return `${op}: ${RESULT_NAMES[response.result] ?? `result 0x${response.result.toString(16).padStart(2, "0")}`}`;
+}
+
 export interface ControlResponse {
   request: number;
   result: number;
@@ -200,4 +229,46 @@ export function crankCadence(previous: CyclingPowerMeasurement, current: Cycling
   const ticks = (t1 - t0 + 0x10000) % 0x10000;
   if (revs === 0 || ticks === 0) return null;
   return (revs / (ticks / 1024)) * 60;
+}
+
+/** Fitness Machine Status (0x2ADA) op codes worth acting on. */
+export const MachineStatus = {
+  reset: 0x01,
+  stoppedByUser: 0x02,
+  stoppedBySafetyKey: 0x03,
+  startedByUser: 0x04,
+  controlPermissionLost: 0xff,
+} as const;
+
+const STATUS_NAMES: Record<number, string> = {
+  0x01: "reset",
+  0x02: "stopped or paused",
+  0x03: "stopped by the safety key",
+  0x04: "started or resumed",
+  0x05: "target speed changed",
+  0x06: "target incline changed",
+  0x07: "target resistance changed",
+  0x08: "target power changed",
+  0x12: "simulation changed",
+  0xff: "control permission lost",
+};
+
+export interface MachineStatusEvent {
+  op: number;
+  /** Plain words for the connection log. */
+  name: string;
+}
+
+/** Fitness Machine Status (0x2ADA) notification: what the trainer says changed. */
+export function parseMachineStatus(data: DataView | ArrayLike<number>): MachineStatusEvent | null {
+  const op = new Reader(viewOf(data)).uint8();
+  if (op === undefined) return null;
+  return { op, name: STATUS_NAMES[op] ?? `status 0x${op.toString(16).padStart(2, "0")}` };
+}
+
+/** Short name for a service UUID in the connection log: "1826" for standard ones, the full UUID otherwise. */
+export function shortUuid(uuid: string | number): string {
+  if (typeof uuid === "number") return uuid.toString(16).padStart(4, "0");
+  const m = /^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/i.exec(uuid);
+  return m ? m[1].toLowerCase() : uuid.toLowerCase();
 }

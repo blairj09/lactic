@@ -45,7 +45,7 @@ import { draftPlugin } from "~/plugins/coach-draft";
 import { PLUGIN_GUIDE } from "~/plugins/coach-guide";
 import { createPluginWorker } from "~/plugins/spawn";
 import { onPhone, pluginsAllowed } from "~/plugins/use-plugin-tab";
-import { logEvent, recentEvents, type LogArea } from "./log";
+import { logEvent, recentEvents, type LogArea, type LogEvent } from "./log";
 import { applyLayout, getLayout, listPlugins, pluginMetric, proposeLayoutChange } from "./layout-tools";
 import { appHistoryReport } from "~/history/report";
 
@@ -106,6 +106,10 @@ const kindsOf = (ad: Advert) => {
   return identifyScale(ad) && !kinds.includes("scale") ? [...kinds, "scale"] : kinds;
 };
 
+/** Bluetooth log lines in the app check: enough to follow a ride's drops and reconnects. */
+const BLUETOOTH_LOG = 80;
+const logLine = (e: LogEvent) => `${e.at} ${e.area} ${e.level}: ${e.message}`;
+
 async function bluetoothReport() {
   const heard = recentAdverts(120_000);
   const paired = Object.fromEntries(
@@ -141,8 +145,11 @@ async function bluetoothReport() {
           sensors: Object.fromEntries(Object.entries(state.links).map(([k, l]) => [k, { status: l.status, name: l.name ?? null, waitingForItToWake: l.waiting === true }])),
           trainer: state.trainerStatus,
           powerSourceInUse: state.powerSource,
+          gearSays: live!.hub.deviceInfo(),
         }
       : "The Ride screen isn't open, so no gear is connected for riding. Gear connects when the Ride screen opens.",
+    // Connects, drops, retries and what the trainer answered, newest last.
+    log: recentEvents({ area: "bluetooth", limit: BLUETOOTH_LOG }).map(logLine),
   };
 }
 
@@ -197,7 +204,8 @@ export async function checkApp(area: Area | "all" = "all") {
   report.layout = await loadLayout(createClient() as never)
     .then((l) => ({ ...layoutSummary(l), note: "Hidden tabs and cards were taken off by the rider (Settings → Layout, Customize Today), not missing." }))
     .catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
-  report.activityLog = recentEvents({ area: area === "all" ? undefined : (area as LogArea), limit: area === "all" ? 40 : 30 }).map((e) => `${e.at} ${e.area} ${e.level}: ${e.message}`);
+  // Bluetooth's own log sits in its report, so it isn't repeated here.
+  report.activityLog = (area === "bluetooth" ? [] : recentEvents({ area: area === "all" ? undefined : (area as LogArea), except: "bluetooth", limit: area === "all" ? 40 : 30 })).map(logLine);
   report.guide = Object.fromEntries(areas.map((a) => [a, GUIDE[a] ?? []]));
   if (area === "all") report.howLacticWorks = APP_GUIDE;
   return report;

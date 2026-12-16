@@ -42,6 +42,8 @@ export interface BleBackend {
   subscribe(id: string, service: string, characteristic: string, on: boolean): Promise<void>;
   write(id: string, service: string, characteristic: string, value: number[], withResponse: boolean): Promise<void>;
   read(id: string, service: string, characteristic: string): Promise<number[]>;
+  /** Whether the OS still holds a link to the device; left out where it can't say. */
+  isConnected?(id: string): Promise<boolean | undefined>;
   onAdvert(cb: (a: Advert) => void): () => void;
   onNotify(cb: (n: Notification) => void): () => void;
   onDisconnected(cb: (id: string) => void): () => void;
@@ -86,6 +88,7 @@ export function nativeBackend(): BleBackend {
     subscribe: (id, service, characteristic, on) => invoke("ble_subscribe", { id, service, characteristic, on }),
     write: (id, service, characteristic, value, withResponse) => invoke("ble_write", { id, service, characteristic, value, withResponse }),
     read: (id, service, characteristic) => invoke("ble_read", { id, service, characteristic }),
+    isConnected: (id) => invoke("ble_is_connected", { id }),
     onAdvert: adverts.on,
     onNotify: notes.on,
     onDisconnected: drops.on,
@@ -162,6 +165,7 @@ export function combined(real: BleBackend, sim: BleBackend, simOn: () => boolean
     subscribe: (id, s, c, on) => pick(id).subscribe(id, s, c, on),
     write: (id, s, c, v, r) => pick(id).write(id, s, c, v, r),
     read: (id, s, c) => pick(id).read(id, s, c),
+    isConnected: async (id) => pick(id).isConnected?.(id),
     onAdvert: (cb) => {
       const a = real.onAdvert(cb);
       const b = sim.onAdvert((ad) => simOn() && cb(ad));

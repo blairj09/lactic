@@ -1,4 +1,5 @@
 import Nav from "@/components/nav";
+import { PhoneSyncNotice } from "@/components/phone-sync-notice";
 import AutoSync from "@/components/auto-sync";
 import { Page, PageHeader } from "@/components/ui";
 import { localDate } from "@/lib/engine/activity";
@@ -105,6 +106,7 @@ export default async function Today({ searchParams }: { searchParams?: Promise<R
       <Nav current="/" />
       <Page>
         {syncDue.length > 0 && <AutoSync services={syncDue} />}
+        <PhoneSyncNotice />
         <TodayView state={state} body={body} estimate={estimate} ftpWindowDays={FTP_WINDOW_DAYS} coachEnabled={coachEnabled}
           healthLinked={Boolean(healthToken?.lastUsedAt) || Boolean(recoverySource?.connected)}
           recoverySource={recoverySource}

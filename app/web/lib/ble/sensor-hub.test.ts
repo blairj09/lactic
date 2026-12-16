@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GATT } from "./protocol";
-import { SENSOR_QUIET_MS, SENSOR_SILENT_MS, SensorHub } from "./sensor-hub";
+import { CONTROL_RETRY_MS, SENSOR_QUIET_MS, SENSOR_SILENT_MS, SensorHub, setSensorLog } from "./sensor-hub";
 
 /** A fake FTMS trainer: records control point writes and answers each with a success indication. */
 function fakeTrainer() {
   const writes: number[][] = [];
+  /** How many more control requests it refuses, as a trainer still holding a dropped link does. */
+  const refuse = { control: 0, denied: false };
   const characteristic = (uuid: number) => {
     const listeners: (() => void)[] = [];
     const c = {
@@ -18,14 +20,23 @@ function fakeTrainer() {
       },
       writeValueWithResponse: async (data: Uint8Array) => {
         writes.push(Array.from(data));
-        queueMicrotask(() => c.emit([0x80, data[0], 0x01]));
+        // A refused control request leaves every command refused until one is granted.
+        if (data[0] === 0x00) refuse.denied = refuse.control > 0 && refuse.control-- > 0;
+        const refused = refuse.denied;
+        queueMicrotask(() => c.emit([0x80, data[0], refused ? 0x05 : 0x01]));
       },
     };
     return c;
   };
   const bikeData = characteristic(GATT.characteristic.indoorBikeData);
   const control = characteristic(GATT.characteristic.fitnessMachineControlPoint);
-  const service = { getCharacteristic: async (uuid: number) => (uuid === bikeData.uuid ? bikeData : control) };
+  const service = {
+    getCharacteristic: async (uuid: number) => {
+      if (uuid === bikeData.uuid) return bikeData;
+      if (uuid === control.uuid) return control;
+      throw new DOMException("No such characteristic", "NotFoundError");
+    },
+  };
   const listeners = new Map<string, Set<() => void>>();
   const fire = (type: string) => [...(listeners.get(type) ?? [])].forEach((l) => l());
   const device = {
@@ -55,7 +66,7 @@ function fakeTrainer() {
   };
   const requestDevice = vi.fn(async () => device);
   vi.stubGlobal("navigator", { bluetooth: { requestDevice } });
-  return { writes, bikeData, device, requestDevice };
+  return { writes, bikeData, device, requestDevice, refuse };
 }
 
 function memoryStorage() {
@@ -78,7 +89,7 @@ describe("SensorHub with a trainer", () => {
     await hub.setTargetPower(250);
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(writes).toEqual([[0x00], [0x05, 200, 0], [0x05, 250, 0]]);
+    expect(writes).toEqual([[0x00], [0x07], [0x05, 200, 0], [0x05, 250, 0]]);
     expect(hub.getState().targetWatts).toBe(250);
     expect(hub.getState().trainerStatus).toBe("ERG 250 W");
   });
@@ -115,7 +126,7 @@ describe("SensorHub with a trainer", () => {
     expect(device.connects).toBe(2);
     expect(hub.getState().links.trainer).toEqual({ status: "connected", name: "KICKR TEST" });
     // Control is requested again on the new link before the target.
-    expect(writes.slice(-2)).toEqual([[0x00], [0x05, 220, 0]]);
+    expect(writes.slice(-3)).toEqual([[0x00], [0x07], [0x05, 220, 0]]);
   });
 
   it("puts the simulated grade back after a drop when ERG is off", async () => {
@@ -414,6 +425,70 @@ describe("SensorHub when a link dies", () => {
     expect(device.gatt.disconnect).toHaveBeenCalled();
     expect(device.connects).toBe(2);
     expect(hub.getState().links.trainer.status).toBe("connected");
-    expect(writes.slice(-2)).toEqual([[0x00], [0x05, 245, 0]]);
+    expect(writes.slice(-3)).toEqual([[0x00], [0x07], [0x05, 245, 0]]);
+  });
+
+  it("keeps a silent link the OS still holds and subscribes again, instead of dropping it", async () => {
+    const { device } = fakeTrainer();
+    const stillConnected = vi.fn(async () => true);
+    Object.assign(device.gatt, { stillConnected });
+    const hub = new SensorHub();
+    await hub.connect("trainer");
+    hub.checkSilence(Date.now() + SENSOR_SILENT_MS + 10);
+    await settle();
+    await settle();
+    expect(stillConnected).toHaveBeenCalled();
+    expect(device.gatt.disconnect).not.toHaveBeenCalled();
+    expect(device.connects).toBe(1);
+    expect(hub.getState().links.trainer.status).toBe("connected");
+  });
+
+  it("drops a silent link the OS says is gone", async () => {
+    const { device } = fakeTrainer();
+    Object.assign(device.gatt, { stillConnected: async () => false });
+    const hub = new SensorHub();
+    await hub.connect("trainer");
+    hub.checkSilence(Date.now() + SENSOR_SILENT_MS + 10);
+    await settle();
+    await settle();
+    expect(device.gatt.disconnect).toHaveBeenCalled();
+    expect(device.connects).toBe(2);
+  });
+});
+
+describe("SensorHub when the trainer refuses control", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    setSensorLog(() => undefined);
+  });
+
+  it("asks again and puts the target back, and logs why", async () => {
+    const { writes, refuse } = fakeTrainer();
+    const log: string[] = [];
+    setSensorLog((level, message) => log.push(`${level}: ${message}`));
+    const hub = new SensorHub();
+    await hub.connect("trainer");
+    refuse.control = 1;
+    vi.useFakeTimers();
+    await hub.setTargetPower(210);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hub.getState().trainerStatus).toBe("Trainer refused control. Trying again");
+    await vi.advanceTimersByTimeAsync(CONTROL_RETRY_MS + 10);
+    expect(writes.slice(-3)).toEqual([[0x00], [0x07], [0x05, 210, 0]]);
+    expect(hub.getState().trainerStatus).toBe("ERG 210 W");
+    expect(log.some((l) => l.startsWith("warn: Trainer answered request control: control not permitted"))).toBe(true);
+    expect(log.some((l) => l.includes("asking again in 3 s"))).toBe(true);
+  });
+
+  it("gives up after a few tries and says so", async () => {
+    const { refuse } = fakeTrainer();
+    const hub = new SensorHub();
+    await hub.connect("trainer");
+    refuse.control = 99;
+    vi.useFakeTimers();
+    await hub.setTargetPower(210);
+    await vi.advanceTimersByTimeAsync(CONTROL_RETRY_MS * 20);
+    expect(hub.getState().trainerStatus).toBe("Trainer refused control. Is another app controlling it?");
+    expect(refuse.control).toBeGreaterThan(90);
   });
 });

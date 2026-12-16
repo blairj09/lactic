@@ -19,14 +19,14 @@ export const DEVICE_KINDS: DeviceKind[] = [
     label: "Trainer",
     pick: "your KICKR",
     wake: "Spin the pedals so the trainer wakes up and starts advertising.",
-    request: { filters: [{ services: [GATT.service.fitnessMachine] }] },
+    request: { filters: [{ services: [GATT.service.fitnessMachine] }], optionalServices: [GATT.service.deviceInformation] },
   },
   {
     key: "powerMeter",
     label: "Power meter",
     pick: "your power meter",
     wake: "Turn the cranks a few times to wake the power meter.",
-    request: { filters: [{ services: [GATT.service.cyclingPower] }] },
+    request: { filters: [{ services: [GATT.service.cyclingPower] }], optionalServices: [GATT.service.deviceInformation] },
   },
   {
     key: "heartRate",

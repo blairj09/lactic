@@ -4,10 +4,13 @@
 // Health wakes the app.
 
 import { invoke } from "~/platform/native";
+import { getSetting, setSetting } from "~/settings/store";
+import { providePhoneSync } from "@/lib/phone-sync";
 import { revalidatePath } from "~/shims/next-cache";
 import { applySharedPrefs } from "~/settings/shared-prefs";
 import { syncKeys } from "./keys";
 import { phoneStatus, send } from "./plugin";
+import { within } from "./within";
 
 interface Outgoing {
   cursor: unknown;
@@ -26,8 +29,10 @@ interface Reply {
 
 export interface LinkState {
   running: boolean;
-  /** When the last round finished, and how it went. */
+  /** When the last try finished, and how it went. */
   at: number | null;
+  /** When a sync last went all the way through. */
+  ok: number | null;
   error: string | null;
   /** Rows brought in from the computer last time (a first sync can be thousands). */
   received: number;
@@ -35,7 +40,14 @@ export interface LinkState {
   keysError: string | null;
 }
 
-let state: LinkState = { running: false, at: null, error: null, received: 0, keysError: null };
+let state: LinkState = { running: false, at: null, ok: null, error: null, received: 0, keysError: null };
+/** Kept on this phone (sync.* settings never sync). */
+const LAST_OK = "sync.lastOk";
+void getSetting<number | null>(LAST_OK, null)
+  .then((ok) => {
+    if (ok && !state.ok) publish({ ok });
+  })
+  .catch(() => {});
 const listeners = new Set<(s: LinkState) => void>();
 const publish = (next: Partial<LinkState>) => {
   state = { ...state, ...next };
@@ -50,21 +62,27 @@ export function onLinkState(cb: (s: LinkState) => void) {
 
 let running: Promise<void> | null = null;
 
+// Every step has a time limit. A step that never answered (a request lost when the app went to the
+// background, a computer that vanished mid-reply) used to hold the sync open for good: the phone
+// showed Syncing… until it was quit, and every later sync joined the stuck one.
+const LOCAL_MS = 60_000;
+const SEND_S = 120;
+
 /** Syncs now (or joins the sync already running). */
 export function syncWithComputer(): Promise<void> {
   running ??= (async () => {
     publish({ running: true });
     let received = 0;
     try {
-      if (!(await phoneStatus()).paired) return;
+      if (!(await within(phoneStatus(), LOCAL_MS, "The iPhone app")).paired) return;
       let reached = false;
       let error: string | null = null;
       try {
         for (let round = 0; round < 500; round++) {
-          const out = await invoke<Outgoing>("sync_outgoing");
-          const reply = await send<Reply>("sync", { cursor: out.cursor, changes: out.changes }, 120);
+          const out = await within(invoke<Outgoing>("sync_outgoing"), LOCAL_MS, "Reading this iPhone's changes");
+          const reply = await within(send<Reply>("sync", { cursor: out.cursor, changes: out.changes }, SEND_S), SEND_S * 1000 + 60_000, "Your computer");
           reached = true;
-          received += await invoke<number>("sync_incoming", { upto: out.upto, reply });
+          received += await within(invoke<number>("sync_incoming", { upto: out.upto, reply }), LOCAL_MS, "Saving what your computer sent");
           if (!reply.more && !out.more) break;
         }
       } catch (e) {
@@ -76,13 +94,15 @@ export function syncWithComputer(): Promise<void> {
       let keysError = state.keysError;
       if (reached) {
         keysError = null;
-        const keys = await syncKeys().catch((e: unknown) => {
+        const keys = await within(syncKeys(), SEND_S * 1000, "Your computer's API keys").catch((e: unknown) => {
           keysError = message(e);
           return 0;
         });
         if (keys) window.dispatchEvent(new CustomEvent("lactic:settings", { detail: "secrets" }));
       }
-      publish({ at: Date.now(), error, received, keysError });
+      const at = Date.now();
+      if (!error) await setSetting(LAST_OK, at).catch(() => {});
+      publish({ at, ok: error ? state.ok : at, error, received, keysError });
     } catch (e) {
       publish({ at: Date.now(), error: message(e), received });
     } finally {
@@ -123,3 +143,12 @@ export function startLink(): () => void {
     document.removeEventListener("visibilitychange", onVisible);
   };
 }
+
+/** The phone's and the computer's addresses, when the last try failed because they're on different networks. */
+export function otherNetwork(error: string | null | undefined): { phone: string; computer: string } | null {
+  const m = error?.match(/different networks: the (?:iPhone|phone) is (\S+), the computer is (.+?)\. Join/);
+  return m ? { phone: m[1], computer: m[2] } : null;
+}
+
+// Today's "not synced since" banner on the phone.
+providePhoneSync((cb) => onLinkState((s) => cb({ ok: s.ok, error: s.running ? null : s.error, otherNetwork: Boolean(otherNetwork(s.error)) })));

@@ -17,6 +17,11 @@ vi.mock("./keys", () => ({ syncKeys: () => keys() }));
 vi.mock("~/platform/native", () => ({
   invoke: async (cmd: string) => (cmd === "sync_outgoing" ? { cursor: null, changes: [], upto: 0, more: false } : 5),
 }));
+const settings = new Map<string, unknown>();
+vi.mock("~/settings/store", () => ({
+  getSetting: async (k: string, d: unknown) => (settings.has(k) ? settings.get(k) : d),
+  setSetting: async (k: string, v: unknown) => void settings.set(k, v),
+}));
 vi.mock("~/settings/shared-prefs", () => ({ applySharedPrefs: async () => {} }));
 vi.mock("~/shims/next-cache", () => ({ revalidatePath: () => {} }));
 vi.stubGlobal("window", { dispatchEvent: () => true });
@@ -24,7 +29,7 @@ vi.stubGlobal("CustomEvent", class {
   constructor(public type: string, public init?: unknown) {}
 });
 
-import { onLinkState, syncWithComputer, type LinkState } from "./link";
+import { onLinkState, otherNetwork, syncWithComputer, type LinkState } from "./link";
 
 let last: LinkState;
 onLinkState((s) => (last = s));
@@ -63,5 +68,48 @@ describe("syncWithComputer", () => {
     await syncWithComputer();
     expect(tried).toBe(false);
     expect(last.running).toBe(false);
+  });
+
+  it("lets go of a sync whose request never comes back", async () => {
+    vi.useFakeTimers();
+    try {
+      syncReplies = [() => new Promise(() => {})];
+      const first = syncWithComputer();
+      await vi.advanceTimersByTimeAsync(181_000);
+      await first;
+      expect(last.running).toBe(false);
+      expect(last.error).toBe("Your computer didn't answer in 180 s");
+      // The next sync starts afresh rather than joining the stuck one.
+      syncReplies = [() => ({ cursor: null, changes: [], more: false, applied: 0, rejected: [] })];
+      await syncWithComputer();
+      expect(last.error).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the last sync that worked apart from the last try", async () => {
+    syncReplies = [() => ({ cursor: null, changes: [], more: false, applied: 0, rejected: [] })];
+    await syncWithComputer();
+    const ok = last.ok;
+    expect(ok).not.toBeNull();
+    expect(settings.get("sync.lastOk")).toBe(ok);
+    syncReplies = [];
+    await new Promise((r) => setTimeout(r, 5));
+    await syncWithComputer();
+    expect(last.error).toBe("no reply");
+    expect(last.ok).toBe(ok);
+    expect(last.at).not.toBe(ok);
+  });
+});
+
+describe("otherNetwork", () => {
+  it("reads the two addresses from the different-network error", () => {
+    const e =
+      "This iPhone and james-mbp (2) are on different networks: the iPhone is 192.168.1.14, the computer is james-mbp.local, 192.168.4.80. Join the iPhone to the same Wi-Fi as the computer (often two routers each make their own network), then try again.";
+    expect(otherNetwork(e)).toEqual({ phone: "192.168.1.14", computer: "james-mbp.local, 192.168.4.80" });
+    expect(otherNetwork("This phone and PC are on different networks: the phone is 10.0.0.2, the computer is 192.168.4.80. Join the phone…")).toEqual({ phone: "10.0.0.2", computer: "192.168.4.80" });
+    expect(otherNetwork("Can't reach the Mac")).toBeNull();
+    expect(otherNetwork(null)).toBeNull();
   });
 });

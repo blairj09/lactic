@@ -59,6 +59,9 @@ enum Direct {
     }
   }
 
+  /// How long a connection may take to open before that way counts as not there.
+  static let connectWithin: Double = 6
+
   /// One POST, closed after the answer. Returns the status and the body.
   static func post(to endpoint: NWEndpoint, path: String, body: Data, headers: [String: String], timeout: Double) async throws -> (Int, Data) {
     let conn = NWConnection(to: endpoint, using: parameters())
@@ -97,6 +100,12 @@ enum Direct {
         }
       }
       conn.start(queue: .global())
+      // A computer that isn't there never gets as far as ready: give up on it quickly so the
+      // next way gets its turn, rather than spending the whole time limit on it.
+      DispatchQueue.global().asyncAfter(deadline: .now() + min(timeout, connectWithin)) {
+        if case .ready = conn.state { return }
+        once.fire(.failure(URLError(.cannotConnectToHost)))
+      }
       DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { once.fire(.failure(URLError(.timedOut))) }
     }
   }
