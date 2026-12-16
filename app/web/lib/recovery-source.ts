@@ -19,6 +19,8 @@ export interface IphoneReads {
   readAt: string;
   /** True on the iPhone itself. */
   here: boolean;
+  /** On the computer, when the iPhone last synced, if that was long enough ago to say so (ISO). */
+  quietSince?: string | null;
 }
 
 const NONE: RecoverySetup = { picked: null, appleReceiving: false };

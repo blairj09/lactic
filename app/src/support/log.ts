@@ -13,7 +13,7 @@ export interface LogEvent {
 }
 
 const STORAGE = "lactic.activityLog";
-export const MAX_EVENTS = 300;
+export const MAX_EVENTS = 600;
 const MAX_MESSAGE = 300;
 
 let events: LogEvent[] | null = null;
@@ -59,9 +59,9 @@ export function logEvent(area: LogArea, level: LogEvent["level"], message: strin
   } catch {}
 }
 
-/** Newest last; filtered by area when given. */
-export function recentEvents({ area, limit = 40 }: { area?: LogArea; limit?: number } = {}): LogEvent[] {
-  const list = load().filter((e) => !area || e.area === area);
+/** Newest last; filtered by area when given, or leaving one out. */
+export function recentEvents({ area, except, limit = 40 }: { area?: LogArea; except?: LogArea; limit?: number } = {}): LogEvent[] {
+  const list = load().filter((e) => (!area || e.area === area) && e.area !== except);
   return list.slice(-limit);
 }
 

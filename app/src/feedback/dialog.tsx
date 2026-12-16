@@ -8,8 +8,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { button, Result, Segmented } from "@/components/ui";
 import { checkApp } from "~/support/tools";
+import { MAX_EVENTS, recentEvents } from "~/support/log";
 import { appInfo, openExternal } from "~/platform/native";
-import { buildIssue, diagnosticsText, githubBody, githubIssueUrl, KINDS, MAX_MESSAGE, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOTS, RELAY_URL, relayPayload, systemLine, type FeedbackKind, type Screenshot, type SystemInfo } from "./report";
+import { buildIssue, checkFile, diagnosticsText, githubBody, githubIssueUrl, KINDS, MAX_MESSAGE, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOTS, RELAY_URL, relayPayload, systemLine, type FeedbackKind, type Screenshot, type SystemInfo } from "./report";
 
 import { Annotate, drawMarks, type Mark } from "./annotate";
 import { captureScreen, FEEDBACK_UI } from "./capture";
@@ -200,6 +201,22 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
+  /** Saves the app check and the whole activity log, for help by email or on a forum. */
+  async function saveCheck() {
+    setNote(null);
+    try {
+      const text = diagnostics ?? diagnosticsText(await checkApp("all"));
+      if (diagnostics === null) setDiagnostics(text);
+      const log = recentEvents({ limit: MAX_EVENTS }).map((e) => `${e.at} ${e.area} ${e.level}: ${e.message}`);
+      const file = checkFile(system ?? { version: "unknown", os: "unknown", arch: "" }, text, log);
+      const { saveBytes } = await import("~/data/export");
+      const to = await saveBytes(`Lactic app check ${new Date().toISOString().slice(0, 10)}.txt`, new TextEncoder().encode(file), { name: "Text", extensions: ["txt"] });
+      if (to) setNote(`Saved to ${to}.`);
+    } catch (e) {
+      setNote(`Couldn't save it: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
   async function openGithub() {
     const { url, trimmed } = githubIssueUrl(githubBody(buildIssue(input()), shots.length));
     if (trimmed && diagnostics) {
@@ -344,9 +361,14 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
                   <span className="text-muted">Your paired gear, connections and recent activity, so we can see what went wrong. No keys or passwords.</span>
                 </span>
               </label>
-              <button type="button" className={button.ghost} onClick={() => setShowCheck((v) => !v)}>
-                {showCheck ? "Hide the app check" : "See what's in it"}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={button.ghost} onClick={() => setShowCheck((v) => !v)}>
+                  {showCheck ? "Hide the app check" : "See what's in it"}
+                </button>
+                <button type="button" className={button.ghost} onClick={() => void saveCheck()} title="Saves the app check and full activity log as a text file you can attach anywhere">
+                  Save to a file
+                </button>
+              </div>
               {showCheck && (
                 <pre className="max-h-56 overflow-auto rounded-md border border-line bg-surface p-3 text-xs whitespace-pre-wrap text-muted">{diagnostics ?? "Checking…"}</pre>
               )}

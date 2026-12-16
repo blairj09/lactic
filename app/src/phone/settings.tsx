@@ -13,7 +13,7 @@ import { getSetting, setSetting } from "~/settings/store";
 import { connectHealth, healthError, syncPhoneHealth, WRITE_RIDES } from "./health";
 import { readNotices, saveNotices, type NoticeSettings } from "./notices";
 import { updateWidget, WIDGET_STATUS, type WidgetStatus } from "./widget";
-import { onLinkState, resetLink, syncWithComputer, type LinkState } from "./link";
+import { onLinkState, otherNetwork, resetLink, syncWithComputer, type LinkState } from "./link";
 import { pair, phoneStatus, readable, send, unpair, type PhoneStatus } from "./plugin";
 
 interface Device {
@@ -28,6 +28,7 @@ interface ComputerStatus {
   listening: boolean;
   port: number | null;
   computer: string;
+  hosts?: string[];
 }
 
 interface Offer {
@@ -46,6 +47,12 @@ export function ago(ms: number | null | undefined): string {
   if (h < 36) return `${h} h ago`;
   return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
+
+/** A paired phone that hasn't synced for this long is worth a look: it usually syncs every few minutes while open. */
+export const QUIET_MS = 3 * 3600_000;
+export const quiet = (lastSeen: number | null | undefined) => Boolean(lastSeen && Date.now() - lastSeen > QUIET_MS);
+/** The computer's first IPv4 address, the one a phone's Wi-Fi address should look like. */
+export const ipv4 = (hosts: string[] | undefined) => hosts?.find((h) => /^\d+\.\d+\.\d+\.\d+$/.test(h)) ?? null;
 
 /** Where to get the iPhone app while it's in beta. */
 const IPHONE_BETA = "https://testflight.apple.com/join/nDjt8pAG";
@@ -127,9 +134,18 @@ export function PairPhone({ first = false }: { first?: boolean } = {}) {
         <ul className="divide-y divide-line rounded-md border border-line">
           {status.devices.map((d) => (
             <li key={d.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{d.name}</p>
-                <p className="text-sm text-muted">Last synced {ago(d.lastSeen)}</p>
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="truncate text-sm font-medium">{d.name}</p>
+                  {quiet(d.lastSeen) && <Pill tone="warning">Last synced {ago(d.lastSeen)}</Pill>}
+                </div>
+                {quiet(d.lastSeen) ? (
+                  <p className="text-sm text-muted">
+                    Check the phone is on this {os() === "macos" ? "Mac" : "computer"}&apos;s Wi-Fi{ipv4(status.hosts) ? ` (${ipv4(status.hosts)})` : ""}, then open Lactic on it.
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted">Last synced {ago(d.lastSeen)}</p>
+                )}
               </div>
               <button type="button" className={button.small} onClick={() => void forget(d)}>
                 Unpair
@@ -327,14 +343,19 @@ export function ComputerLink() {
     <div className="space-y-3 sm:col-span-2">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm font-medium">{status.paired.computer}</p>
-        {link?.running ? <Pill>Syncing…</Pill> : link?.error ? <Pill tone="warning">Not reachable</Pill> : <Pill tone="positive">Paired</Pill>}
+        {link?.running ? <Pill>Syncing…</Pill> : link?.error ? <Pill tone="warning">Not syncing</Pill> : <Pill tone="positive">Paired</Pill>}
       </div>
       <p className="text-sm text-muted">
-        {link?.error ??
-          (os() === "android"
-            ? `Last synced ${ago(link?.at ?? status.paired.lastSentAt)}. Your computer keeps the main copy; this phone syncs with it over Wi-Fi when they're on the same network and Lactic is open on both.`
-            : `Last synced ${ago(link?.at ?? status.paired.lastSentAt)}. Your computer keeps the main copy; this iPhone syncs with it directly when they're near each other, and through iCloud when they're apart, whenever Lactic is open on both.`)}
+        Last synced {at(link?.ok ?? status.paired.lastSentAt)}.{link?.error && link.at ? ` Tried ${at(link.at)}.` : ""}
       </p>
+      {link?.error && <SyncTrouble error={link.error} />}
+      {!link?.error && (
+        <p className="text-sm text-muted">
+          {os() === "android"
+            ? "Your computer keeps the main copy; this phone syncs with it over Wi-Fi when they're on the same network and Lactic is open on both."
+            : "Your computer keeps the main copy; this iPhone syncs with it directly when they're near each other, and through iCloud when they're apart, whenever Lactic is open on both."}
+        </p>
+      )}
       {link?.keysError && !link.error && (
         <p className="text-sm text-warning" role="status">
           API keys didn&apos;t come across: {link.keysError}
@@ -345,12 +366,39 @@ export function ComputerLink() {
       </p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button.secondary} disabled={link?.running} onClick={() => void syncWithComputer()}>
-          Sync now
+          {link?.error ? "Try again" : "Sync now"}
         </button>
         <button type="button" className={button.ghost} onClick={() => void forget()}>
           Unpair
         </button>
       </div>
+    </div>
+  );
+}
+
+/** A time today ("2:13 PM"), or a day and time before today. */
+function at(ms: number | null | undefined): string {
+  if (!ms) return "never";
+  const d = new Date(ms);
+  const today = d.toDateString() === new Date().toDateString();
+  return d.toLocaleString(undefined, today ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+/** Why the last sync failed, with what to do when the phone and computer are on different networks. */
+export function SyncTrouble({ error }: { error: string }) {
+  const net = otherNetwork(error);
+  if (!net) return <p className="text-sm text-negative">{error}</p>;
+  const computer = net.computer.split(", ").filter((h) => /^\d/.test(h)).join(", ") || net.computer;
+  return (
+    <div className="space-y-2 text-sm">
+      <p className="text-negative">This {phoneWord()} is on a different Wi-Fi from your computer.</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+        <dt className="text-muted">{phoneWord() === "iPhone" ? "iPhone" : "Phone"}</dt>
+        <dd className="num">{net.phone}</dd>
+        <dt className="text-muted">Computer</dt>
+        <dd className="num">{computer}</dd>
+      </dl>
+      <p className="text-muted">Join the {phoneWord()} to the computer&apos;s Wi-Fi. A modem and a mesh system (like eero) often make two networks; putting the mesh in bridge mode makes them one.</p>
     </div>
   );
 }

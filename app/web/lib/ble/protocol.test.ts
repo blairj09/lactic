@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  describeControlResponse,
+  parseMachineStatus,
+  shortUuid,
   ControlOp,
   controlPoint,
   crankCadence,
@@ -79,5 +82,25 @@ describe("cycling power", () => {
     const current = { watts: 0, cumulativeCrankRevolutions: 1, lastCrankEventTime: (65000 + 1280) % 65536 };
     expect(crankCadence(previous, current)).toBeCloseTo(96);
     expect(crankCadence(current, current)).toBeNull();
+  });
+});
+
+describe("connection log words", () => {
+  it("names control point answers", () => {
+    expect(describeControlResponse({ request: 0x00, result: 0x05, succeeded: false })).toBe("request control: control not permitted");
+    expect(describeControlResponse({ request: 0x07, result: 0x02, succeeded: false })).toBe("start: not supported");
+    expect(describeControlResponse({ request: 0x42, result: 0x09, succeeded: false })).toBe("op 0x42: result 0x09");
+  });
+
+  it("reads machine status", () => {
+    expect(parseMachineStatus([0xff])).toEqual({ op: 0xff, name: "control permission lost" });
+    expect(parseMachineStatus([0x02, 0x01])).toEqual({ op: 0x02, name: "stopped or paused" });
+    expect(parseMachineStatus([])).toBeNull();
+  });
+
+  it("shortens standard service UUIDs only", () => {
+    expect(shortUuid("00001826-0000-1000-8000-00805f9b34fb")).toBe("1826");
+    expect(shortUuid(0x180a)).toBe("180a");
+    expect(shortUuid("6E40FEC1-B5A3-F393-E0A9-E50E24DCCA9E")).toBe("6e40fec1-b5a3-f393-e0a9-e50e24dcca9e");
   });
 });

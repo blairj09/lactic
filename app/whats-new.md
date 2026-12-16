@@ -10,6 +10,12 @@ Write for riders: what they can now do or what works better, one short line each
 - Export a ride with an optional Garmin device identity for Garmin Connect.
 - Ride a virtual road from a course file, saved event or generated hills, with ERG targets during a workout or grade resistance on a free ride. Choose to stop, loop or reverse at the end.
 - Distance on rides you ride in Lactic now shows as virtual, and stays out of Apple Health.
+- Trainers that refuse control after a dropout (some older Tacx trainers do) are asked again and put back on your target, and a trainer that goes quiet while you're not pedaling is no longer disconnected.
+- The app check you can attach to feedback now includes a detailed Bluetooth log: connects, drops, retries and what your trainer answered.
+- Send feedback can save the app check and full activity log to a file, for help by email or on a forum.
+- Phone sync no longer gets stuck on Syncing…: a try that gets no answer now stops, says why and lets you sync again, and big batches of changes from the phone are no longer turned away.
+- When your phone can't sync, it says why: Settings → Phone shows when it last synced and spots a phone on a different Wi-Fi from your computer, Today on the phone flags it, and the computer's Recovery card says when the phone last synced.
+- iPhone syncs through iCloud (when it can't reach your computer directly) now carry on across tries instead of starting over, so a slow iCloud no longer stops them finishing.
 
 ## 0.3.12
 

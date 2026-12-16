@@ -10,6 +10,7 @@ import { getSetting, setSetting } from "~/settings/store";
 import { revalidatePath } from "~/shims/next-cache";
 import { logEvent } from "~/support/log";
 import { os, phoneHealthName } from "~/platform/native";
+import { within } from "./within";
 import { ackPending, authorizeHealth, phoneStatus, readHealth, removeDuplicateWorkouts, saveWeighIn, saveWorkout, takePending } from "./plugin";
 
 // Device-local settings ("phone." never syncs).
@@ -76,14 +77,7 @@ export function askHealth(): Promise<{ granted: boolean }> {
   return asking;
 }
 
-/** `p`, or an error once `ms` pass without an answer. */
-export function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${what} didn't answer in ${Math.round(ms / 1000)} s`)), ms);
-  });
-  return Promise.race([p, late]).finally(() => clearTimeout(timer));
-}
+export { within };
 
 let running: Promise<string | null> | null = null;
 let lastError: string | null = null;

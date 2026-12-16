@@ -184,7 +184,9 @@ export default function Morning({ day, recovery, weighedToday = false, brief, to
               {recovery.source?.iphone
                 ? recovery.source.iphone.here
                   ? `Waiting for last night in Health. Lactic last read it at ${clock(recovery.source.iphone.readAt)}.`
-                  : `Waiting for last night from your iPhone. It last read Health at ${clock(recovery.source.iphone.readAt)}.`
+                  : recovery.source.iphone.quietSince
+                    ? `Waiting for last night from your iPhone. It hasn't synced since ${clock(recovery.source.iphone.quietSince)}: check it's on this computer's Wi-Fi.`
+                    : `Waiting for last night from your iPhone. It last read Health at ${clock(recovery.source.iphone.readAt)}.`
                 : `Waiting for last night from ${recovery.source?.name ?? "Apple Health"}.`}
             </p>
           ) : (
