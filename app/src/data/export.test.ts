@@ -1,12 +1,15 @@
 // The export: a ride's FIT file reads back, and the zip holds every ride, the CSV and the tables
 // without any key.
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
 
 const store = new Map<string, string>();
+const session = new Map<string, string>();
+vi.mock("~/demo/flag", () => ({ isDemo: true }));
 Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) },
   window: Object.assign(new EventTarget(), { dispatchEvent: () => true }),
+  sessionStorage: { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => void session.set(k, v) },
 });
 
 const { openSqlJs } = await import("~/db/sqljs");
@@ -14,7 +17,8 @@ const { setSql } = await import("~/db/sql");
 const { migrate } = await import("~/db/migrate");
 const { localClient } = await import("~/db/supabase-client");
 const { decodeFit } = await import("@/lib/fit/decode");
-const { exportEverything, rideFit, safeName } = await import("./export");
+const { exportEverything, rideFit, rideFitWithDefaults, safeName } = await import("./export");
+const { getFitExportSettings, saveFitExportSettings } = await import("./fit-export-settings");
 
 const ID = "11111111-1111-4111-8111-111111111111";
 
@@ -29,6 +33,23 @@ beforeAll(async () => {
 });
 
 describe("export", () => {
+  it("stores Garmin export defaults and keeps Lactic as the initial default", async () => {
+    expect(await getFitExportSettings()).toEqual({ enabled: false, product: 3122, unitId: "" });
+    await saveFitExportSettings({ enabled: true, product: 4062, unitId: "1234567890" });
+    expect(await getFitExportSettings()).toEqual({ enabled: true, product: 4062, unitId: "1234567890" });
+    expect(decodeFit((await rideFitWithDefaults(ID))!.bytes)).toMatchObject({ manufacturer: 1, product: 4062, serialNumber: 1234567890 });
+    await expect(saveFitExportSettings({ enabled: true, product: 4062, unitId: "0" })).rejects.toThrow();
+    await saveFitExportSettings({ enabled: false, product: 3122, unitId: "" });
+    expect(decodeFit((await rideFitWithDefaults(ID))!.bytes).manufacturer).toBe(255);
+  });
+
+  it("restores demo export settings after the demo database is reset", async () => {
+    await saveFitExportSettings({ enabled: true, product: 4062, unitId: "1234567890" });
+    const { sql } = await import("~/db/sql");
+    await sql().execute("DELETE FROM app_settings WHERE key = ?", ["fit.garmin"]);
+    expect(await getFitExportSettings()).toEqual({ enabled: true, product: 4062, unitId: "1234567890" });
+    await saveFitExportSettings({ enabled: false, product: 3122, unitId: "" });
+  });
   it("writes one ride as a FIT file at its stored resolution", async () => {
     const file = await rideFit(ID);
     expect(file?.name).toBe("2026-11-01 Sweet spot 3x10.fit");
@@ -36,6 +57,14 @@ describe("export", () => {
     expect(fit.records).toHaveLength(4);
     expect(fit.totalTimerSeconds).toBe(20);
     expect(fit.records[3].power).toBe(210);
+  });
+
+  it("applies Garmin identity to a requested ride export", async () => {
+    const normal = decodeFit((await rideFit(ID))!.bytes);
+    const garmin = decodeFit((await rideFit(ID, { product: 3122, unitId: 1234567890 }))!.bytes);
+    expect(normal.manufacturer).toBe(255);
+    expect(garmin).toMatchObject({ manufacturer: 1, product: 3122, serialNumber: 1234567890 });
+    expect(garmin.records).toEqual(normal.records);
   });
 
   it("zips every ride with samples, a CSV of all rides and every table, without keys", async () => {

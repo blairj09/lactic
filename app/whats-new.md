@@ -13,6 +13,7 @@ Write for riders: what they can now do or what works better, one short line each
 - Phone sync no longer gets stuck on Syncing…: a try that gets no answer now stops, says why and lets you sync again, and big batches of changes from the phone are no longer turned away.
 - When your phone can't sync, it says why: Settings → Phone shows when it last synced and spots a phone on a different Wi-Fi from your computer, Today on the phone flags it, and the computer's Recovery card says when the phone last synced.
 - iPhone syncs through iCloud (when it can't reach your computer directly) now carry on across tries instead of starting over, so a slow iCloud no longer stops them finishing.
+- Export a ride with an optional Garmin device identity for Garmin Connect.
 
 ## 0.3.12
 

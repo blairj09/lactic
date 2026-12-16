@@ -51,6 +51,7 @@ const ALIASES: Record<string, SectionId> = {
   strava: "connections",
   intervals: "connections",
   import: "connections",
+  "fit-export": "connections",
   tour: "help",
   feedback: "help",
   about: "help",
