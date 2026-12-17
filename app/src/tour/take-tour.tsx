@@ -11,9 +11,10 @@ export function TakeTour() {
     <button
       type="button"
       className={button.secondary}
-      onClick={() => {
+      // Option-click opens on the first-open welcome card, for testing it on a set-up install.
+      onClick={(e) => {
         navigate("/");
-        startTour(FIRST_STOP);
+        startTour(e.altKey ? 0 : FIRST_STOP);
       }}
     >
       Take the tour
