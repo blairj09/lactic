@@ -271,6 +271,11 @@ h1 { font-size: clamp(44px, 7.4vw, 104px); line-height: 0.94; letter-spacing: -0
 /* Footer */
 .site-footer .wrap { padding-block: 32px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); }
 .site-footer .footer-legal { flex-basis: 100%; font-size: 12px; }
+/* Maker's credit in James Blair's brand colours: citron block, ink text and head mark */
+.site-footer .made-by { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; background: #e8ed62; color: #24251f; font-size: 13px; font-weight: 600; text-decoration: none; transition: background .18s ease; }
+.site-footer .made-by:hover { background: #d5db50; }
+.site-footer .made-by:focus-visible { outline: 3px solid #24251f; outline-offset: 3px; }
+.made-by-mark { width: 22px; height: 24px; flex-shrink: 0; background: currentColor; -webkit-mask: url(/img/james-blair-mark.svg) center / contain no-repeat; mask: url(/img/james-blair-mark.svg) center / contain no-repeat; }
 
 /* Download popup */
 .dl-dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); border: 0; border-radius: 16px; padding: 28px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 64px rgba(13, 17, 23, 0.28); }

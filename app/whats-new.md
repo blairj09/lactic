@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- New riders get a one-minute tour of each screen after setup, on the computer and on the phone. It's shorter now, and Settings → Getting started still has it.
 - When Coach (or Claude) suggests several changes at once, like a week of races, Apply all adds them in one go, and one Undo takes them all back.
 - Export a ride with an optional Garmin device identity for Garmin Connect.
 - Connect Garmin Connect in Settings → Connections and rides you record upload there on their own, named after the workout instead of Garmin's default "Indoor Ride". You can upload them as your Garmin device, and send earlier rides from their ride page. It uses the same sign-in as Garmin's own app, so Garmin may break it.

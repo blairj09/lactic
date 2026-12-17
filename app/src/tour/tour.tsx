@@ -11,7 +11,9 @@ import { createClient } from "~/db/supabase-client";
 import { FIRST_STOP, stepsFor } from "./steps";
 import { features } from "@/lib/features";
 import { getSetting } from "~/settings/store";
-import { endTour, goToStep, startTour, TOUR_DONE, useTourStep } from "./store";
+import { endTour, goToStep, startTour, tourDoneKey, useTourStep } from "./store";
+import { MarkTile } from "~/app/brand";
+import { isPhone } from "~/platform/native";
 
 interface Gap {
   label: string;
@@ -102,14 +104,15 @@ export function Tour() {
   const at = useTourStep();
   const mode = useCoachMode();
   const navigate = useNavigate();
-  const steps = stepsFor(mode, features());
+  const phone = isPhone();
+  const steps = stepsFor(mode, features(), phone);
   const step = at === null ? null : steps[Math.min(at, steps.length - 1)];
   const rect = useTarget(step?.target, at);
   const gaps = useSetupGaps(step?.id === "settings", mode);
 
-  // Until it's finished or skipped once, the tour picks up again when Lactic opens.
+  // Offered on first open; until it's finished or turned down, the offer comes back when Lactic opens.
   useEffect(() => {
-    void getSetting(TOUR_DONE, false).then((seen) => {
+    void getSetting(tourDoneKey(), false).then((seen) => {
       if (!seen) startTour();
     });
   }, []);
@@ -136,16 +139,22 @@ export function Tour() {
   const first = index === 0;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const width = Math.min(CARD_WIDTH, vw - 32);
-  const left = rect ? Math.max(16, Math.min(rect.left + rect.width / 2 - width / 2, vw - width - 16)) : 0;
+  // On a phone the card spans the screen, and sits at the bottom where a thumb reaches it.
+  const width = phone ? vw - 24 : Math.min(CARD_WIDTH, vw - 32);
+  const left = phone ? 12 : rect ? Math.max(16, Math.min(rect.left + rect.width / 2 - width / 2, vw - width - 16)) : 0;
+  const bottomSheet: React.CSSProperties = { bottom: "calc(16px + env(safe-area-inset-bottom))", left, width };
   // Below the part if there's room, else above it, else in the corner over it.
   const cardStyle: React.CSSProperties = !rect
-    ? { top: "50%", left: "50%", transform: "translate(-50%, -50%)", width: Math.min(CARD_WIDTH + 40, vw - 32) }
+    ? phone
+      ? bottomSheet
+      : { top: "50%", left: "50%", transform: "translate(-50%, -50%)", width: Math.min(CARD_WIDTH + 40, vw - 32) }
     : vh - rect.bottom >= CARD_ROOM
       ? { top: rect.bottom + PAD + 12, left, width }
       : rect.top - NAV_HEIGHT >= CARD_ROOM
         ? { bottom: vh - rect.top + PAD + 12, left, width }
-        : { bottom: 24, right: 24, width };
+        : phone
+          ? bottomSheet
+          : { bottom: 24, right: 24, width };
 
   const openSection = (section: string) => {
     void endTour();
@@ -164,7 +173,8 @@ export function Tour() {
       ) : (
         <div aria-hidden className="absolute inset-0 bg-black/55" />
       )}
-      <div className="absolute space-y-4 rounded-xl border border-line bg-surface p-5 shadow-2xl transition-all duration-300" style={cardStyle}>
+      <div className={`absolute space-y-4 border border-line bg-surface p-5 shadow-2xl transition-all duration-300 ${phone && (first || !rect) ? "rounded-2xl" : "rounded-xl"}`} style={cardStyle}>
+        {first && <MarkTile size={40} />}
         <div className="space-y-1.5">
           {!first && (
             <p className="num text-xs text-faint">
@@ -195,7 +205,7 @@ export function Tour() {
             <span />
           ) : (
             <button type="button" className={button.ghost} onClick={() => void endTour()}>
-              Skip tour
+              {first ? "Not now" : "Skip"}
             </button>
           )}
           <div className="flex items-center gap-2">
@@ -211,7 +221,7 @@ export function Tour() {
               </button>
             ) : (
               <button type="button" className={button.smallPrimary} onClick={() => goToStep(index + 1)} autoFocus>
-                {first ? "Show me" : "Next"}
+                {first ? "Take the tour" : "Next"}
               </button>
             )}
           </div>
