@@ -13,42 +13,67 @@ export interface TourStep {
   body: string;
   /** Only shown for some coach modes. */
   coach?: CoachMode[];
+  /** Left out on phones, where the Ride screen is laid out for the bike. */
+  computerOnly?: boolean;
 }
 
 export const TOUR_STEPS: TourStep[] = [
   {
     id: "hello",
     route: "/",
-    title: "A quick look around",
-    body: "What each screen is for, then what you'll see on the bike.",
+    title: "Welcome to Lactic",
+    body: "A one-minute look at each screen?",
   },
   {
     id: "today",
     route: "/",
     target: "today",
     title: "Today",
-    body: "Your morning check-in, today's workout, your form and your last ride. After you ride, it shows how it compared with the plan.",
+    body: "Today's workout, recovery and how you're trending.",
   },
   {
     id: "plan",
     route: "/plan",
     target: "plan",
     title: "Plan",
-    body: "Your plan week by week, with a fitness forecast. Click a day to change it, or drag it to another day. Add events and breaks in Setup.",
+    body: "Your weeks and a fitness forecast. Drag a day to move it.",
+  },
+  {
+    id: "ride",
+    route: "/ride",
+    target: "ride",
+    title: "Ride",
+    body: "Lactic sets the trainer, so you just pedal. Zwift can stay open for the game.",
+  },
+  {
+    id: "ride-pick",
+    route: "/ride",
+    target: "ride-pick",
+    computerOnly: true,
+    title: "What to ride",
+    body: "Today's workout first, or pick from 202.",
+  },
+  {
+    id: "ride-overlay",
+    route: "/ride",
+    target: "ride-overlay",
+    computerOnly: true,
+    title: "Overlay",
+    body: "A small window that stays on top of other apps.",
   },
   {
     id: "progress",
     route: "/progress",
     target: "progress",
     title: "Progress",
-    body: "Trends shows fitness, power curve and profile over any range. Rides has every ride on a calendar or as a list; open one for its charts and map.",
+    body: "Fitness, power curve and every ride.",
   },
   {
     id: "health",
     route: "/health",
     target: "health",
     title: "Health",
-    body: "Recovery, sleep, HRV, resting heart rate and weight. Click any of them for its history.",
+    body: "Sleep, HRV and weight over time.",
   },
   {
     id: "coach",
@@ -56,7 +81,7 @@ export const TOUR_STEPS: TourStep[] = [
     target: "coach",
     coach: ["builtin"],
     title: "Coach",
-    body: "Ask about your training or for changes. It reads your numbers and suggests changes for you to apply or dismiss. ⌘K opens it anywhere.",
+    body: "Ask anything. Suggested changes wait for your OK.",
   },
   {
     id: "coach-external",
@@ -64,80 +89,26 @@ export const TOUR_STEPS: TourStep[] = [
     target: "coach",
     coach: ["external"],
     title: "Your AI coach",
-    body: "You coach through your own AI app, like Claude: chat with it there and it reads your training from Lactic. Changes it suggests show up here to apply or dismiss. Click this (or ⌘K) to see if it's connected and what to ask.",
+    body: "Chat in your own AI app, like Claude. Its suggested changes wait for your OK in Lactic.",
   },
   {
     id: "settings",
     route: "/settings",
     target: "settings",
     title: "Settings",
-    body: "Your profile and zones, the coach, connections, Bluetooth gear and backups.",
-  },
-  {
-    id: "feedback",
-    route: "/",
-    target: "feedback",
-    title: "Send feedback",
-    body: "Found a problem or have an idea? Write a note, press Include screenshot to circle what you mean, and Send. It goes straight to the developer.",
-  },
-  {
-    id: "ride",
-    route: "/",
-    target: "ride",
-    title: "Ride",
-    body: "On the bike, press Ride. Here's what you'll see.",
-  },
-  {
-    id: "ride-gear",
-    route: "/ride",
-    target: "ride-gear",
-    title: "Your gear",
-    body: "Trainer, power meter and heart rate. Paired gear reconnects on its own.",
-  },
-  {
-    id: "ride-pick",
-    route: "/ride",
-    target: "ride-pick",
-    title: "What to ride",
-    body: "Today's workout comes first. Or pick another, import a workout file, or free ride at one ERG target.",
-  },
-  {
-    id: "ride-player",
-    route: "/ride",
-    target: "ride-player",
-    title: "The workout",
-    body: "Time left, power against the target, heart rate and cadence. Lactic sets the trainer's resistance, so you just pedal. Open overlay for a small window that stays on top of other apps, like Zwift or a video.",
-  },
-  {
-    id: "ride-editor",
-    route: "/ride",
-    target: "ride-editor",
-    title: "Change the workout",
-    body: "Adjust any interval, even mid-ride, and save it to My workouts.",
-  },
-  {
-    id: "ride-outside",
-    route: "/ride",
-    target: "ride-outside",
-    title: "Ride it outside",
-    body: "Send the workout to your bike computer through intervals.icu.",
-  },
-  {
-    id: "ride-setup",
-    route: "/ride",
-    target: "ride-setup",
-    title: "Ride setup",
-    body: "Auto-start, the overlay, power source and this ride's FTP. With Zwift open, pair Zwift for power, cadence and heart rate only, so Lactic keeps control of the trainer.",
+    body: "Gear, connections, coach and backups.",
   },
 ];
 
-/** The stops for this coach mode, without Health when the rider tracks neither recovery nor weight. */
-/** The first real stop, past the "A quick look around" card: for when the rider just asked for the tour. */
+/** The first real stop, past the welcome card: for when the rider just asked for the tour. */
 export const FIRST_STOP = 1;
 
-export const stepsFor = (mode: CoachMode, tracking: Features = ALL_FEATURES) =>
-  TOUR_STEPS.filter((s) => (!s.coach || s.coach.includes(mode)) && (s.id !== "health" || hasHealth(tracking))).map((s) =>
+/** The stops for this coach mode and device, without Health when the rider tracks neither recovery nor weight. */
+export const stepsFor = (mode: CoachMode, tracking: Features = ALL_FEATURES, phone = false) =>
+  TOUR_STEPS.filter(
+    (s) => (!s.coach || s.coach.includes(mode)) && (s.id !== "health" || hasHealth(tracking)) && !(phone && s.computerOnly),
+  ).map((s) =>
     s.id === "health" && !(tracking.recovery && tracking.weight)
-      ? { ...s, body: tracking.recovery ? "Recovery, sleep, HRV and resting heart rate. Click any of them for its history." : "Your weight and body fat over time, and weighing in." }
+      ? { ...s, body: tracking.recovery ? "Sleep, HRV and resting heart rate over time." : "Your weight over time." }
       : s,
   );
