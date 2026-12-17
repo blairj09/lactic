@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- New riders get a one-minute tour of each screen after setup, on the computer and on the phone. It's shorter now, and Settings → Getting started still has it.
 - When Coach (or Claude) suggests several changes at once, like a week of races, Apply all adds them in one go, and one Undo takes them all back.
 - Export a ride with an optional Garmin device identity for Garmin Connect.
 - Trainers that refuse control after a dropout (some older Tacx trainers do) are asked again and put back on your target, and a trainer that goes quiet while you're not pedaling is no longer disconnected.
