@@ -43,7 +43,7 @@ export const TOUR_STEPS: TourStep[] = [
     route: "/ride",
     target: "ride",
     title: "Ride",
-    body: "Lactic sets the trainer, so you just pedal. Zwift can stay open for the game.",
+    body: "Lactic sets the trainer, so you just pedal.",
   },
   {
     id: "ride-pick",
@@ -51,7 +51,7 @@ export const TOUR_STEPS: TourStep[] = [
     target: "ride-pick",
     computerOnly: true,
     title: "What to ride",
-    body: "Today's workout first, or pick from 202.",
+    body: "Today's workout first, or choose from a growing library of workouts.",
   },
   {
     id: "ride-overlay",
