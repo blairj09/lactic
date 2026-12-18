@@ -59,3 +59,12 @@ pub fn keys_read() -> Result<Option<String>, String> {
 pub fn keys_write(text: Option<&str>) -> Result<(), String> {
     android::run("keysWrite", serde_json::json!({ "text": text })).map(|_| ())
 }
+
+/// Android: a course file shared into the app (RouteFile.kt), once: its name and bytes (base64).
+#[cfg(target_os = "android")]
+pub fn route_file_take() -> Result<Option<(String, String)>, String> {
+    let reply = android::run("routeFileTake", serde_json::json!({}))?;
+    let name = reply.get("name").and_then(|v| v.as_str());
+    let data = reply.get("data").and_then(|v| v.as_str());
+    Ok(name.zip(data).map(|(n, d)| (n.to_string(), d.to_string())))
+}

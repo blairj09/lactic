@@ -44,6 +44,7 @@ export const RECORDED = new Set([
   "plan_weeks",
   "event_courses",
   "custom_workouts",
+  "virtual_routes",
   "workout_favorites",
   "layouts",
   "coach_memory",

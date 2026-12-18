@@ -82,6 +82,35 @@
             </intent-filter>
         </activity>
 
+        <!-- Share or Open with for a GPX, TCX or FIT file: rides it as a virtual route (RouteFile.kt).
+             Apps label course files inconsistently, so generic types are listed too; anything that
+             isn't a course is turned down once read. -->
+        <activity
+            android:name="fit.lactic.phone.RouteFileActivity"
+            android:exported="true"
+            android:label="Ride in Lactic"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/gpx+xml" />
+                <data android:mimeType="application/gpx" />
+                <data android:mimeType="application/vnd.garmin.tcx+xml" />
+                <data android:mimeType="application/vnd.ant.fit" />
+                <data android:mimeType="application/fit" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="text/xml" />
+            </intent-filter>
+        </activity>
+
         <!-- The Extend and End buttons on the end-of-workout notification. -->
         <receiver android:name="fit.lactic.phone.RideEndReceiver" android:exported="false" />
 

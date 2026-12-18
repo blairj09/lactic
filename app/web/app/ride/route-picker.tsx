@@ -6,7 +6,8 @@
 // or holds a workout's targets while the route sets the speed and the map.
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { isPhone } from "~/platform/native";
 import { Segmented, button } from "@/components/ui";
 import { climbParts, lastPart, ownPart, profileLine, wholeRoute, type RouteCourse, type RouteFinish, type RoutePart } from "@/lib/engine/course/route-plan";
 import { M_PER_MILE, distanceIn, distanceUnit, elevationIn, elevationUnit, type UnitSystem } from "@/lib/units";
@@ -14,8 +15,8 @@ import { M_PER_MILE, distanceIn, distanceUnit, elevationIn, elevationUnit, type 
 export interface RouteChoice {
   id: string;
   name: string;
-  /** Event course, made-up road or a course file opened for this ride. */
-  kind: "event" | "made-up" | "file";
+  /** Event course, one of the rider's own routes (a course file they added) or a made-up road. */
+  kind: "event" | "saved" | "made-up";
   course: RouteCourse;
 }
 
@@ -66,6 +67,8 @@ export default function RoutePicker({
   routeId,
   onRoute,
   onFile,
+  adding = false,
+  onRemove,
   pick,
   onPick,
   finish,
@@ -82,6 +85,10 @@ export default function RoutePicker({
   routeId: string;
   onRoute: (id: string) => void;
   onFile: (file: File) => void;
+  /** A course file is being read and kept. */
+  adding?: boolean;
+  /** Takes one of the rider's own routes off the list (its id, without `saved:`). */
+  onRemove?: (id: string) => void;
   pick: PartsPick;
   onPick: (pick: PartsPick) => void;
   finish: RouteFinish;
@@ -128,28 +135,44 @@ export default function RoutePicker({
       <div className="space-y-2">
         <p className="text-sm text-muted">Route</p>
         <ul role="radiogroup" aria-label="Route" className="divide-y divide-rule border-y border-rule">
-          {routes.map((r) => (
-            <li key={r.id}>
+          {routes.map((r) => {
+            const label = (
               <label className={`flex cursor-pointer items-center gap-3 px-2 py-2.5 ${r.id === route.id ? "bg-active" : "hover:bg-raised"}`}>
                 <input type="radio" name="route" className={tick} checked={r.id === route.id} onChange={() => onRoute(r.id)} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px]">{r.name}</span>
-                  <span className="block text-xs text-muted">{r.kind === "event" ? "Event course" : r.kind === "file" ? "Course file" : "Made up · no map"}</span>
+                  <span className="block text-xs text-muted">{r.kind === "event" ? "Event course" : r.kind === "saved" ? "Your route" : "Made up · no map"}</span>
                 </span>
                 <Sparkline course={r.course} className="hidden h-7 w-40 sm:block" />
-                <span className="num w-32 text-right text-sm text-muted">
-                  {miles(r.course.meters, units, 1)} · {climbing(r.course.gain, units)}
+                <span className="num text-right text-sm text-muted sm:w-32">
+                  <span className="block sm:inline">{miles(r.course.meters, units, 1)}</span>
+                  <span className="hidden sm:inline"> · </span>
+                  <span className="block sm:inline">{climbing(r.course.gain, units)}</span>
                 </span>
               </label>
-            </li>
-          ))}
+            );
+            const saved = r.kind === "saved" && onRemove ? () => onRemove(r.id.slice("saved:".length)) : null;
+            return (
+              <li key={r.id}>
+                {saved ? (
+                  <SwipeToRemove name={r.name} onRemove={saved}>
+                    {label}
+                  </SwipeToRemove>
+                ) : (
+                  label
+                )}
+              </li>
+            );
+          })}
         </ul>
-        <label className="inline-flex h-9 cursor-pointer items-center text-sm text-accent underline-offset-4 hover:underline">
-          Open a GPX, TCX or FIT file
+        <label className={`inline-flex h-9 items-center text-sm text-accent underline-offset-4 ${adding ? "opacity-60" : "cursor-pointer hover:underline"}`}>
+          {adding ? "Adding route…" : "Add a GPX, TCX or FIT file"}
           <input
             type="file"
-            accept=".gpx,.tcx,.fit"
+            // Phones' pickers grey out .gpx (no system type for it), so they show every file and the file is checked once read.
+            accept={isPhone() ? undefined : ".gpx,.tcx,.fit"}
             className="sr-only"
+            disabled={adding}
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) onFile(file);
@@ -157,6 +180,7 @@ export default function RoutePicker({
             }}
           />
         </label>
+        {routes.some((r) => r.kind === "saved") && <p className="text-xs text-muted">{isPhone() ? "Swipe a route left to remove it." : "Routes you add are kept here and on your phone."}</p>}
       </div>
 
       <div className="space-y-2">
@@ -351,6 +375,70 @@ function PartsProfile({ course, parts, climbs, units, onDrag }: { course: RouteC
             {t}
           </span>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One of the rider's own routes: on a phone a swipe left shows Remove; elsewhere a remove button
+ * shows on the row.
+ */
+function SwipeToRemove({ name, onRemove, children }: { name: string; onRemove: () => void; children: ReactNode }) {
+  const OPEN = 88;
+  const [x, setX] = useState(0);
+  const start = useRef<{ x: number; y: number; from: number; sideways: boolean | null } | null>(null);
+  if (!isPhone()) {
+    return (
+      <div className="group flex items-stretch">
+        <div className="min-w-0 flex-1">{children}</div>
+        <button
+          type="button"
+          aria-label={`Remove ${name}`}
+          title="Remove"
+          onClick={onRemove}
+          className="invisible flex w-8 shrink-0 items-center justify-center text-muted hover:text-ink group-focus-within:visible group-hover:visible"
+        >
+          ×
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div
+      className="relative overflow-hidden"
+      onTouchStart={(e) => {
+        const t = e.touches[0];
+        start.current = { x: t.clientX, y: t.clientY, from: x, sideways: null };
+      }}
+      onTouchMove={(e) => {
+        const s = start.current;
+        if (!s) return;
+        const t = e.touches[0];
+        const dx = t.clientX - s.x;
+        if (s.sideways === null && (Math.abs(dx) > 8 || Math.abs(t.clientY - s.y) > 8)) s.sideways = Math.abs(dx) > Math.abs(t.clientY - s.y);
+        if (s.sideways) setX(Math.min(0, Math.max(-OPEN * 1.3, s.from + dx)));
+      }}
+      onTouchEnd={() => {
+        if (start.current?.sideways) setX((v) => (v < -OPEN / 2 ? -OPEN : 0));
+        start.current = null;
+      }}
+    >
+      <button
+        type="button"
+        aria-label={`Remove ${name}`}
+        tabIndex={x === 0 ? -1 : 0}
+        onClick={() => {
+          setX(0);
+          onRemove();
+        }}
+        className="absolute inset-y-0 right-0 flex items-center justify-center bg-negative text-sm font-medium text-white"
+        style={{ width: OPEN }}
+      >
+        Remove
+      </button>
+      <div className="relative bg-surface transition-transform duration-150" style={{ transform: `translateX(${x}px)` }}>
+        {children}
       </div>
     </div>
   );
