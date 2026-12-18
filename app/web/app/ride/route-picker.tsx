@@ -248,8 +248,8 @@ export default function RoutePicker({
           <Segmented<"grade" | "workout">
             label="Trainer"
             options={[
-              { value: "grade", label: "Follows the grade" },
-              { value: "workout", label: "Holds a workout" },
+              { value: "grade", label: "Match gradient" },
+              { value: "workout", label: "Workout intervals" },
             ]}
             value={withWorkout ? "workout" : "grade"}
             onChange={(v) => onWithWorkout(v === "workout")}
