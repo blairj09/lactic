@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ExperimentalTag } from "@/components/experimental-tag";
 import { StravaRideLink } from "~/settings/strava-post-button";
+import { GarminRideLink } from "~/settings/garmin-upload-button";
 import { experiments } from "@/lib/experiments";
 import WorkoutProfile from "@/components/workout-profile";
 import {
@@ -162,6 +163,7 @@ export default async function RideDetail({
               </>
             )}
             {ride.source === "app" && <StravaRideLink rideId={ride.id} />}
+            {ride.source === "app" && <GarminRideLink rideId={ride.id} />}
             {ride.duplicateOf && (
               <>
                 {" "}

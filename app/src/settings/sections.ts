@@ -50,6 +50,7 @@ const ALIASES: Record<string, SectionId> = {
   iphone: "phone",
   computer: "phone",
   strava: "connections",
+  garmin: "connections",
   intervals: "connections",
   import: "connections",
   "fit-export": "connections",

@@ -71,8 +71,9 @@ export function startPhoneBridge(): () => void {
       // Units or a ride habit changed on the phone (settings/shared-prefs.ts).
       void applySharedPrefs().catch(() => {});
       revalidatePath("/");
-      // A ride recorded on the phone may be waiting for Strava, which this computer posts.
+      // A ride recorded on the phone may be waiting for Strava or Garmin Connect, which this computer sends.
       notifyChanged("strava");
+      notifyChanged("garmin");
     }),
     // A key typed on the phone arrived (secrets.rs): Settings shows it's saved.
     listen("secrets:changed", () => {

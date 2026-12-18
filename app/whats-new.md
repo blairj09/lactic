@@ -12,6 +12,7 @@ Write for riders: what they can now do or what works better, one short line each
 - Experimental: Virtual route, a third tab on Ride. Ride an event's course, a course file or made-up hills with a live map, pick the climbs or last miles you want, and let the trainer follow the grade or hold a workout. Turn it on in Settings → Experimental.
 - Virtual routes you add from a GPX, TCX or FIT file are kept under Your routes on your computer and phone. On a phone, share a course file to Lactic (or use Open in) to land on Ride with it ready.
 - Distance on rides you ride in Lactic now shows as virtual, and stays out of Apple Health.
+- Connect Garmin Connect in Settings → Connections and rides you record upload there on their own, named after the workout instead of Garmin's default "Indoor Ride". You can upload them as your Garmin device, and send earlier rides from their ride page. It uses the same sign-in as Garmin's own app, so Garmin may break it.
 - Trainers that refuse control after a dropout (some older Tacx trainers do) are asked again and put back on your target, and a trainer that goes quiet while you're not pedaling is no longer disconnected.
 - The app check you can attach to feedback now includes a detailed Bluetooth log: connects, drops, retries and what your trainer answered.
 - Send feedback can save the app check and full activity log to a file, for help by email or on a forum.

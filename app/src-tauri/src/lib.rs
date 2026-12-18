@@ -12,6 +12,7 @@ pub mod beacon;
 pub mod ble;
 pub mod db;
 pub mod files;
+pub mod garmin;
 pub mod handoff;
 #[cfg(desktop)]
 pub mod mcp;
@@ -203,6 +204,11 @@ pub fn run() {
         strava::strava_finish,
         strava::strava_refresh,
         strava::strava_disconnect,
+        garmin::garmin_connect,
+        garmin::garmin_disconnect,
+        garmin::garmin_upload,
+        garmin::garmin_activities,
+        garmin::garmin_rename,
         ble::ble_available,
         ble::ble_scan,
         ble::ble_stop_scan,
@@ -276,6 +282,11 @@ pub fn run() {
         strava::strava_finish,
         strava::strava_refresh,
         strava::strava_disconnect,
+        garmin::garmin_connect,
+        garmin::garmin_disconnect,
+        garmin::garmin_upload,
+        garmin::garmin_activities,
+        garmin::garmin_rename,
         ble::ble_available,
         ble::ble_scan,
         ble::ble_stop_scan,
