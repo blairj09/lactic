@@ -226,6 +226,22 @@ export const TABLES: Record<string, Table> = {
     },
     primaryKey: ["id"],
   },
+  /** Courses the rider opened to ride as a virtual route (GPX, TCX or FIT), kept for next time and synced to the phone. */
+  virtual_routes: {
+    columns: {
+      id,
+      user_id: user,
+      name: { type: "text", notNull: true },
+      file_name: { type: "text" },
+      /** The course thinned and packed (engine/race/track packTrack), as event_courses keeps it. */
+      track: { type: "json", notNull: true },
+      /** "file" when the heights came with it, "terrain" when Lactic looked them up, null when flat. */
+      elevation_source: { type: "text" },
+      created_at: now,
+      updated_at: now,
+    },
+    primaryKey: ["id"],
+  },
   /** Workouts the rider favorited: `library:<id>` for the starter library, `custom:<id>` for My workouts. */
   workout_favorites: {
     columns: {

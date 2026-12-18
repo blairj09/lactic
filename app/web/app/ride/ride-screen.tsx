@@ -15,14 +15,13 @@ import { templateById } from "@/lib/engine/templates";
 import { customKey, isTwentyMinuteTest, libraryKey, librarySession as starterSession, libraryWorkout, WORKOUT_LIBRARY, type LibraryWorkout } from "@/lib/engine/workout-library";
 import FavoriteButton from "@/components/favorite-button";
 import { ROAD_BIKE, virtualStep } from "@/lib/engine/virtual-speed";
-import { freshVirtualPower, generatedCourse, virtualCourseFromTrack, type VirtualCourse } from "@/lib/engine/course/virtual";
+import { freshVirtualPower, generatedCourse, type VirtualCourse } from "@/lib/engine/course/virtual";
 import { ROUTE_START, advanceRoute, legAt, planRoute, pointAt, rideOn, routeCourse, routeSettings, smoothGrade, trainerGrade, FEEL_MAX, FEEL_MIN, type RouteFinish, type RouteRide } from "@/lib/engine/course/route-plan";
 import { partDone, routeElevation, routeLive } from "@/lib/ride/route-live";
 import RoutePicker, { WHOLE_ROUTE, miles, pickedParts, type PartsPick, type RouteChoice } from "./route-picker";
 import RouteCard from "./route-card";
 import { useRouteBike } from "./route-bike";
 import { withRouteFields } from "@/lib/ride/field-pages";
-import { courseFromFile } from "@/lib/course";
 import { readUnits } from "@/lib/units";
 import { RideClock } from "@/lib/ride/clock";
 import { thinRoute } from "@/lib/engine/ride-detail";
@@ -40,7 +39,8 @@ import { useExperiments } from "@/lib/use-experiments";
 import Nav from "@/components/nav";
 import { Notice, Page, Panel, Segmented, button, input } from "@/components/ui";
 import { saveAppRide } from "../actions";
-import { deleteCustomWorkout, phoneRideFields, saveCustomWorkout, saveRideFields, setFavorite } from "./actions";
+import { deleteCustomWorkout, deleteRoute, phoneRideFields, saveCustomWorkout, saveRideFields, saveRouteFile, setFavorite } from "./actions";
+import type { SavedRoute } from "@/lib/routes";
 import { allFields, pagesOf, standardSets, type RideSets } from "@/lib/ride/field-pages";
 import { liveNumbers, showFields, type FieldInputs } from "@/lib/ride/fields";
 import { MetricRegistry } from "@/lib/sdk/metrics";
@@ -75,6 +75,13 @@ import SendToKaroo from "./send-to-karoo";
 import RampTestResult from "./ramp-test-result";
 
 const PhoneRouteMap = lazy(() => import("./route-map"));
+/** A file's bytes as base64, for a server action. */
+function base64Of(bytes: Uint8Array): string {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
 const OVERLAY_PREF = "ride.overlayOnStart";
 const FREE_RIDE_NAME = "Free ride";
 
@@ -174,6 +181,8 @@ function RideOnThisDevice({
   weightKg = null,
   rideFields,
   eventCourses = [],
+  savedRoutes = [],
+  initialRoute,
   initialSource,
   initialTrainer,
   initialWorkout,
@@ -197,6 +206,10 @@ function RideOnThisDevice({
   /** The rider's ride field pages from their layout; Lactic standard when not given. */
   rideFields?: RideSets;
   eventCourses?: { id: string; name: string; profile: VirtualCourse & { hasElevation: boolean } }[];
+  /** The rider's own routes (course files they opened or shared in), newest first. */
+  savedRoutes?: SavedRoute[];
+  /** A saved route's id to open the Virtual route tab on (a file just shared into the phone app). */
+  initialRoute?: string;
   /** Where the picker opens (Today's "Something else…" opens the library, My workouts or free ride); else the plan's session first. */
   initialSource?: RideSource;
   /** A free ride opened for Zwift or another app (Start with Zwift): that app has the trainer. */
@@ -288,8 +301,11 @@ function RideOnThisDevice({
   /** Virtual route (an experiment): the road, the parts of it to ride, and what happens at its finish. */
   const routeExperiment = useExperiments().virtual_routes;
   const [routeTab, setRouteTab] = useState(false);
-  const [routeId, setRouteId] = useState<string>(eventCourses[0] ? `event:${eventCourses[0].id}` : "made-up:rolling");
-  const [fileRoutes, setFileRoutes] = useState<RouteChoice[]>([]);
+  const [routeId, setRouteId] = useState<string>(
+    initialRoute ? `saved:${initialRoute}` : savedRoutes[0] ? `saved:${savedRoutes[0].id}` : eventCourses[0] ? `event:${eventCourses[0].id}` : "made-up:rolling",
+  );
+  /** A course file is being read and kept as a route. */
+  const [addingRoute, setAddingRoute] = useState(false);
   const [routePick, setRoutePick] = useState<PartsPick>(WHOLE_ROUTE);
   const [routeFinish, setRouteFinish] = useState<RouteFinish>("ask");
   /** A workout's ERG targets hold the trainer while the route sets the speed and the map. */
@@ -428,12 +444,12 @@ function RideOnThisDevice({
   const routes = useMemo<RouteChoice[]>(
     () => [
       ...eventCourses.map((c) => ({ id: `event:${c.id}`, name: c.name, kind: "event" as const, course: routeCourse(c.profile.hasElevation ? c.profile : { ...c.profile, grade: c.profile.grade.map(() => 0) }) })),
-      ...fileRoutes,
+      ...savedRoutes.map((r) => ({ id: `saved:${r.id}`, name: r.name, kind: "saved" as const, course: routeCourse(r.profile.hasElevation ? r.profile : { ...r.profile, grade: r.profile.grade.map(() => 0) }) })),
       { id: "made-up:flat", name: "Flat", kind: "made-up" as const, course: routeCourse(generatedCourse("flat", 20000)) },
       { id: "made-up:rolling", name: "Rolling hills", kind: "made-up" as const, course: routeCourse(generatedCourse("rolling", 20000)) },
       { id: "made-up:climbing", name: "Steady climb", kind: "made-up" as const, course: routeCourse(generatedCourse("climbing", 10000)) },
     ],
-    [eventCourses, fileRoutes],
+    [eventCourses, savedRoutes],
   );
   const route = routes.find((r) => r.id === routeId) ?? routes[0];
   const routeUnits = readUnits();
@@ -1055,6 +1071,14 @@ function RideOnThisDevice({
       ride("free");
     }
   };
+  // A route just shared into the app (or a link to one) opens on the Virtual route tab, picked.
+  const openedRoute = useRef(false);
+  useEffect(() => {
+    if (openedRoute.current || !initialRoute || !routeExperiment || running || elapsed > 0) return;
+    openedRoute.current = true;
+    pickRoute(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the screen opens on a route
+  }, [initialRoute, routeExperiment]);
   /** Another tab. A workout picked to ride on the route keeps it until Ride without the route. */
   const leaveRoute = (next: RideSource) => {
     setRouteTab(false);
@@ -1065,17 +1089,24 @@ function RideOnThisDevice({
     setRouteWorkout(true);
     if (free) pickSource("library");
   };
+  /** A course file opened on the Route tab: kept as one of the rider's routes (on every paired device) and picked. */
   const openRouteFile = (file: File) => {
+    setAddingRoute(true);
     void file
       .arrayBuffer()
-      .then((bytes) => {
-        const profile = virtualCourseFromTrack(courseFromFile(file.name, new Uint8Array(bytes)));
-        const choice: RouteChoice = { id: `file:${file.name}:${Date.now()}`, name: file.name.replace(/\.(gpx|tcx|fit)$/i, ""), kind: "file", course: routeCourse(profile.hasElevation ? profile : { ...profile, grade: profile.grade.map(() => 0) }) };
-        setFileRoutes((list) => [choice, ...list]);
-        setRouteId(choice.id);
+      .then((bytes) => saveRouteFile(file.name, base64Of(new Uint8Array(bytes))))
+      .then((result) => {
+        if (!result.ok) return setError(result.message);
+        setRouteId(`saved:${result.id}`);
         setRoutePick(WHOLE_ROUTE);
       })
-      .catch((err) => setError(`Couldn't open that course: ${err instanceof Error ? err.message : String(err)}`));
+      .catch((err) => setError(`Couldn't open that course: ${err instanceof Error ? err.message : String(err)}`))
+      .finally(() => setAddingRoute(false));
+  };
+  const removeSavedRoute = (id: string) => {
+    const gone = savedRoutes.find((r) => r.id === id);
+    if (routeId === `saved:${id}`) setRouteId(eventCourses[0] ? `event:${eventCourses[0].id}` : "made-up:rolling");
+    void deleteRoute(id, gone?.name).then((r) => !r.ok && setError(r.message));
   };
   /** The finish card: end here, ride the road again, or turn around and ride it back. */
   const routeOnward = (how: "again" | "turn") => {
@@ -1544,6 +1575,8 @@ function RideOnThisDevice({
                             setRoutePick(WHOLE_ROUTE);
                           }}
                           onFile={openRouteFile}
+                          adding={addingRoute}
+                          onRemove={removeSavedRoute}
                           pick={routePick}
                           onPick={setRoutePick}
                           finish={routeFinish}
