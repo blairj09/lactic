@@ -18,7 +18,6 @@ import { CoachSetupPanel } from "~/setup/coach";
 import { builtinReady, coachSetup, keepCoachChoice, SECRET_AI } from "~/ai/settings";
 import { secretStatus } from "~/platform/secrets";
 import { revalidatePath } from "~/shims/next-cache";
-import { TOUR_DONE } from "~/tour/store";
 import { FeatureChoice } from "~/setup/features";
 import { saveFeatures } from "~/settings/features";
 import { FEATURES_SETTING, parseFeatures, type Features } from "@/lib/features";
@@ -334,8 +333,7 @@ export default function Onboarding() {
     // Sleep and weight start off (a choice on the list); a rider back in setup keeps what they picked.
     if ((await getSetting<unknown>(FEATURES_SETTING, null)) === null) await saveFeatures({ recovery: false, weight: false });
     await setSetting(FINISH_SETUP, true);
-    // The tour stays in Settings → Getting started and on the "Finish setting up" list.
-    await setSetting(TOUR_DONE, true);
+    // Today offers the tour next (src/tour); it also stays in Settings and on the "Finish setting up" list.
     await setSetting("onboarding.done", true);
     home();
   }

@@ -1590,7 +1590,7 @@ function RideOnThisDevice({
             tools={
               <>
                 {pip.supported && !ended && (
-                  <button className={`${TOOL} ${pip.pip ? "bg-active text-ink" : ""}`} aria-pressed={!!pip.pip} onClick={() => (pip.pip ? pip.close() : openOverlay())}>
+                  <button data-tour="ride-overlay" className={`${TOOL} ${pip.pip ? "bg-active text-ink" : ""}`} aria-pressed={!!pip.pip} onClick={() => (pip.pip ? pip.close() : openOverlay())}>
                     <OverlayIcon />
                     Overlay
                   </button>
