@@ -105,6 +105,7 @@ describe("SensorHub with a trainer", () => {
 
     expect(seen).toHaveBeenCalled();
     expect(hub.getState()).toMatchObject({ powerWatts: 250, cadenceRpm: 90, speedKph: 32.5 });
+    expect(hub.getState().powerReadAt).toBeGreaterThan(0);
   });
 
   it("rejects ERG commands with no trainer connected", async () => {

@@ -37,6 +37,13 @@ describe("readCheckpoint", () => {
     expect(readCheckpoint({ ...ride(120), watts: "lots" })).toBeNull();
   });
 
+  it("keeps a route ride's speed, elevation and course positions", () => {
+    const route = ride(120, { virtualSpeed: Array(120).fill(8), virtualAltitude: Array(120).fill(1500), virtualRoute: [[40, -105, 0], [40.001, -105.001, 60]] });
+    expect(readCheckpoint(JSON.parse(JSON.stringify(route)))).toEqual(route);
+    const damaged = readCheckpoint({ ...route, virtualSpeed: [8], virtualRoute: [[40, "x", 0]] })!;
+    expect([damaged.virtualSpeed, damaged.virtualAltitude, damaged.virtualRoute]).toEqual([undefined, undefined, undefined]);
+  });
+
   it("fills channels that don't match the ride's length", () => {
     const c = readCheckpoint({ ...ride(90), cadence: [1], target: undefined, interval: null, name: " " })!;
     expect(c.cadence).toEqual(Array(90).fill(0));

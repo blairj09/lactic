@@ -4,7 +4,7 @@
 
 import { strToU8, zipSync } from "fflate";
 import { encodeRideFit, type GarminIdentity } from "@/lib/fit/encode";
-import { virtualSpeeds } from "@/lib/engine/virtual-speed";
+import { storedRidePlace } from "@/lib/fit/stored";
 import { lapStarts, type RideInterval } from "@/lib/engine/ride-detail";
 import { TABLES } from "~/db/schema";
 import { sql, type Row } from "~/db/sql";
@@ -27,6 +27,9 @@ interface StreamRow {
   cadence: string | null;
   route: string | null;
   intervals?: string | null;
+  virtual_altitude?: string | null;
+  virtual_speed?: string | null;
+  virtual_route?: string | null;
 }
 
 const parse = <T>(text: string | null | undefined): T | null => {
@@ -59,17 +62,26 @@ function fitFor(ride: RideRow, stream: StreamRow | undefined, weightKg: number |
   const heartRate = parse<number[]>(stream.heart_rate) ?? [];
   const cadence = parse<number[]>(stream.cadence) ?? [];
   if (!watts.length && !heartRate.length && !cadence.length) return null;
-  const route = parse<[number, number, number?][]>(stream.route);
+  const step = stream.step_seconds || 1;
+  const place = storedRidePlace(
+    {
+      source: ride.source,
+      step,
+      watts: watts.map((v) => v ?? 0),
+      route: parse<[number, number, number?][]>(stream.route),
+      virtualSpeed: parse<number[]>(stream.virtual_speed),
+      virtualAltitude: parse<number[]>(stream.virtual_altitude),
+      virtualRoute: parse<[number, number, number?][]>(stream.virtual_route),
+    },
+    weightKg,
+  );
   return encodeRideFit({
     startedAt: new Date(ride.started_at),
-    stepSeconds: stream.step_seconds || 1,
-    // Rides recorded in Lactic get virtual distance; an imported ride keeps what its own file had.
-    speeds: ride.source === "app" ? virtualSpeeds(watts.map((v) => v ?? 0), weightKg, stream.step_seconds || 1) : null,
+    stepSeconds: step,
     watts: watts.map((v) => v ?? 0),
     heartRate: heartRate.map((v) => v ?? 0),
     cadence: cadence.map((v) => v ?? 0),
-    indoor: !route?.length,
-    route,
+    ...place,
     laps: lapStarts(parse<RideInterval[]>(stream.intervals)),
   }, garmin);
 }
@@ -84,7 +96,7 @@ async function riderWeight(): Promise<number | null> {
 export async function rideFit(activityId: string, garmin?: GarminIdentity): Promise<{ name: string; bytes: Uint8Array } | null> {
   const [ride] = (await sql().select("select id, name, started_at, duration_seconds, source from activities where id = ?", [activityId])) as unknown as RideRow[];
   if (!ride) return null;
-  const [stream] = (await sql().select("select step_seconds, watts, heart_rate, cadence, route, intervals from activity_streams where activity_id = ?", [activityId])) as unknown as StreamRow[];
+  const [stream] = (await sql().select("select step_seconds, watts, heart_rate, cadence, route, intervals, virtual_speed, virtual_route, virtual_altitude from activity_streams where activity_id = ?", [activityId])) as unknown as StreamRow[];
   const bytes = fitFor(ride, stream, await riderWeight(), garmin);
   return bytes && { name: rideFileName(ride), bytes };
 }
@@ -113,7 +125,7 @@ const csvCell = (v: unknown) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-const RIDE_COLUMNS = ["started_at", "name", "source", "duration_seconds", "distance_meters", "average_power", "normalized_power", "intensity_factor", "training_stress", "average_hr", "ftp_used", "duplicate_of", "id"];
+const RIDE_COLUMNS = ["started_at", "name", "source", "duration_seconds", "distance_meters", "virtual_distance", "average_power", "normalized_power", "intensity_factor", "training_stress", "average_hr", "ftp_used", "duplicate_of", "id"];
 
 /** Tables left out of the export: a hash of the Apple Health shortcut's token, and the ride under way. */
 const SKIP = new Set(["ingest_tokens", "ride_checkpoints"]);

@@ -475,6 +475,13 @@ class LacticPhonePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** A course file shared into the app (RouteFile.kt), once; empty when there's none. */
+    @Command
+    fun routeFileTake(invoke: Invoke) {
+        val file = RouteInbox.take()
+        invoke.resolveObject(if (file == null) emptyMap<String, String>() else mapOf("name" to file.first, "data" to file.second))
+    }
+
     @Command
     fun webAuth(invoke: Invoke) {
         val args = invoke.parseArgs(WebAuthArgs::class.java)

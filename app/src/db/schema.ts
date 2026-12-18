@@ -85,6 +85,7 @@ export const TABLES: Record<string, Table> = {
       started_at: { type: "ts", notNull: true },
       duration_seconds: { type: "int", notNull: true },
       distance_meters: { type: "num" },
+      virtual_distance: { type: "bool" },
       average_power: { type: "num" },
       normalized_power: { type: "num" },
       intensity_factor: { type: "num" },
@@ -113,6 +114,9 @@ export const TABLES: Record<string, Table> = {
       watts: { type: "array" },
       heart_rate: { type: "array" },
       cadence: { type: "array" },
+      virtual_altitude: { type: "array" },
+      virtual_speed: { type: "array" },
+      virtual_route: { type: "json" },
       target: { type: "array" },
       workout: { type: "json" },
       intervals: { type: "json" },
@@ -217,6 +221,22 @@ export const TABLES: Record<string, Table> = {
       user_id: user,
       name: { type: "text", notNull: true },
       segments: { type: "json", notNull: true },
+      created_at: now,
+      updated_at: now,
+    },
+    primaryKey: ["id"],
+  },
+  /** Courses the rider opened to ride as a virtual route (GPX, TCX or FIT), kept for next time and synced to the phone. */
+  virtual_routes: {
+    columns: {
+      id,
+      user_id: user,
+      name: { type: "text", notNull: true },
+      file_name: { type: "text" },
+      /** The course thinned and packed (engine/race/track packTrack), as event_courses keeps it. */
+      track: { type: "json", notNull: true },
+      /** "file" when the heights came with it, "terrain" when Lactic looked them up, null when flat. */
+      elevation_source: { type: "text" },
       created_at: now,
       updated_at: now,
     },

@@ -7,6 +7,7 @@ import { layoutDevice, loadLayout, saveLayout } from "@/lib/layout-data";
 import { parseLayout } from "@/lib/sdk/layout";
 import { createClient } from "@/lib/supabase/server";
 import { recordChange } from "~/history/changes";
+import { addRoute, readRouteFile, removeRoute } from "@/lib/routes";
 
 export type SaveWorkoutResult = { ok: true; id: string; message: string } | { ok: false; message: string };
 
@@ -104,4 +105,33 @@ export async function saveRideFields(input: { ride: unknown; keepCopy?: boolean 
       return { ok: false, message: e instanceof Error ? e.message : String(e) };
     }
   });
+}
+
+export type AddRouteResult = { ok: true; id: string; name: string } | { ok: false; message: string };
+
+/**
+ * Keeps a course file (GPX, TCX or FIT, base64) as one of the rider's routes for the Virtual route
+ * tab, on this device and every paired one. Undo comes in a toast.
+ */
+export async function saveRouteFile(fileName: string, base64: string): Promise<AddRouteResult> {
+  try {
+    const route = readRouteFile(fileName, Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
+    const id = await recordChange({ toast: true, title: `Added ${route.name} to your routes` }, async () => addRoute(await createClient(), fileName, route));
+    revalidatePath("/ride");
+    return { ok: true, id, name: route.name };
+  } catch (e) {
+    return { ok: false, message: `Couldn't add that route: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
+/** Takes a route off the rider's list, on every device. Undo comes in a toast. */
+export async function deleteRoute(id: string, name?: string): Promise<{ ok: boolean; message: string }> {
+  try {
+    if (!UUID.test(id)) throw new Error("Which route?");
+    await recordChange({ toast: true, title: name ? `Removed ${name} from your routes` : undefined }, async () => removeRoute(await createClient(), id));
+    revalidatePath("/ride");
+    return { ok: true, message: "Route removed." };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
 }

@@ -29,7 +29,7 @@ export type Trainer = "lactic" | "app";
 type Shelf = "library" | "saved" | "favorites";
 
 /** The ways to pick a ride: the day's session, a workout (library or your own), or a free ride. */
-type Mode = "planned" | "pick" | "free";
+type Mode = "planned" | "pick" | "free" | "route";
 
 export type LibraryKind = Zone | "rampTest";
 
@@ -231,6 +231,7 @@ export default function RideNow({
   onDelete,
   onFile,
   ftp,
+  route,
 }: {
   source: RideSource;
   /** Free ride: who has the trainer, and the training app open on this computer (Zwift), if any. */
@@ -267,12 +268,15 @@ export default function RideNow({
   onFile: (file: File) => void;
   /** Watts for the workout sheet's targets. */
   ftp?: number;
+  /** Virtual route (an experiment): its tab, what it shows, and a line in the workout tabs when a workout rides a route. */
+  route?: { on: boolean; onTab: () => void; onLeave: (source: RideSource) => void; picker: React.ReactNode; note: React.ReactNode };
 }) {
-  const mode: Mode = source === "planned" ? "planned" : source === "free" ? "free" : "pick";
+  const mode: Mode = route?.on ? "route" : source === "planned" ? "planned" : source === "free" ? "free" : "pick";
   const modes: { value: Mode; label: string }[] = [
     ...(planned ? [{ value: "planned" as const, label: suggested ? "Today" : plannedLabel }] : []),
     { value: "pick", label: "Pick a workout" },
     { value: "free", label: "Free ride" },
+    ...(route ? [{ value: "route" as const, label: "Virtual route" }] : []),
   ];
   // The menus here; picking a workout from the list below loads it (and a style of the engine's sets `library`).
   const [filters, setFilters] = useState<LibraryChoice>(library);
@@ -319,15 +323,21 @@ export default function RideNow({
           options={modes}
           value={mode}
           onChange={(m) => {
+            if (m === "route") return route?.onTab();
+            const leave = route?.on ? route.onLeave : onSource;
             if (m === "pick") {
               setBrowsing(false);
+              if (route?.on) return leave("library");
               if (matches[0]) return load(matches[0]);
             }
-            onSource(m === "planned" ? "planned" : m === "free" ? "free" : "library");
+            leave(m === "planned" ? "planned" : m === "free" ? "free" : "library");
           }}
         />
 
-        {source === "planned" && planned && suggested && (
+        {mode === "route" && route?.picker}
+        {mode !== "route" && mode !== "free" && route?.note}
+
+        {mode !== "route" && source === "planned" && planned && suggested && (
           <div role="radiogroup" aria-label="Today's ride" className="grid gap-3 sm:grid-cols-2">
             <TodayCard on={todayPick === "plan"} session={planned} tag={<span className="text-xs text-faint">Plan</span>} ftp={ftp} onPick={() => onTodayPick?.("plan")} />
             <TodayCard
@@ -340,15 +350,15 @@ export default function RideNow({
             />
           </div>
         )}
-        {source === "planned" && planned && !suggested && (
+        {mode !== "route" && source === "planned" && planned && !suggested && (
           <p className="text-sm text-muted">
             <span className="text-[15px] font-medium text-ink">{planned.workout.name}</span>
             <span className="num"> · {sessionLine(planned, planned.zone !== "recovery")}</span>
           </p>
         )}
-        {source === "planned" && planned && isRampTest(planned.workout) && <RampTestHint />}
+        {mode !== "route" && source === "planned" && planned && isRampTest(planned.workout) && <RampTestHint />}
 
-        {mode === "pick" && !shelfOpen && (
+        {mode !== "route" && mode === "pick" && !shelfOpen && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-end gap-2 sm:gap-3">
               <Field label="Type" className="min-w-0 flex-1 sm:flex-none">
@@ -433,7 +443,7 @@ export default function RideNow({
           </div>
         )}
 
-        {shelfOpen && (
+        {mode !== "route" && shelfOpen && (
           <div className="-mt-1 flex flex-wrap gap-x-5">
             {/* The switcher above scrolls away in a long list, so the way back to the plan stays in reach. */}
             {planned && (
@@ -447,7 +457,7 @@ export default function RideNow({
           </div>
         )}
 
-        {shelfOpen && (
+        {mode !== "route" && shelfOpen && (
           <MyWorkouts
             saved={saved}
             customId={source === "custom" ? customId : null}
@@ -465,7 +475,7 @@ export default function RideNow({
           />
         )}
 
-        {source === "free" && (
+        {mode !== "route" && source === "free" && (
           <div className="space-y-2">
             <p className="text-sm text-muted">Trainer</p>
             <Segmented

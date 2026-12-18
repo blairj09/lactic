@@ -5,6 +5,7 @@
 //
 // Pure, so it runs anywhere and tests in Node.
 
+import { distanceIn, distanceUnit, speedIn, speedUnit, type UnitSystem } from "../units";
 import { normalizedPower, rideStress } from "../engine/power";
 import { powerZone } from "../engine/workout";
 import { hrZones } from "../engine/zones";
@@ -34,6 +35,9 @@ export interface FieldInputs {
   /** Seconds left in the workout; null in free ERG, where "To go" shows the time ridden instead. */
   toGo: number | null;
   elapsed: number;
+  units?: UnitSystem;
+  virtualSpeed?: number | null;
+  virtualDistance?: number | null;
 }
 
 /** A field ready to draw: value is null when there's nothing to show, with the reason when known. */
@@ -229,6 +233,10 @@ function showMetric(def: MetricDef | undefined, id: string, inp: FieldInputs): F
       return num(inp.heartRate, NO_HR);
     case "cadence":
       return num(inp.cadence, NO_CADENCE);
+    case "virtual.speed":
+      return inp.virtualSpeed == null ? empty(label, speedUnit(inp.units ?? "metric")) : { label, value: speedIn(inp.virtualSpeed, inp.units ?? "metric").toFixed(1), unit: speedUnit(inp.units ?? "metric") };
+    case "virtual.distance":
+      return inp.virtualDistance == null ? empty(label, distanceUnit(inp.units ?? "metric")) : { label, value: distanceIn(inp.virtualDistance, inp.units ?? "metric").toFixed(1), unit: distanceUnit(inp.units ?? "metric") };
     case "ride.elapsed":
       return num(inp.elapsed);
     case "ride.intensity": {
@@ -298,6 +306,8 @@ export function liveNumbers(inp: FieldInputs): Record<string, number | null> {
     "power.3s": p3,
     heart_rate: inp.heartRate ?? null,
     cadence: inp.cadence ?? null,
+    "virtual.speed": inp.virtualSpeed == null ? null : inp.virtualSpeed * 3.6,
+    "virtual.distance": inp.virtualDistance == null ? null : inp.virtualDistance / 1000,
     "ride.elapsed": inp.elapsed,
     "workout.to_go": inp.toGo,
     "power.pct_ftp": p3 !== null && ftp ? (p3 / ftp) * 100 : null,

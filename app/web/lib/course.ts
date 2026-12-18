@@ -117,11 +117,8 @@ async function lookUpElevation(track: Track): Promise<Track> {
   return fillElevation(track, out);
 }
 
-/**
- * Saves a course for an event, replacing any it had. A file with no heights gets them from the
- * terrain model when that can be reached; otherwise it's kept flat and the report says so.
- */
-export async function saveCourse(supabase: Supabase, goalId: string, fileName: string, track: Track): Promise<{ summary: CourseSummary; elevationSource: "file" | "terrain" | null }> {
+/** A course file's track as it's kept: thinned, with heights looked up from the terrain model when it has none (flat when that can't be reached). */
+export async function courseToKeep(track: Track): Promise<{ thin: Track; profile: ReturnType<typeof courseProfile>; elevationSource: "file" | "terrain" | null }> {
   let thin = thinTrack(track);
   let profile = courseProfile(thin);
   let elevationSource: "file" | "terrain" | null = profile.hasElevation ? "file" : null;
@@ -134,6 +131,15 @@ export async function saveCourse(supabase: Supabase, goalId: string, fileName: s
       console.error(e);
     }
   }
+  return { thin, profile, elevationSource };
+}
+
+/**
+ * Saves a course for an event, replacing any it had. A file with no heights gets them from the
+ * terrain model when that can be reached; otherwise it's kept flat and the report says so.
+ */
+export async function saveCourse(supabase: Supabase, goalId: string, fileName: string, track: Track): Promise<{ summary: CourseSummary; elevationSource: "file" | "terrain" | null }> {
+  const { thin, profile, elevationSource } = await courseToKeep(track);
   const summary = summarize(profile);
   const { error } = await supabase.from("event_courses").upsert(
     { goal_id: goalId, file_name: fileName.slice(0, 200), track: packTrack(thin), summary, elevation_source: elevationSource, forecast: null, forecast_at: null, updated_at: new Date().toISOString() },

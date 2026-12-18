@@ -30,6 +30,7 @@ import { UpdatePrompt } from "~/updates/prompt";
 import { UndoToast } from "~/history/undo-toast";
 import { HandoffSheet } from "~/handoff/sheet";
 import { RecoverRide } from "~/ride/recover-ride";
+import { RouteInbox } from "~/routes/inbox";
 import { isPhone } from "~/platform/native";
 import { startPhoneBridge } from "~/phone/computer";
 import { PhoneWelcome, SOLO } from "~/phone/welcome";
@@ -163,6 +164,7 @@ function Shell() {
       {!isPhone() && <UpdatePrompt />}
       <UndoToast />
       {onboarded && <RecoverRide />}
+      {onboarded && isPhone() && <RouteInbox />}
       {onboarded && !isPhone() && <HandoffSheet />}
       {onboarded && isPhone() && <ComputerRide />}
       {isPhone() && <PipRide />}

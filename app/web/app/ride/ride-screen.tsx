@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { isRiding, setLiveRide } from "@/lib/live-ride";
 import { POWER_SOURCE_PREF, SensorHub, isWebBluetoothAvailable, type PowerSource } from "@/lib/ble/sensor-hub";
 import { rampTestFtp, twentyMinuteTestFtp } from "@/lib/engine/ftp";
@@ -14,11 +14,21 @@ import { BLOCKS, DEFAULT_BLOCK, EXTEND_KINDS, clampMinutes, defaultExtendWatts, 
 import { templateById } from "@/lib/engine/templates";
 import { customKey, isTwentyMinuteTest, libraryKey, librarySession as starterSession, libraryWorkout, WORKOUT_LIBRARY, type LibraryWorkout } from "@/lib/engine/workout-library";
 import FavoriteButton from "@/components/favorite-button";
+import { ROAD_BIKE, virtualStep } from "@/lib/engine/virtual-speed";
+import { freshVirtualPower, generatedCourse, type VirtualCourse } from "@/lib/engine/course/virtual";
+import { ROUTE_START, advanceRoute, legAt, planRoute, pointAt, rideOn, routeCourse, routeSettings, smoothGrade, trainerGrade, FEEL_MAX, FEEL_MIN, type RouteFinish, type RouteRide } from "@/lib/engine/course/route-plan";
+import { partDone, routeElevation, routeLive } from "@/lib/ride/route-live";
+import RoutePicker, { WHOLE_ROUTE, miles, pickedParts, type PartsPick, type RouteChoice } from "./route-picker";
+import RouteCard from "./route-card";
+import { useRouteBike } from "./route-bike";
+import { withRouteFields } from "@/lib/ride/field-pages";
+import { readUnits } from "@/lib/units";
 import { RideClock } from "@/lib/ride/clock";
+import { thinRoute } from "@/lib/engine/ride-detail";
 import { rideTotals } from "@/lib/ride/totals";
 import { checkpointDue, type RideCheckpoint } from "@/lib/ride/checkpoint";
 import { clearCheckpoint, writeCheckpoint } from "~/ride/checkpoint-store";
-import { SPRINT_GRADE, allOutAt, clampGrade, freeRideAt } from "@/lib/ride/sprint";
+import { SPRINT_GRADE, GRADE_MIN, GRADE_MAX, allOutAt, clampGrade, freeRideAt } from "@/lib/ride/sprint";
 import { blankWorkout } from "@/lib/engine/workout-edit";
 import type { CustomWorkout } from "@/lib/custom-workouts";
 import { canStartRide, startNeeds, type StartRide } from "@/lib/ride/start";
@@ -29,7 +39,8 @@ import { useExperiments } from "@/lib/use-experiments";
 import Nav from "@/components/nav";
 import { Notice, Page, Panel, Segmented, button, input } from "@/components/ui";
 import { saveAppRide } from "../actions";
-import { deleteCustomWorkout, phoneRideFields, saveCustomWorkout, saveRideFields, setFavorite } from "./actions";
+import { deleteCustomWorkout, deleteRoute, phoneRideFields, saveCustomWorkout, saveRideFields, saveRouteFile, setFavorite } from "./actions";
+import type { SavedRoute } from "@/lib/routes";
 import { allFields, pagesOf, standardSets, type RideSets } from "@/lib/ride/field-pages";
 import { liveNumbers, showFields, type FieldInputs } from "@/lib/ride/fields";
 import { MetricRegistry } from "@/lib/sdk/metrics";
@@ -62,6 +73,14 @@ import type { TracePoint } from "./workout-chart";
 import WorkoutEditor from "./workout-editor";
 import SendToKaroo from "./send-to-karoo";
 import RampTestResult from "./ramp-test-result";
+
+const PhoneRouteMap = lazy(() => import("./route-map"));
+/** A file's bytes as base64, for a server action. */
+function base64Of(bytes: Uint8Array): string {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
 
 const OVERLAY_PREF = "ride.overlayOnStart";
 const FREE_RIDE_NAME = "Free ride";
@@ -161,6 +180,9 @@ function RideOnThisDevice({
   thresholdHr = null,
   weightKg = null,
   rideFields,
+  eventCourses = [],
+  savedRoutes = [],
+  initialRoute,
   initialSource,
   initialTrainer,
   initialWorkout,
@@ -183,6 +205,11 @@ function RideOnThisDevice({
   weightKg?: number | null;
   /** The rider's ride field pages from their layout; Lactic standard when not given. */
   rideFields?: RideSets;
+  eventCourses?: { id: string; name: string; profile: VirtualCourse & { hasElevation: boolean } }[];
+  /** The rider's own routes (course files they opened or shared in), newest first. */
+  savedRoutes?: SavedRoute[];
+  /** A saved route's id to open the Virtual route tab on (a file just shared into the phone app). */
+  initialRoute?: string;
   /** Where the picker opens (Today's "Something else…" opens the library, My workouts or free ride); else the plan's session first. */
   initialSource?: RideSource;
   /** A free ride opened for Zwift or another app (Start with Zwift): that app has the trainer. */
@@ -271,6 +298,34 @@ function RideOnThisDevice({
   const elapsedRef = useRef(0);
   /** Seconds skipped, so the workout position can run ahead of the ride clock. */
   const offset = useRef(0);
+  /** Virtual route (an experiment): the road, the parts of it to ride, and what happens at its finish. */
+  const routeExperiment = useExperiments().virtual_routes;
+  const [routeTab, setRouteTab] = useState(false);
+  const [routeId, setRouteId] = useState<string>(
+    initialRoute ? `saved:${initialRoute}` : savedRoutes[0] ? `saved:${savedRoutes[0].id}` : eventCourses[0] ? `event:${eventCourses[0].id}` : "made-up:rolling",
+  );
+  /** A course file is being read and kept as a route. */
+  const [addingRoute, setAddingRoute] = useState(false);
+  const [routePick, setRoutePick] = useState<PartsPick>(WHOLE_ROUTE);
+  const [routeFinish, setRouteFinish] = useState<RouteFinish>("ask");
+  /** A workout's ERG targets hold the trainer while the route sets the speed and the map. */
+  const [routeWorkout, setRouteWorkout] = useState(false);
+  const routeBike = useRouteBike();
+  /** Trainer feel for this ride: from Settings, and − and + while riding. */
+  const [feel, setFeel] = useState(routeBike.feel);
+  const feelRef = useRef(feel);
+  feelRef.current = feel;
+  const [routeDone, setRouteDone] = useState(false);
+  const [routeToast, setRouteToast] = useState<{ title: string; line: string } | null>(null);
+  /** The leg the rider was on last second, when it began (ride seconds), and till when the trainer stays flat between parts. */
+  const routeLeg = useRef({ index: 0, since: 0, flatUntil: 0 });
+  const sentGrade = useRef<number | null>(null);
+  /** Flat-road virtual speed for every other ride; the route ride where there is one. */
+  const virtual = useRef<{ distance: number; speed: number }>({ distance: 0, speed: 0 });
+  const routeRide = useRef<RouteRide>(ROUTE_START);
+  const virtualSpeed = useRef<number[]>([]);
+  const virtualAltitude = useRef<number[]>([]);
+  const virtualPlaces = useRef<({ lat: number; lng: number; t: number } | Record<string, never>)[]>([]);
   const samples = useRef<number[]>([]);
   const hrSamples = useRef<number[]>([]);
   /** Per ride second, for the ride's page: cadence, the watts asked for (null in free ride) and the interval it was in. */
@@ -328,6 +383,7 @@ function RideOnThisDevice({
   const easeFrom = useRef<number | null>(null);
   /** The workout ran to its end, so pedaling on doesn't restart it. */
   const finished = useRef(false);
+  const ending = useRef(false);
   /** Start pedaling with a ride picked and it starts by itself (on unless turned off in Setup). */
   const [autoStartOn, setAutoStartOn] = useState(true);
   const autoStartOnRef = useRef(true);
@@ -379,6 +435,26 @@ function RideOnThisDevice({
   const startRide: StartRide = { appTrainer, erg, ftpTest: isRampTest(baseWorkout) || isTwentyMinuteTest(baseWorkout) };
   const startRideRef = useRef(startRide);
   startRideRef.current = startRide;
+  /** Riding a virtual route: its grade on the trainer, or a workout's targets with the route for speed and the map. */
+  const routeOn = routeExperiment && !appTrainer && (routeTab || (routeWorkout && !free));
+  /** The trainer follows the route's grade (no workout). */
+  const routeActive = routeOn && free;
+  const routeActiveRef = useRef(routeActive);
+  routeActiveRef.current = routeActive;
+  const routes = useMemo<RouteChoice[]>(
+    () => [
+      ...eventCourses.map((c) => ({ id: `event:${c.id}`, name: c.name, kind: "event" as const, course: routeCourse(c.profile.hasElevation ? c.profile : { ...c.profile, grade: c.profile.grade.map(() => 0) }) })),
+      ...savedRoutes.map((r) => ({ id: `saved:${r.id}`, name: r.name, kind: "saved" as const, course: routeCourse(r.profile.hasElevation ? r.profile : { ...r.profile, grade: r.profile.grade.map(() => 0) }) })),
+      { id: "made-up:flat", name: "Flat", kind: "made-up" as const, course: routeCourse(generatedCourse("flat", 20000)) },
+      { id: "made-up:rolling", name: "Rolling hills", kind: "made-up" as const, course: routeCourse(generatedCourse("rolling", 20000)) },
+      { id: "made-up:climbing", name: "Steady climb", kind: "made-up" as const, course: routeCourse(generatedCourse("climbing", 10000)) },
+    ],
+    [eventCourses, savedRoutes],
+  );
+  const route = routes.find((r) => r.id === routeId) ?? routes[0];
+  const routeUnits = readUnits();
+  const routePlan = useMemo(() => planRoute(route.course, pickedParts(route.course, routePick, routeUnits)), [route, routePick, routeUnits]);
+  const virtualCourse: VirtualCourse = routePlan.course;
   const open = free;
   const adapted = useMemo(() => applyFactors(baseWorkout, factors), [baseWorkout, factors]);
   const workout = useMemo(() => scaleWorkout(adapted, intensity / 100), [adapted, intensity]);
@@ -483,10 +559,38 @@ function RideOnThisDevice({
     const { powerWatts, heartRate, cadenceRpm } = hub.getState();
     while (samples.current.length < now) {
       const at = samples.current.length + offset.current;
+      if (routeOn) {
+        const state = hub.getState();
+        const secondAt = Date.now() - (now - samples.current.length - 1) * 1000;
+        const freshPower = freshVirtualPower(powerWatts, state.powerReadAt, secondAt, Date.now());
+        const before = routeRide.current;
+        routeRide.current = advanceRoute(before, virtualCourse, routeSettings(routeBike, weightKg ?? 75), freshPower, routeFinish);
+        const r = routeRide.current;
+        virtual.current = { distance: r.distance, speed: r.speed };
+        const second = samples.current.length;
+        virtualSpeed.current.push(r.speed);
+        virtualAltitude.current.push(routeElevation(routePlan, r));
+        const place = pointAt(virtualCourse, r.position);
+        virtualPlaces.current.push(place ? { lat: place[0], lng: place[1], t: second } : {});
+        // A part ends: say so, and keep the trainer flat a moment before the next part's grade.
+        const leg = legAt(routePlan, r.position).index;
+        if (leg !== routeLeg.current.index && r.direction === 1 && leg === routeLeg.current.index + 1) {
+          const msg = partDone(routePlan, routeLeg.current.index, second - routeLeg.current.since, routeUnits);
+          routeLeg.current = { index: leg, since: second, flatUntil: second + 5 };
+          if (msg) {
+            setRouteToast(msg);
+            window.setTimeout(() => setRouteToast((t) => (t === msg ? null : t)), 6000);
+          }
+        } else if (leg !== routeLeg.current.index) routeLeg.current = { index: leg, since: second, flatUntil: routeLeg.current.flatUntil };
+        if (r.done && !before.done) setRouteDone(true);
+      } else {
+        const speed = virtualStep(virtual.current.speed, powerWatts ?? 0, weightKg, ROAD_BIKE);
+        virtual.current = { distance: virtual.current.distance + speed, speed };
+      }
       samples.current.push(powerWatts ?? 0);
       hrSamples.current.push(heartRate ?? 0);
       cadenceSamples.current.push(Math.round(cadenceRpm ?? 0));
-      targetSamples.current.push(erg ? (ergOnRef.current ? ergRef.current : null) : appTrainer ? null : targetWattsAt(workout, at, ftp));
+      targetSamples.current.push(routeActive ? null : erg ? (ergOnRef.current ? ergRef.current : null) : appTrainer ? null : targetWattsAt(workout, at, ftp));
       intervalSamples.current.push(open ? -1 : (intervalAt(workout, at)?.index ?? -1));
       trace.current.push([samples.current.length + offset.current, powerWatts ?? 0, heartRate ?? 0, Math.round(cadenceRpm ?? 0)]);
     }
@@ -499,6 +603,18 @@ function RideOnThisDevice({
     checkAdapt.current(position, now);
     // Nothing to send while another app has the trainer.
     if (appTrainer) return;
+    if (routeActive) {
+      lastSentTarget.current = null;
+      const r = routeRide.current;
+      const road = r.done || samples.current.length < routeLeg.current.flatUntil ? 0 : smoothGrade(virtualCourse, r.position, r.direction);
+      const next = Math.min(GRADE_MAX, Math.max(GRADE_MIN, trainerGrade(road, feelRef.current, sentGrade.current)));
+      if (hub.getState().connected.trainer && sprinting.current !== next) {
+        sprinting.current = next;
+        sentGrade.current = next;
+        hub.setSimulationGrade(next).catch((e) => { if (sprinting.current === next) sprinting.current = null; setError(String(e)); });
+      }
+      return;
+    }
     const planned = erg ? ergRef.current : targetWattsAt(workout, position, ftp);
     if (!erg && planned === null && position >= duration) {
       clock.current.pause(Date.now());
@@ -590,11 +706,26 @@ function RideOnThisDevice({
     } catch {}
   };
 
+  /** A new ride on the route: back to its start, with Trainer feel from Settings. */
+  const clearRoute = () => {
+    virtual.current = { distance: 0, speed: 0 };
+    routeRide.current = ROUTE_START;
+    routeLeg.current = { index: 0, since: 0, flatUntil: 0 };
+    sentGrade.current = null;
+    virtualSpeed.current = [];
+    virtualAltitude.current = [];
+    virtualPlaces.current = [];
+    setFeel(routeBike.feel);
+    setRouteDone(false);
+    setRouteToast(null);
+  };
+
   /** Starts the ride from the button, or by itself when you pedal (`auto`). */
   const start = (auto = false) => {
     autoStart.current.reset();
     setStartIn(null);
     if (elapsedRef.current === 0) {
+      clearRoute();
       samples.current = [];
       hrSamples.current = [];
       cadenceSamples.current = [];
@@ -624,7 +755,7 @@ function RideOnThisDevice({
     autoPause.current.reset();
     setAutoPaused(false);
     // ERG off: make sure the trainer is on the road, whatever it was doing before.
-    if (!ergOnRef.current && hub.getState().connected.trainer) hub.setSimulationGrade(grade).catch((e) => setError(String(e)));
+    if (!routeActive && !ergOnRef.current && hub.getState().connected.trainer) hub.setSimulationGrade(grade).catch((e) => setError(String(e)));
     clock.current.start(Date.now());
     // Mid-ride, ERG eases back up rather than starting at the full target.
     easeFrom.current = elapsedRef.current > 0 ? elapsedRef.current : null;
@@ -684,7 +815,7 @@ function RideOnThisDevice({
         setRunning(false);
         setAutoPaused(true);
         // Drop ERG now, so the first strokes back aren't against the full target.
-        if (ergOnRef.current && connected.trainer && targetWatts !== undefined) {
+        if (!routeActiveRef.current && ergOnRef.current && connected.trainer && targetWatts !== undefined) {
           const low = easeIn(targetWatts, 0);
           lastSentTarget.current = low;
           hub.setTargetPower(low).catch(() => undefined);
@@ -708,6 +839,7 @@ function RideOnThisDevice({
     setElapsed(0);
     elapsedRef.current = 0;
     offset.current = 0;
+    clearRoute();
     samples.current = [];
     hrSamples.current = [];
     cadenceSamples.current = [];
@@ -727,6 +859,7 @@ function RideOnThisDevice({
     setAutoPaused(false);
     easeFrom.current = null;
     finished.current = false;
+    ending.current = false;
     setEnded(false);
     setSaveState("idle");
     setConfirmDiscard(false);
@@ -902,7 +1035,7 @@ function RideOnThisDevice({
   const recording = (started: string): RideCheckpoint => ({
     startedAt: started,
     // A free ride follows no workout, so it isn't named after the one loaded beside it.
-    name: free ? FREE_RIDE_NAME : workout.name,
+    name: routeActive ? route.name : free ? FREE_RIDE_NAME : workout.name,
     watts: [...samples.current],
     heartRate: [...hrSamples.current],
     cadence: [...cadenceSamples.current],
@@ -912,8 +1045,76 @@ function RideOnThisDevice({
     plannedWorkoutId: source === "planned" ? plannedDay : undefined,
     adaptations: [...adaptLog.current],
     appTrainer,
+    ...(routeOn ? routeRecording() : {}),
     savedAt: new Date().toISOString(),
   });
+
+  /** A route ride's speed, elevation and (on an imported course) positions, each second so far. */
+  const routeRecording = () => ({
+    virtualSpeed: [...virtualSpeed.current],
+    virtualAltitude: [...virtualAltitude.current],
+    virtualRoute: thinRoute(virtualPlaces.current) ?? undefined,
+  });
+
+  /** The Virtual route tab: the trainer follows the grade (a free ride Lactic holds), or a workout holds it. */
+  const pickRoute = (withWorkout = routeWorkout) => {
+    setRouteTab(true);
+    setRouteWorkout(withWorkout);
+    if (withWorkout) {
+      if (free) pickSource(planned ? "planned" : "library");
+      return;
+    }
+    trainerPicked.current = true;
+    setTrainer("lactic");
+    if (!free) {
+      setErgMode(false, false);
+      ride("free");
+    }
+  };
+  // A route just shared into the app (or a link to one) opens on the Virtual route tab, picked.
+  const openedRoute = useRef(false);
+  useEffect(() => {
+    if (openedRoute.current || !initialRoute || !routeExperiment || running || elapsed > 0) return;
+    openedRoute.current = true;
+    pickRoute(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the screen opens on a route
+  }, [initialRoute, routeExperiment]);
+  /** Another tab. A workout picked to ride on the route keeps it until Ride without the route. */
+  const leaveRoute = (next: RideSource) => {
+    setRouteTab(false);
+    pickSource(next);
+  };
+  const changeRouteWorkout = () => {
+    setRouteTab(false);
+    setRouteWorkout(true);
+    if (free) pickSource("library");
+  };
+  /** A course file opened on the Route tab: kept as one of the rider's routes (on every paired device) and picked. */
+  const openRouteFile = (file: File) => {
+    setAddingRoute(true);
+    void file
+      .arrayBuffer()
+      .then((bytes) => saveRouteFile(file.name, base64Of(new Uint8Array(bytes))))
+      .then((result) => {
+        if (!result.ok) return setError(result.message);
+        setRouteId(`saved:${result.id}`);
+        setRoutePick(WHOLE_ROUTE);
+      })
+      .catch((err) => setError(`Couldn't open that course: ${err instanceof Error ? err.message : String(err)}`))
+      .finally(() => setAddingRoute(false));
+  };
+  const removeSavedRoute = (id: string) => {
+    const gone = savedRoutes.find((r) => r.id === id);
+    if (routeId === `saved:${id}`) setRouteId(eventCourses[0] ? `event:${eventCourses[0].id}` : "made-up:rolling");
+    void deleteRoute(id, gone?.name).then((r) => !r.ok && setError(r.message));
+  };
+  /** The finish card: end here, ride the road again, or turn around and ride it back. */
+  const routeOnward = (how: "again" | "turn") => {
+    routeRide.current = rideOn(routeRide.current, virtualCourse, how);
+    routeLeg.current = { index: legAt(routePlan, routeRide.current.position).index, since: samples.current.length, flatUntil: samples.current.length + 5 };
+    setRouteDone(false);
+  };
+  const changeFeel = (delta: number) => setFeel((f) => Math.round(Math.min(FEEL_MAX, Math.max(FEEL_MIN, f + delta)) * 20) / 20);
 
   /**
    * Keeps a copy of the ride so far on this device, so a crash or quit doesn't lose it: the next
@@ -1006,6 +1207,8 @@ function RideOnThisDevice({
    * the page and its survey into view.
    */
   const end = () => {
+    if (ending.current) return;
+    ending.current = true;
     pause();
     finished.current = true;
     setEnded(true);
@@ -1013,7 +1216,7 @@ function RideOnThisDevice({
     lastSentTarget.current = null;
     sprinting.current = null;
     // Nothing to hold any more: a flat road, so you can spin down.
-    if (hub.getState().connected.trainer) hub.setSimulationGrade(0).catch(() => undefined);
+    if (!appTrainer && hub.getState().connected.trainer) hub.setSimulationGrade(0).catch(() => undefined);
     pip.close();
     window.focus();
     if (elapsedRef.current >= 60) {
@@ -1071,10 +1274,14 @@ function RideOnThisDevice({
     };
   };
   const recent = samples.current.slice(-3);
-  const ridePages = pagesOf(fieldSets, free ? "free" : "workout");
+  const routeShown = routeOn && (elapsed > 0 || running) ? routeLive(route.name, routePlan, routeRide.current, routeUnits) : null;
+  const shownPages = pagesOf(fieldSets, free ? "free" : "workout");
+  // A route ride adds its speed and distance unless a page already has them.
+  const ridePages = routeOn ? withRouteFields(shownPages) : shownPages;
   // A free ride shows its own pages on the overlay too: there, the overlay is what you ride by.
-  const overlayPages = free ? ridePages : pagesOf(fieldSets, "overlay");
-  const fieldRefs = phoneSets ? [...allFields(fieldSets), ...allFields(phoneSets)] : allFields(fieldSets);
+  const overlayPages = free ? ridePages : routeOn ? withRouteFields(pagesOf(fieldSets, "overlay")) : pagesOf(fieldSets, "overlay");
+  const baseRefs = phoneSets ? [...allFields(fieldSets), ...allFields(phoneSets)] : allFields(fieldSets);
+  const fieldRefs = routeOn ? [...baseRefs, { metric: "virtual.speed" }, { metric: "virtual.distance" }] : baseRefs;
   const fieldInputs: FieldInputs = {
     streams: { power: samples.current, heartRate: hrSamples.current, cadence: cadenceSamples.current, interval: intervalSamples.current },
     ftp,
@@ -1086,6 +1293,9 @@ function RideOnThisDevice({
     interval: current?.index ?? null,
     toGo: open ? null : Math.max(0, duration - position),
     elapsed,
+    units: readUnits(),
+    virtualSpeed: virtual.current.speed,
+    virtualDistance: virtual.current.distance,
   };
   // Plugin fields run in their sandbox once a ride second; the ride never waits on them.
   const pluginValues = usePluginFields(
@@ -1105,7 +1315,7 @@ function RideOnThisDevice({
   const canStart = canStartRide(startRide, state.connected);
   const data: PlayerData = {
     keep: !ended || !canSave || elapsed < 60 ? null : saveState === "idle" ? "ask" : saveState,
-    workout: shown,
+    workout: routeActive ? { ...shown, name: route.name } : shown,
     // The chart: what was ridden at the intensity then, what's ahead at the intensity now.
     profile: erg || appTrainer ? undefined : riddenProfile(adapted, intensityChanges.current, position, intensity),
     ftp,
@@ -1114,7 +1324,7 @@ function RideOnThisDevice({
     current,
     upcoming: current ? all.slice(current.index + 1, current.index + 1 + UPCOMING) : [],
     intervalCount: all.length,
-    targetWatts: erg ? (ergOn ? ergWatts : null) : allOut || appTrainer ? null : targetWattsAt(workout, position, ftp),
+    targetWatts: routeActive ? null : erg ? (ergOn ? ergWatts : null) : allOut || appTrainer ? null : targetWattsAt(workout, position, ftp),
     power: state.powerWatts,
     heartRate: state.heartRate,
     cadence: state.cadenceRpm === undefined ? undefined : Math.round(state.cadenceRpm),
@@ -1122,8 +1332,10 @@ function RideOnThisDevice({
     running,
     elapsed,
     intensity,
-    erg: erg ? { watts: ergWatts } : null,
+    erg: erg && !routeActive ? { watts: ergWatts } : null,
     appTrainer,
+    virtualRoute: routeActive,
+    route: routeShown ?? undefined,
     trainerApp,
     autoPaused,
     ergOn: !appTrainer && ergOn,
@@ -1152,6 +1364,7 @@ function RideOnThisDevice({
    * In a free ride the choice is kept for the next one, unless `remember` is false.
    */
   const setErgMode = (on: boolean, remember = true) => {
+    if (routeActive && remember) return;
     ergOnRef.current = on;
     setErgOn(on);
     if (erg && remember) {
@@ -1174,6 +1387,7 @@ function RideOnThisDevice({
   };
 
   const changeGrade = (delta: number) => {
+    if (routeActive) return;
     // In a sprint with ERG on, this is the sprint grade, kept for every sprint after.
     if (ergOnRef.current && allOut) {
       const next = clampGrade(sprintGradeRef.current + delta);
@@ -1337,8 +1551,75 @@ function RideOnThisDevice({
               }}
               onDelete={removeCustom}
               onFile={importZwo}
+              route={
+                routeExperiment
+                  ? {
+                      on: routeTab,
+                      onTab: () => pickRoute(),
+                      onLeave: leaveRoute,
+                      note:
+                        routeOn && !routeTab ? (
+                          <p className="text-sm text-muted">
+                            On a virtual route: <span className="text-ink">{route.name}</span> · {miles(routePlan.meters, routeUnits)} ·{" "}
+                            <button type="button" className="text-accent underline-offset-4 hover:underline" onClick={() => setRouteWorkout(false)}>
+                              Ride without the route
+                            </button>
+                          </p>
+                        ) : null,
+                      picker: (
+                        <RoutePicker
+                          routes={routes}
+                          routeId={route.id}
+                          onRoute={(id) => {
+                            setRouteId(id);
+                            setRoutePick(WHOLE_ROUTE);
+                          }}
+                          onFile={openRouteFile}
+                          adding={addingRoute}
+                          onRemove={removeSavedRoute}
+                          pick={routePick}
+                          onPick={setRoutePick}
+                          finish={routeFinish}
+                          onFinish={setRouteFinish}
+                          withWorkout={routeWorkout}
+                          onWithWorkout={(on) => pickRoute(on)}
+                          workoutName={free ? (plan?.workout.name ?? librarySession(library, levels).workout.name) : baseWorkout.name}
+                          onChangeWorkout={changeRouteWorkout}
+                          weightKg={weightKg}
+                          feel={routeBike.feel}
+                          units={routeUnits}
+                        />
+                      ),
+                    }
+                  : undefined
+              }
             />
           </div>
+        )}
+
+        {routeOn && (elapsed > 0 || running) && !trial && (
+          <RouteCard
+            live={routeShown ?? routeLive(route.name, routePlan, routeRide.current, routeUnits)}
+            source={route.course}
+            plan={routePlan}
+            ride={routeRide.current}
+            hasMap={!!route.course.lat?.length}
+            feel={routeActive ? feel : null}
+            onFeel={changeFeel}
+            toast={routeToast}
+            complete={
+              routeDone && !ended && routeActive
+                ? {
+                    name: route.name,
+                    distance: miles(routeRide.current.distance, routeUnits),
+                    elapsed,
+                    onEnd: end,
+                    onAgain: () => routeOnward("again"),
+                    onTurn: () => routeOnward("turn"),
+                  }
+                : null
+            }
+          />
         )}
 
         {ended && !trial && (
@@ -1355,7 +1636,7 @@ function RideOnThisDevice({
                       ]}
                     />
                     {startedAt.current && (
-                      <RideSurvey key={startedAt.current} ride={{ appStartedAt: startedAt.current }} name={free ? FREE_RIDE_NAME : workout.name} question="How did it feel?" onAnswers={onAnswers} />
+                      <RideSurvey key={startedAt.current} ride={{ appStartedAt: startedAt.current }} name={routeActive ? route.name : free ? FREE_RIDE_NAME : workout.name} question="How did it feel?" onAnswers={onAnswers} />
                     )}
                     <KeepOrDiscard saving={saveState === "saving"} onSave={() => void save()} onDiscard={discard} stacked={isPhone()} />
                   </>
@@ -1624,7 +1905,20 @@ function RideOnThisDevice({
             )}
           </Panel>
         </div>
-        {phoneLive && !phoneHidden && <PhoneRide data={data} controls={controls} onHide={() => setPhoneHidden(true)} />}
+        {phoneLive && !phoneHidden && (
+          <PhoneRide
+            data={data}
+            controls={controls}
+            onHide={() => setPhoneHidden(true)}
+            routeMap={
+              routeOn && route.course.lat?.length ? (
+                <Suspense fallback={null}>
+                  <PhoneRouteMap source={route.course} plan={routePlan} ride={routeRide.current} onFail={() => undefined} className="h-full w-full" />
+                </Suspense>
+              ) : undefined
+            }
+          />
+        )}
         {pip.pip && (
           <OverlayPortal
             pip={pip.pip}

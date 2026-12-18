@@ -11,18 +11,28 @@ import { loadBrief } from "@/lib/coach/store";
 import type { OptionId } from "@/lib/engine/checkin";
 import type { TrainingState } from "@/lib/training";
 import RideScreen from "./ride-screen";
+import { virtualCourseFromTrack } from "@/lib/engine/course/virtual";
+import { unpackTrack, type PackedTrack } from "@/lib/engine/race/track";
+import { loadRoutes } from "@/lib/routes";
 
 export const metadata = { title: "Ride · My Coach" };
 export const dynamic = "force-dynamic";
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
 
-export default async function RidePage({ searchParams }: { searchParams: Promise<{ day?: string; source?: string; trainer?: string; first?: string; workout?: string }> }) {
+export default async function RidePage({ searchParams }: { searchParams: Promise<{ day?: string; source?: string; trainer?: string; first?: string; workout?: string; route?: string }> }) {
   if (!authEnabled) return <RideScreen initialFtp={null} canSave={false} levels={STARTING_LEVELS} />;
   const supabase = await createClient();
-  const { day: asked, source, trainer, first, workout } = await searchParams;
+  const { day: asked, source, trainer, first, workout, route } = await searchParams;
   // Ride now offers a plan day's session first: the one asked for (from Today's check-in), else today's.
-  const [state, layout] = await Promise.all([loadTrainingState(supabase), loadLayout(supabase)]);
+  const [state, layout, savedRoutes] = await Promise.all([loadTrainingState(supabase), loadLayout(supabase), loadRoutes(supabase)]);
+  const { data: courseRows } = await supabase.from("event_courses").select("id, file_name, track");
+  const eventCourses = (courseRows ?? []).flatMap((row) => {
+    try {
+      const profile = virtualCourseFromTrack(unpackTrack(row.track as PackedTrack));
+      return [{ id: row.id as string, name: (row.file_name as string | null) ?? "Event course", profile }];
+    } catch { return []; }
+  });
   const day = asked && DAY.test(asked) ? asked : state.today;
   const stored = day === state.today ? state.todayStored : ((await loadPlanDays(supabase, day, day))[0] ?? null);
   const session = sessionFor(state, day, stored);
@@ -44,6 +54,8 @@ export default async function RidePage({ searchParams }: { searchParams: Promise
         thresholdHr={state.athlete.thresholdHr}
         weightKg={state.athlete.weightKg}
         rideFields={layout.ride}
+        eventCourses={eventCourses}
+        savedRoutes={savedRoutes}
       />
     );
   }
@@ -51,7 +63,7 @@ export default async function RidePage({ searchParams }: { searchParams: Promise
   const [saved, suggested] = await Promise.all([loadCustomWorkouts(supabase).catch(() => []), day === state.today ? suggestion(supabase, state) : null]);
   return (
     <RideScreen
-      key={`${day}:${workout ?? ""}`}
+      key={`${day}:${workout ?? ""}:${route ?? ""}`}
       suggested={suggested}
       initialFtp={state.athlete.ftp}
       ftpGuess={ftpIsGuess(state.athlete.ftpHistory, state.today)}
@@ -66,6 +78,9 @@ export default async function RidePage({ searchParams }: { searchParams: Promise
       thresholdHr={state.athlete.thresholdHr}
       weightKg={state.athlete.weightKg}
       rideFields={layout.ride}
+      eventCourses={eventCourses}
+      savedRoutes={savedRoutes}
+      initialRoute={route}
       initialSource={source === "library" || source === "custom" || source === "free" ? source : undefined}
       initialTrainer={source === "free" && trainer === "app" ? "app" : undefined}
       initialWorkout={workout}

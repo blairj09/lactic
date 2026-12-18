@@ -20,6 +20,7 @@ pub mod net;
 pub mod openrouter;
 #[cfg(desktop)]
 pub mod phone;
+pub mod route_inbox;
 pub mod secrets;
 pub mod strava;
 pub mod sync;
@@ -171,6 +172,7 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         app_info,
         handoff::handoff_take,
+        route_inbox::route_file_take,
         db::db_select,
         db::db_execute,
         db::db_script,
@@ -248,6 +250,7 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         app_info,
         handoff::handoff_take,
+        route_inbox::route_file_take,
         db::db_select,
         db::db_execute,
         db::db_script,
@@ -307,6 +310,12 @@ pub fn run() {
         .build(context)
         .expect("error while building Lactic")
         .run(|_app, _event| {
+            // A GPX, TCX or FIT file shared into the iPhone app (src/route_inbox.rs).
+            #[cfg(target_os = "ios")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                route_inbox::receive(_app, urls);
+                return;
+            }
             // Clicking Lactic in the Dock brings back a window hidden behind the menu bar icon.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = _event {

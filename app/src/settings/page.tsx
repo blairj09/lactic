@@ -47,6 +47,7 @@ import { PluginsSettings } from "./plugins-settings";
 import { pluginsAllowed } from "~/plugins/use-plugin-tab";
 import { AppHistory } from "~/history/history-panel";
 import { FitExportPanel } from "./fit-export-panel";
+import { RouteBikeSetting } from "@/app/ride/route-bike";
 
 export default async function SettingsPage() {
   const supabase = createClient();
@@ -129,6 +130,12 @@ export default async function SettingsPage() {
           </div>
         </Section>
       ),
+    },
+    {
+      key: "virtual-route",
+      section: "devices",
+      text: "Virtual route trainer feel grade difficulty bike weight position aero tires wind experimental",
+      node: <RouteBikeSetting />,
     },
     import.meta.env.DEV && {
       key: "simulated",
