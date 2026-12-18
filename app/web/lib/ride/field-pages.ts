@@ -137,3 +137,24 @@ export const standardSets = (): RideSets => defaultLayout().ride;
 export function allFields(ride: RideSets): FieldRef[] {
   return (["workout", "free", "overlay"] as const).flatMap((s) => pagesOf(ride, s).flatMap((p) => p.fields));
 }
+
+/** Fields a virtual route ride shows; the ride's totals that make room for them, in order. */
+const ROUTE_FIELDS = ["virtual.speed", "virtual.distance"];
+const ROUTE_ROOM = ["so_far.np", "so_far.kj", "so_far.cadence", "so_far.heart_rate"];
+
+/**
+ * A route ride's pages: unless the rider already has Speed and Distance on a page, the first page
+ * swaps ride totals for them (and adds them where the page has room).
+ */
+export function withRouteFields(pages: RidePage[]): RidePage[] {
+  const has = (id: string) => pages.some((p) => p.fields.some((f) => "metric" in f && f.metric === id));
+  const missing = ROUTE_FIELDS.filter((id) => !has(id));
+  if (!missing.length || !pages.length) return pages;
+  const first = structuredClone(pages[0]);
+  for (const id of missing) {
+    const at = first.fields.findIndex((f) => "metric" in f && ROUTE_ROOM.includes(f.metric));
+    if (at >= 0) first.fields[at] = { metric: id };
+    else if (slotsUsed(first.fields) < PAGE_TEMPLATES[first.template]) first.fields.push({ metric: id });
+  }
+  return [first, ...pages.slice(1)];
+}

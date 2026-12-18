@@ -139,6 +139,16 @@ function findClimbs(E: number[]): [number, number][] {
   return long.sort((a, b) => a[0] - b[0]);
 }
 
+/** The climbs on a road given its height every STEP meters. */
+export function climbsFromElevation(ele: number[]): Climb[] {
+  return findClimbs(ele).map(([a, b], n) => {
+    let maxGrade = 0;
+    for (let k = a; k + 3 <= b; k++) maxGrade = Math.max(maxGrade, (ele[k + 3] - ele[k]) / (3 * STEP));
+    const g = (ele[b] - ele[a]) / ((b - a) * STEP);
+    return { n: n + 1, from: a * STEP, to: b * STEP, gain: Math.round(ele[b] - ele[a]), grade: round3(g), maxGrade: round3(Math.max(maxGrade, g)), top: Math.round(ele[b]) };
+  });
+}
+
 export function courseType(meters: number, gain: number): CourseType {
   const perKm = meters > 0 ? gain / (meters / 1000) : 0;
   return perKm < 5 ? "flat" : perKm < 10 ? "rolling" : perKm < 18 ? "hilly" : "mountainous";
@@ -198,14 +208,7 @@ export function courseProfile(track: Track): CourseProfile {
     if (dz > 0) gain += dz;
     else loss -= dz;
   }
-  const climbs: Climb[] = hasElevation
-    ? findClimbs(ele).map(([a, b], n) => {
-        let maxGrade = 0;
-        for (let k = a; k + 3 <= b; k++) maxGrade = Math.max(maxGrade, (ele[k + 3] - ele[k]) / (3 * STEP));
-        const g = (ele[b] - ele[a]) / ((b - a) * STEP);
-        return { n: n + 1, from: a * STEP, to: b * STEP, gain: Math.round(ele[b] - ele[a]), grade: round3(g), maxGrade: round3(Math.max(maxGrade, g)), top: Math.round(ele[b]) };
-      })
-    : [];
+  const climbs: Climb[] = hasElevation ? climbsFromElevation(ele) : [];
   const end = pts[pts.length - 1];
   return {
     meters: Math.round(meters),

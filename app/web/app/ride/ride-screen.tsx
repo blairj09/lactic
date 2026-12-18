@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { isRiding, setLiveRide } from "@/lib/live-ride";
 import { POWER_SOURCE_PREF, SensorHub, isWebBluetoothAvailable, type PowerSource } from "@/lib/ble/sensor-hub";
 import { rampTestFtp, twentyMinuteTestFtp } from "@/lib/engine/ftp";
@@ -9,16 +9,21 @@ import { isRampTest, type Levels, type Session } from "@/lib/engine/library";
 import { intervalAt, intervals, scaleWorkout, targetWattsAt, workoutDuration, type Workout } from "@/lib/engine/workout";
 import { workoutFromFile } from "@/lib/engine/erg";
 import { AutoPause, easeIn } from "@/lib/ride/auto-pause";
-import { routeControlsTrainer, virtualRoadChoice } from "@/lib/ride/virtual-choice";
-import { AutoStart, autoStartEnabled } from "@/lib/ride/auto-start";
+import { AutoStart } from "@/lib/ride/auto-start";
 import { BLOCKS, DEFAULT_BLOCK, EXTEND_KINDS, clampMinutes, defaultExtendWatts, extendWorkout, extensionMinutes, type ExtendKind, type Extension } from "@/lib/ride/extend";
 import { templateById } from "@/lib/engine/templates";
 import { customKey, isTwentyMinuteTest, libraryKey, librarySession as starterSession, libraryWorkout, WORKOUT_LIBRARY, type LibraryWorkout } from "@/lib/engine/workout-library";
 import FavoriteButton from "@/components/favorite-button";
 import { ROAD_BIKE, virtualStep } from "@/lib/engine/virtual-speed";
-import { advanceVirtualRide, courseGrade, freshVirtualPower, generatedCourse, virtualPosition, virtualCourseFromTrack, virtualElevation, routeProgress, type RouteEnd, type Terrain, type VirtualCourse, type VirtualRide } from "@/lib/engine/course/virtual";
+import { freshVirtualPower, generatedCourse, virtualCourseFromTrack, type VirtualCourse } from "@/lib/engine/course/virtual";
+import { ROUTE_START, advanceRoute, legAt, planRoute, pointAt, rideOn, routeCourse, routeSettings, smoothGrade, trainerGrade, FEEL_MAX, FEEL_MIN, type RouteFinish, type RouteRide } from "@/lib/engine/course/route-plan";
+import { partDone, routeElevation, routeLive } from "@/lib/ride/route-live";
+import RoutePicker, { WHOLE_ROUTE, miles, pickedParts, type PartsPick, type RouteChoice } from "./route-picker";
+import RouteCard from "./route-card";
+import { useRouteBike } from "./route-bike";
+import { withRouteFields } from "@/lib/ride/field-pages";
 import { courseFromFile } from "@/lib/course";
-import { formatDistance, readUnits, speedIn, speedUnit } from "@/lib/units";
+import { readUnits } from "@/lib/units";
 import { RideClock } from "@/lib/ride/clock";
 import { thinRoute } from "@/lib/engine/ride-detail";
 import { rideTotals } from "@/lib/ride/totals";
@@ -33,13 +38,12 @@ import { ERG_STEP, addErgChange, clampErg, defaultErg, ergWorkout, type ErgChang
 import { UNDO_SECONDS, adaptable, applyFactors, judge, readAt, readRep, sameKind, workReps, type Adaptation, type Change } from "@/lib/ride/adapt";
 import { useExperiments } from "@/lib/use-experiments";
 import Nav from "@/components/nav";
-import { Field, Notice, Page, Panel, Segmented, button, fileInput, input } from "@/components/ui";
+import { Notice, Page, Panel, Segmented, button, input } from "@/components/ui";
 import { saveAppRide } from "../actions";
 import { deleteCustomWorkout, phoneRideFields, saveCustomWorkout, saveRideFields, setFavorite } from "./actions";
 import { allFields, pagesOf, standardSets, type RideSets } from "@/lib/ride/field-pages";
 import { liveNumbers, showFields, type FieldInputs } from "@/lib/ride/fields";
 import { MetricRegistry } from "@/lib/sdk/metrics";
-import Select from "@/components/select";
 import FieldEditor from "./field-editor";
 import KeepOrDiscard, { RideNumbers } from "./keep-or-discard";
 import WorkoutChart from "./workout-chart";
@@ -70,15 +74,7 @@ import WorkoutEditor from "./workout-editor";
 import SendToKaroo from "./send-to-karoo";
 import RampTestResult from "./ramp-test-result";
 
-const VIRTUAL_PREF = "ride.virtualRoad";
-function virtualPrefs() {
-  try {
-    const value = JSON.parse(readPref(VIRTUAL_PREF) ?? "{}");
-    const number = (key: string, fallback: number, min: number, max: number) => typeof value[key] === "number" && value[key] >= min && value[key] <= max ? value[key] as number : fallback;
-    return { difficulty: number("difficulty", 100, 0, 100), bikeKg: number("bikeKg", 8.5, 1, 40), cda: number("cda", 0.32, 0.1, 1), crr: number("crr", 0.0045, 0, 0.05), wind: number("wind", 0, -20, 20) };
-  } catch { return { difficulty: 100, bikeKg: 8.5, cda: 0.32, crr: 0.0045, wind: 0 }; }
-}
-
+const PhoneRouteMap = lazy(() => import("./route-map"));
 const OVERLAY_PREF = "ride.overlayOnStart";
 const FREE_RIDE_NAME = "Free ride";
 
@@ -289,21 +285,31 @@ function RideOnThisDevice({
   const elapsedRef = useRef(0);
   /** Seconds skipped, so the workout position can run ahead of the ride clock. */
   const offset = useRef(0);
-  const [virtualMode, setVirtualMode] = useState<"flat" | "course">("flat");
-  const [terrain, setTerrain] = useState<Terrain>("rolling");
-  const [routeEnd, setRouteEnd] = useState<RouteEnd>("stop");
-  const [courseKm, setCourseKm] = useState(20);
-  const [importedCourse, setImportedCourse] = useState<{ name: string; profile: VirtualCourse; elevation: boolean } | null>(null);
-  const [prefs] = useState(virtualPrefs);
-  const [difficulty, setDifficulty] = useState(prefs.difficulty);
-  const [bikeKg, setBikeKg] = useState(prefs.bikeKg);
-  const [cda, setCda] = useState(prefs.cda);
-  const [crr, setCrr] = useState(prefs.crr);
-  const [wind, setWind] = useState(prefs.wind);
-  useEffect(() => writePref(VIRTUAL_PREF, JSON.stringify({ difficulty, bikeKg, cda, crr, wind })), [difficulty, bikeKg, cda, crr, wind]);
-  const virtual = useRef<VirtualRide>({ distance: 0, speed: 0, finished: false });
+  /** Virtual route (an experiment): the road, the parts of it to ride, and what happens at its finish. */
+  const routeExperiment = useExperiments().virtual_routes;
+  const [routeTab, setRouteTab] = useState(false);
+  const [routeId, setRouteId] = useState<string>(eventCourses[0] ? `event:${eventCourses[0].id}` : "made-up:rolling");
+  const [fileRoutes, setFileRoutes] = useState<RouteChoice[]>([]);
+  const [routePick, setRoutePick] = useState<PartsPick>(WHOLE_ROUTE);
+  const [routeFinish, setRouteFinish] = useState<RouteFinish>("ask");
+  /** A workout's ERG targets hold the trainer while the route sets the speed and the map. */
+  const [routeWorkout, setRouteWorkout] = useState(false);
+  const routeBike = useRouteBike();
+  /** Trainer feel for this ride: from Settings, and − and + while riding. */
+  const [feel, setFeel] = useState(routeBike.feel);
+  const feelRef = useRef(feel);
+  feelRef.current = feel;
+  const [routeDone, setRouteDone] = useState(false);
+  const [routeToast, setRouteToast] = useState<{ title: string; line: string } | null>(null);
+  /** The leg the rider was on last second, when it began (ride seconds), and till when the trainer stays flat between parts. */
+  const routeLeg = useRef({ index: 0, since: 0, flatUntil: 0 });
+  const sentGrade = useRef<number | null>(null);
+  /** Flat-road virtual speed for every other ride; the route ride where there is one. */
+  const virtual = useRef<{ distance: number; speed: number }>({ distance: 0, speed: 0 });
+  const routeRide = useRef<RouteRide>(ROUTE_START);
   const virtualSpeed = useRef<number[]>([]);
-  const virtualDistance = useRef<number[]>([]);
+  const virtualAltitude = useRef<number[]>([]);
+  const virtualPlaces = useRef<({ lat: number; lng: number; t: number } | Record<string, never>)[]>([]);
   const samples = useRef<number[]>([]);
   const hrSamples = useRef<number[]>([]);
   /** Per ride second, for the ride's page: cadence, the watts asked for (null in free ride) and the interval it was in. */
@@ -363,8 +369,8 @@ function RideOnThisDevice({
   const finished = useRef(false);
   const ending = useRef(false);
   /** Start pedaling with a ride picked and it starts by itself (on unless turned off in Setup). */
-  const [autoStartOn, setAutoStartOn] = useState(!isDemo);
-  const autoStartOnRef = useRef(!isDemo);
+  const [autoStartOn, setAutoStartOn] = useState(true);
+  const autoStartOnRef = useRef(true);
   const autoStart = useRef(new AutoStart());
   /** Seconds until an auto-start, while you pedal before the ride. */
   const [startIn, setStartIn] = useState<number | null>(null);
@@ -413,12 +419,26 @@ function RideOnThisDevice({
   const startRide: StartRide = { appTrainer, erg, ftpTest: isRampTest(baseWorkout) || isTwentyMinuteTest(baseWorkout) };
   const startRideRef = useRef(startRide);
   startRideRef.current = startRide;
-  const routeActive = routeControlsTrainer(virtualMode, source, trainer, weightKg);
+  /** Riding a virtual route: its grade on the trainer, or a workout's targets with the route for speed and the map. */
+  const routeOn = routeExperiment && !appTrainer && (routeTab || (routeWorkout && !free));
+  /** The trainer follows the route's grade (no workout). */
+  const routeActive = routeOn && free;
   const routeActiveRef = useRef(routeActive);
   routeActiveRef.current = routeActive;
-  // A route ride records its own speed; every other ride rolls along a flat road, as saveAppRide counts it.
-  const routeOn = virtualMode === "course" && !!weightKg && !appTrainer;
-  const virtualCourse: VirtualCourse = importedCourse?.profile ?? generatedCourse(terrain, courseKm * 1000);
+  const routes = useMemo<RouteChoice[]>(
+    () => [
+      ...eventCourses.map((c) => ({ id: `event:${c.id}`, name: c.name, kind: "event" as const, course: routeCourse(c.profile.hasElevation ? c.profile : { ...c.profile, grade: c.profile.grade.map(() => 0) }) })),
+      ...fileRoutes,
+      { id: "made-up:flat", name: "Flat", kind: "made-up" as const, course: routeCourse(generatedCourse("flat", 20000)) },
+      { id: "made-up:rolling", name: "Rolling hills", kind: "made-up" as const, course: routeCourse(generatedCourse("rolling", 20000)) },
+      { id: "made-up:climbing", name: "Steady climb", kind: "made-up" as const, course: routeCourse(generatedCourse("climbing", 10000)) },
+    ],
+    [eventCourses, fileRoutes],
+  );
+  const route = routes.find((r) => r.id === routeId) ?? routes[0];
+  const routeUnits = readUnits();
+  const routePlan = useMemo(() => planRoute(route.course, pickedParts(route.course, routePick, routeUnits)), [route, routePick, routeUnits]);
+  const virtualCourse: VirtualCourse = routePlan.course;
   const open = free;
   const adapted = useMemo(() => applyFactors(baseWorkout, factors), [baseWorkout, factors]);
   const workout = useMemo(() => scaleWorkout(adapted, intensity / 100), [adapted, intensity]);
@@ -447,9 +467,10 @@ function RideOnThisDevice({
     const size = Number(readPref(OVERLAY_SIZE_PREF));
     if (Number.isInteger(size) && size >= 0 && size < OVERLAY_SIZES.length) setOverlaySize(size);
     if (readPref(POWER_SOURCE_PREF) === "powerMeter") hub.setPowerSource("powerMeter");
-    const autoStartSetting = autoStartEnabled(readPref(AUTO_START_PREF), isDemo);
-    autoStartOnRef.current = autoStartSetting;
-    setAutoStartOn(autoStartSetting);
+    if (readPref(AUTO_START_PREF) === "0") {
+      autoStartOnRef.current = false;
+      setAutoStartOn(false);
+    }
     const kind = readPref(EXTEND_KIND_PREF);
     if (EXTEND_KINDS.some((k) => k.kind === kind)) setExtendKind(kind as ExtendKind);
     const block = readPref(EXTEND_BLOCK_PREF);
@@ -522,16 +543,33 @@ function RideOnThisDevice({
     const { powerWatts, heartRate, cadenceRpm } = hub.getState();
     while (samples.current.length < now) {
       const at = samples.current.length + offset.current;
-      if (routeOn && weightKg) {
+      if (routeOn) {
         const state = hub.getState();
         const secondAt = Date.now() - (now - samples.current.length - 1) * 1000;
         const freshPower = freshVirtualPower(powerWatts, state.powerReadAt, secondAt, Date.now());
-        virtual.current = advanceVirtualRide(virtual.current, virtualCourse, { riderKg: weightKg, bikeKg, cda, crr, wind }, freshPower, routeEnd);
-        virtualSpeed.current.push(virtual.current.speed);
-        virtualDistance.current.push(virtual.current.distance);
+        const before = routeRide.current;
+        routeRide.current = advanceRoute(before, virtualCourse, routeSettings(routeBike, weightKg ?? 75), freshPower, routeFinish);
+        const r = routeRide.current;
+        virtual.current = { distance: r.distance, speed: r.speed };
+        const second = samples.current.length;
+        virtualSpeed.current.push(r.speed);
+        virtualAltitude.current.push(routeElevation(routePlan, r));
+        const place = pointAt(virtualCourse, r.position);
+        virtualPlaces.current.push(place ? { lat: place[0], lng: place[1], t: second } : {});
+        // A part ends: say so, and keep the trainer flat a moment before the next part's grade.
+        const leg = legAt(routePlan, r.position).index;
+        if (leg !== routeLeg.current.index && r.direction === 1 && leg === routeLeg.current.index + 1) {
+          const msg = partDone(routePlan, routeLeg.current.index, second - routeLeg.current.since, routeUnits);
+          routeLeg.current = { index: leg, since: second, flatUntil: second + 5 };
+          if (msg) {
+            setRouteToast(msg);
+            window.setTimeout(() => setRouteToast((t) => (t === msg ? null : t)), 6000);
+          }
+        } else if (leg !== routeLeg.current.index) routeLeg.current = { index: leg, since: second, flatUntil: routeLeg.current.flatUntil };
+        if (r.done && !before.done) setRouteDone(true);
       } else {
         const speed = virtualStep(virtual.current.speed, powerWatts ?? 0, weightKg, ROAD_BIKE);
-        virtual.current = { distance: virtual.current.distance + speed, speed, finished: false };
+        virtual.current = { distance: virtual.current.distance + speed, speed };
       }
       samples.current.push(powerWatts ?? 0);
       hrSamples.current.push(heartRate ?? 0);
@@ -545,21 +583,19 @@ function RideOnThisDevice({
       elapsedRef.current = now;
       setElapsed(now);
     }
-    if (routeActive && virtual.current.finished) {
-      clock.current.pause(Date.now());
-      end();
-      return;
-    }
     const position = now + offset.current;
     checkAdapt.current(position, now);
     // Nothing to send while another app has the trainer.
     if (appTrainer) return;
     if (routeActive) {
       lastSentTarget.current = null;
-      const road = Math.min(GRADE_MAX, Math.max(GRADE_MIN, Math.round(courseGrade(virtualCourse, virtual.current.distance, routeEnd) * difficulty * 100) / 100));
-      if (hub.getState().connected.trainer && sprinting.current !== road) {
-        sprinting.current = road;
-        hub.setSimulationGrade(road).catch((e) => { if (sprinting.current === road) sprinting.current = null; setError(String(e)); });
+      const r = routeRide.current;
+      const road = r.done || samples.current.length < routeLeg.current.flatUntil ? 0 : smoothGrade(virtualCourse, r.position, r.direction);
+      const next = Math.min(GRADE_MAX, Math.max(GRADE_MIN, trainerGrade(road, feelRef.current, sentGrade.current)));
+      if (hub.getState().connected.trainer && sprinting.current !== next) {
+        sprinting.current = next;
+        sentGrade.current = next;
+        hub.setSimulationGrade(next).catch((e) => { if (sprinting.current === next) sprinting.current = null; setError(String(e)); });
       }
       return;
     }
@@ -654,18 +690,26 @@ function RideOnThisDevice({
     } catch {}
   };
 
+  /** A new ride on the route: back to its start, with Trainer feel from Settings. */
+  const clearRoute = () => {
+    virtual.current = { distance: 0, speed: 0 };
+    routeRide.current = ROUTE_START;
+    routeLeg.current = { index: 0, since: 0, flatUntil: 0 };
+    sentGrade.current = null;
+    virtualSpeed.current = [];
+    virtualAltitude.current = [];
+    virtualPlaces.current = [];
+    setFeel(routeBike.feel);
+    setRouteDone(false);
+    setRouteToast(null);
+  };
+
   /** Starts the ride from the button, or by itself when you pedal (`auto`). */
   const start = (auto = false) => {
-    if (virtualMode === "course" && (!weightKg || !(bikeKg >= 1 && bikeKg <= 40) || !(cda >= 0.1 && cda <= 1) || !(crr >= 0 && crr <= 0.05) || !(wind >= -20 && wind <= 20))) {
-      setError("Add your weight and valid virtual road settings before starting.");
-      return;
-    }
     autoStart.current.reset();
     setStartIn(null);
     if (elapsedRef.current === 0) {
-      virtual.current = { distance: 0, speed: 0, finished: false };
-      virtualSpeed.current = [];
-      virtualDistance.current = [];
+      clearRoute();
       samples.current = [];
       hrSamples.current = [];
       cadenceSamples.current = [];
@@ -779,9 +823,7 @@ function RideOnThisDevice({
     setElapsed(0);
     elapsedRef.current = 0;
     offset.current = 0;
-    virtual.current = { distance: 0, speed: 0, finished: false };
-    virtualSpeed.current = [];
-    virtualDistance.current = [];
+    clearRoute();
     samples.current = [];
     hrSamples.current = [];
     cadenceSamples.current = [];
@@ -878,10 +920,6 @@ function RideOnThisDevice({
   /** Free ride's Trainer choice, before the ride starts: Lactic holds watts, or another app has it. */
   const pickTrainer = (next: Trainer) => {
     trainerPicked.current = true;
-    if (next === "app" && virtualMode === "course") {
-      setVirtualMode("flat");
-      setNotice("The route is off while another app controls the trainer.");
-    }
     setTrainer(next);
   };
   // Zwift (or Rouvy, MyWhoosh) is open before a free ride starts: unless you picked, it has the trainer.
@@ -981,7 +1019,7 @@ function RideOnThisDevice({
   const recording = (started: string): RideCheckpoint => ({
     startedAt: started,
     // A free ride follows no workout, so it isn't named after the one loaded beside it.
-    name: free ? FREE_RIDE_NAME : workout.name,
+    name: routeActive ? route.name : free ? FREE_RIDE_NAME : workout.name,
     watts: [...samples.current],
     heartRate: [...hrSamples.current],
     cadence: [...cadenceSamples.current],
@@ -996,17 +1034,56 @@ function RideOnThisDevice({
   });
 
   /** A route ride's speed, elevation and (on an imported course) positions, each second so far. */
-  const routeRecording = () => {
-    const route = thinRoute(virtualDistance.current.map((distance, second) => {
-      const point = virtualPosition(virtualCourse, distance, routeEnd);
-      return point ? { lat: point[0], lng: point[1], t: second } : {};
-    }));
-    return {
-      virtualSpeed: [...virtualSpeed.current],
-      virtualAltitude: virtualDistance.current.map((distance) => virtualElevation(virtualCourse, distance, routeEnd) ?? 0),
-      virtualRoute: route ?? undefined,
-    };
+  const routeRecording = () => ({
+    virtualSpeed: [...virtualSpeed.current],
+    virtualAltitude: [...virtualAltitude.current],
+    virtualRoute: thinRoute(virtualPlaces.current) ?? undefined,
+  });
+
+  /** The Virtual route tab: the trainer follows the grade (a free ride Lactic holds), or a workout holds it. */
+  const pickRoute = (withWorkout = routeWorkout) => {
+    setRouteTab(true);
+    setRouteWorkout(withWorkout);
+    if (withWorkout) {
+      if (free) pickSource(planned ? "planned" : "library");
+      return;
+    }
+    trainerPicked.current = true;
+    setTrainer("lactic");
+    if (!free) {
+      setErgMode(false, false);
+      ride("free");
+    }
   };
+  /** Another tab. A workout picked to ride on the route keeps it until Ride without the route. */
+  const leaveRoute = (next: RideSource) => {
+    setRouteTab(false);
+    pickSource(next);
+  };
+  const changeRouteWorkout = () => {
+    setRouteTab(false);
+    setRouteWorkout(true);
+    if (free) pickSource("library");
+  };
+  const openRouteFile = (file: File) => {
+    void file
+      .arrayBuffer()
+      .then((bytes) => {
+        const profile = virtualCourseFromTrack(courseFromFile(file.name, new Uint8Array(bytes)));
+        const choice: RouteChoice = { id: `file:${file.name}:${Date.now()}`, name: file.name.replace(/\.(gpx|tcx|fit)$/i, ""), kind: "file", course: routeCourse(profile.hasElevation ? profile : { ...profile, grade: profile.grade.map(() => 0) }) };
+        setFileRoutes((list) => [choice, ...list]);
+        setRouteId(choice.id);
+        setRoutePick(WHOLE_ROUTE);
+      })
+      .catch((err) => setError(`Couldn't open that course: ${err instanceof Error ? err.message : String(err)}`));
+  };
+  /** The finish card: end here, ride the road again, or turn around and ride it back. */
+  const routeOnward = (how: "again" | "turn") => {
+    routeRide.current = rideOn(routeRide.current, virtualCourse, how);
+    routeLeg.current = { index: legAt(routePlan, routeRide.current.position).index, since: samples.current.length, flatUntil: samples.current.length + 5 };
+    setRouteDone(false);
+  };
+  const changeFeel = (delta: number) => setFeel((f) => Math.round(Math.min(FEEL_MAX, Math.max(FEEL_MIN, f + delta)) * 20) / 20);
 
   /**
    * Keeps a copy of the ride so far on this device, so a crash or quit doesn't lose it: the next
@@ -1166,10 +1243,14 @@ function RideOnThisDevice({
     };
   };
   const recent = samples.current.slice(-3);
-  const ridePages = pagesOf(fieldSets, free ? "free" : "workout");
+  const routeShown = routeOn && (elapsed > 0 || running) ? routeLive(route.name, routePlan, routeRide.current, routeUnits) : null;
+  const shownPages = pagesOf(fieldSets, free ? "free" : "workout");
+  // A route ride adds its speed and distance unless a page already has them.
+  const ridePages = routeOn ? withRouteFields(shownPages) : shownPages;
   // A free ride shows its own pages on the overlay too: there, the overlay is what you ride by.
-  const overlayPages = free ? ridePages : pagesOf(fieldSets, "overlay");
-  const fieldRefs = phoneSets ? [...allFields(fieldSets), ...allFields(phoneSets)] : allFields(fieldSets);
+  const overlayPages = free ? ridePages : routeOn ? withRouteFields(pagesOf(fieldSets, "overlay")) : pagesOf(fieldSets, "overlay");
+  const baseRefs = phoneSets ? [...allFields(fieldSets), ...allFields(phoneSets)] : allFields(fieldSets);
+  const fieldRefs = routeOn ? [...baseRefs, { metric: "virtual.speed" }, { metric: "virtual.distance" }] : baseRefs;
   const fieldInputs: FieldInputs = {
     streams: { power: samples.current, heartRate: hrSamples.current, cadence: cadenceSamples.current, interval: intervalSamples.current },
     ftp,
@@ -1203,7 +1284,7 @@ function RideOnThisDevice({
   const canStart = canStartRide(startRide, state.connected);
   const data: PlayerData = {
     keep: !ended || !canSave || elapsed < 60 ? null : saveState === "idle" ? "ask" : saveState,
-    workout: shown,
+    workout: routeActive ? { ...shown, name: route.name } : shown,
     // The chart: what was ridden at the intensity then, what's ahead at the intensity now.
     profile: erg || appTrainer ? undefined : riddenProfile(adapted, intensityChanges.current, position, intensity),
     ftp,
@@ -1223,6 +1304,7 @@ function RideOnThisDevice({
     erg: erg && !routeActive ? { watts: ergWatts } : null,
     appTrainer,
     virtualRoute: routeActive,
+    route: routeShown ?? undefined,
     trainerApp,
     autoPaused,
     ergOn: !appTrainer && ergOn,
@@ -1438,71 +1520,73 @@ function RideOnThisDevice({
               }}
               onDelete={removeCustom}
               onFile={importZwo}
+              route={
+                routeExperiment
+                  ? {
+                      on: routeTab,
+                      onTab: () => pickRoute(),
+                      onLeave: leaveRoute,
+                      note:
+                        routeOn && !routeTab ? (
+                          <p className="text-sm text-muted">
+                            On a virtual route: <span className="text-ink">{route.name}</span> · {miles(routePlan.meters, routeUnits)} ·{" "}
+                            <button type="button" className="text-accent underline-offset-4 hover:underline" onClick={() => setRouteWorkout(false)}>
+                              Ride without the route
+                            </button>
+                          </p>
+                        ) : null,
+                      picker: (
+                        <RoutePicker
+                          routes={routes}
+                          routeId={route.id}
+                          onRoute={(id) => {
+                            setRouteId(id);
+                            setRoutePick(WHOLE_ROUTE);
+                          }}
+                          onFile={openRouteFile}
+                          pick={routePick}
+                          onPick={setRoutePick}
+                          finish={routeFinish}
+                          onFinish={setRouteFinish}
+                          withWorkout={routeWorkout}
+                          onWithWorkout={(on) => pickRoute(on)}
+                          workoutName={free ? (plan?.workout.name ?? librarySession(library, levels).workout.name) : baseWorkout.name}
+                          onChangeWorkout={changeRouteWorkout}
+                          weightKg={weightKg}
+                          feel={routeBike.feel}
+                          units={routeUnits}
+                        />
+                      ),
+                    }
+                  : undefined
+              }
             />
           </div>
         )}
 
-        {!trial && !ended && (
-          <Panel title="Virtual road" meta={elapsed > 0 ? <span>Virtual · {formatDistance(virtual.current.distance, readUnits())} · {speedIn(virtual.current.speed, readUnits()).toFixed(1)} {speedUnit(readUnits())}</span> : undefined}>
-            {elapsed === 0 && !running && (
-              <div className="space-y-4">
-                <Field label="Road" className="sm:w-64">
-                  <Select aria-label="Road" className={`${input} w-full`} value={virtualMode} onChange={(value) => {
-                    const mode = value as typeof virtualMode;
-                    const next = virtualRoadChoice(mode, source, trainer);
-                    if (next.source !== source) ride(next.source);
-                    if (mode === "course" && free) pickTrainer(next.trainer);
-                    setVirtualMode(mode);
-                  }}>
-                    <option value="flat">Flat road</option>
-                    <option value="course">Route</option>
-                  </Select>
-                </Field>
-                {virtualMode === "course" && !free && <p className="text-sm text-muted">Follow a route while the workout controls your trainer in ERG.</p>}
-                {free && appTrainer && <p className="text-sm text-muted">Choosing a route lets Lactic control the trainer.</p>}
-                {virtualMode === "course" && !weightKg && <p className="text-sm text-muted">Add your weight in Settings to calculate virtual speed.</p>}
-                {virtualMode === "course" && <>
-                  <div className="flex flex-wrap items-end gap-3">
-                    <Field label="Terrain" className="w-40">
-                      <Select aria-label="Terrain" className={`${input} w-full`} value={terrain} onChange={(value) => { setTerrain(value as Terrain); setImportedCourse(null); }} disabled={!!importedCourse}>
-                        <option value="flat">Flat</option><option value="rolling">Rolling</option><option value="climbing">Climbing</option>
-                      </Select>
-                    </Field>
-                    {!importedCourse && <Field label="Length (km)" className="w-28"><input aria-label="Length (km)" className={`${input} num w-full`} type="number" min="1" max="200" value={courseKm} onChange={(e) => setCourseKm(Math.min(200, Math.max(1, Number(e.target.value) || 1)))} /></Field>}
-                  </div>
-                  <Field label="At the end" className="sm:w-64">
-                    <Select aria-label="At the end of the route" className={`${input} w-full`} value={routeEnd} onChange={(value) => setRouteEnd(value as RouteEnd)}>
-                      <option value="stop">{free ? "Stop at the end" : "Stay at the end"}</option>
-                      <option value="loop">Loop to the start</option>
-                      <option value="reverse">Reverse direction</option>
-                    </Select>
-                  </Field>
-                  {routeEnd === "loop" && <p className="text-sm text-muted">At the finish, the virtual ride returns to the start. For a point-to-point route, the FIT map may draw a line between them.</p>}
-                  {eventCourses.length > 0 && <Field label="Saved event course" className="sm:w-72"><Select aria-label="Saved event course" className={`${input} w-full`} value="" onChange={(value) => {
-                    const course = eventCourses.find((item) => item.id === value);
-                    if (course) setImportedCourse({ name: course.name, profile: course.profile.hasElevation ? course.profile : { ...course.profile, grade: course.profile.grade.map(() => 0) }, elevation: course.profile.hasElevation });
-                  }}><option value="">Choose a course</option>{eventCourses.map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}</Select></Field>}
-                  <Field label="Course file"><input className={fileInput} type="file" accept=".gpx,.tcx,.fit" onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    void file.arrayBuffer().then((bytes) => {
-                      const profile = virtualCourseFromTrack(courseFromFile(file.name, new Uint8Array(bytes)));
-                      setImportedCourse({ name: file.name, profile: profile.hasElevation ? profile : { ...profile, grade: profile.grade.map(() => 0) }, elevation: profile.hasElevation });
-                    }).catch((err) => setError(String(err)));
-                  }} /></Field>
-                  {importedCourse && <p className="text-sm text-muted">{importedCourse.name} · {formatDistance(importedCourse.profile.meters, readUnits())}{!importedCourse.elevation && " · no elevation; flat"} <button type="button" className={button.ghost} onClick={() => setImportedCourse(null)}>Remove</button></p>}
-                </>}
-                {virtualMode === "course" && <div className="flex flex-wrap items-end gap-3">
-                  <Field label="Bike weight (kg)" className="w-32"><input aria-label="Bike weight (kg)" className={`${input} num w-full`} type="number" min="1" max="40" step="0.5" value={bikeKg} onChange={(e) => setBikeKg(Number(e.target.value))} /></Field>
-                  <Field label="CdA" className="w-24"><input aria-label="CdA" className={`${input} num w-full`} type="number" min="0.1" max="1" step="0.01" value={cda} onChange={(e) => setCda(Number(e.target.value))} /></Field>
-                  <Field label="Rolling resistance" className="w-36"><input aria-label="Rolling resistance" className={`${input} num w-full`} type="number" min="0" max="0.05" step="0.0005" value={crr} onChange={(e) => setCrr(Number(e.target.value))} /></Field>
-                  <Field label="Headwind (m/s)" className="w-36"><input aria-label="Headwind (m/s)" className={`${input} num w-full`} type="number" min="-20" max="20" step="1" value={wind} onChange={(e) => setWind(Number(e.target.value))} /></Field>
-                </div>}
-              </div>
-            )}
-            {routeOn && !free && <p className="text-sm text-muted">Grade {(courseGrade(virtualCourse, virtual.current.distance, routeEnd) * 100).toFixed(1)}% · {formatDistance((routeProgress(virtual.current.distance, virtualCourse.meters, routeEnd).direction === -1 ? routeProgress(virtual.current.distance, virtualCourse.meters, routeEnd).position : virtualCourse.meters - routeProgress(virtual.current.distance, virtualCourse.meters, routeEnd).position), readUnits())} left · Workout controls resistance</p>}
-            {routeActive && <label className="block text-sm">Trainer difficulty {difficulty}% <input type="range" min="0" max="100" step="5" value={difficulty} onChange={(e) => setDifficulty(Number(e.target.value))} /> · Grade {(courseGrade(virtualCourse, virtual.current.distance, routeEnd) * 100).toFixed(1)}% · {formatDistance((routeProgress(virtual.current.distance, virtualCourse.meters, routeEnd).direction === -1 ? routeProgress(virtual.current.distance, virtualCourse.meters, routeEnd).position : virtualCourse.meters - routeProgress(virtual.current.distance, virtualCourse.meters, routeEnd).position), readUnits())} left</label>}
-          </Panel>
+        {routeOn && (elapsed > 0 || running) && !trial && (
+          <RouteCard
+            live={routeShown ?? routeLive(route.name, routePlan, routeRide.current, routeUnits)}
+            source={route.course}
+            plan={routePlan}
+            ride={routeRide.current}
+            hasMap={!!route.course.lat?.length}
+            feel={routeActive ? feel : null}
+            onFeel={changeFeel}
+            toast={routeToast}
+            complete={
+              routeDone && !ended && routeActive
+                ? {
+                    name: route.name,
+                    distance: miles(routeRide.current.distance, routeUnits),
+                    elapsed,
+                    onEnd: end,
+                    onAgain: () => routeOnward("again"),
+                    onTurn: () => routeOnward("turn"),
+                  }
+                : null
+            }
+          />
         )}
 
         {ended && !trial && (
@@ -1519,7 +1603,7 @@ function RideOnThisDevice({
                       ]}
                     />
                     {startedAt.current && (
-                      <RideSurvey key={startedAt.current} ride={{ appStartedAt: startedAt.current }} name={free ? FREE_RIDE_NAME : workout.name} question="How did it feel?" onAnswers={onAnswers} />
+                      <RideSurvey key={startedAt.current} ride={{ appStartedAt: startedAt.current }} name={routeActive ? route.name : free ? FREE_RIDE_NAME : workout.name} question="How did it feel?" onAnswers={onAnswers} />
                     )}
                     <KeepOrDiscard saving={saveState === "saving"} onSave={() => void save()} onDiscard={discard} stacked={isPhone()} />
                   </>
@@ -1788,7 +1872,20 @@ function RideOnThisDevice({
             )}
           </Panel>
         </div>
-        {phoneLive && !phoneHidden && <PhoneRide data={data} controls={controls} onHide={() => setPhoneHidden(true)} />}
+        {phoneLive && !phoneHidden && (
+          <PhoneRide
+            data={data}
+            controls={controls}
+            onHide={() => setPhoneHidden(true)}
+            routeMap={
+              routeOn && route.course.lat?.length ? (
+                <Suspense fallback={null}>
+                  <PhoneRouteMap source={route.course} plan={routePlan} ride={routeRide.current} onFail={() => undefined} className="h-full w-full" />
+                </Suspense>
+              ) : undefined
+            }
+          />
+        )}
         {pip.pip && (
           <OverlayPortal
             pip={pip.pip}

@@ -43,6 +43,7 @@ const ALIASES: Record<string, SectionId> = {
   gear: "devices",
   bluetooth: "devices",
   "free-ride": "devices",
+  "virtual-route": "devices",
   layout: "appearance",
   units: "appearance",
   tracking: "health",

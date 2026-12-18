@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addPage, allFields, canWiden, deletePage, follow, follows, movePage, pagesOf, renamePage, setOption, setSlot, setTemplate, setWide, splitOff, standardSets, swapSlots } from "./field-pages";
+import { addPage, allFields, canWiden, deletePage, follow, follows, movePage, pagesOf, renamePage, setOption, setSlot, setTemplate, setWide, splitOff, standardSets, swapSlots, withRouteFields } from "./field-pages";
 
 describe("ride field pages", () => {
   it("starts with one standard page that the overlay follows, and free ride's own page", () => {
@@ -67,5 +67,18 @@ describe("ride field pages", () => {
     const r = setOption(standardSets(), "plugin_field.best-efforts.efforts", "durations", ["5 s", "1 min"]);
     expect(r.options).toEqual({ "plugin_field.best-efforts.efforts": { durations: ["5 s", "1 min"] } });
     expect(standardSets().options).toBeUndefined();
+  });
+});
+
+describe("route fields", () => {
+  it("swaps ride totals for speed and distance once", () => {
+    const free = pagesOf(standardSets(), "free");
+    const route = withRouteFields(free);
+    const ids = route[0].fields.map((f) => ("metric" in f ? f.metric : ""));
+    expect(ids).toContain("virtual.speed");
+    expect(ids).toContain("virtual.distance");
+    expect(ids).not.toContain("so_far.np");
+    expect(withRouteFields(route)).toBe(route);
+    expect(free[0].fields.some((f) => "metric" in f && f.metric === "virtual.speed")).toBe(false);
   });
 });

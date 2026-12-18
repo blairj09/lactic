@@ -38,17 +38,19 @@ import {
   type PlayerData,
 } from "./player";
 import WorkoutChart from "./workout-chart";
+import { PartsLine } from "./route-card";
 import { useSafeArea } from "~/platform/safe-area";
 
 /** One swipe page: the ride (always first), one of the rider's field pages, or what's up next. */
-type PhonePage = { kind: "ride"; name: string } | { kind: "fields"; name: string; page: RidePage } | { kind: "next"; name: string };
+type PhonePage = { kind: "ride"; name: string } | { kind: "fields"; name: string; page: RidePage } | { kind: "next"; name: string } | { kind: "map"; name: string };
 
 /** The phone's pages for this ride. The standard field page is the Ride page here, so it isn't repeated. */
-export function phonePages(data: PlayerData): PhonePage[] {
+export function phonePages(data: PlayerData, map = false): PhonePage[] {
   const fields = fieldsOf(data).pages.filter((p) => p.template !== "standard");
-  const workout = !data.erg && !data.appTrainer;
+  const workout = !data.erg && !data.appTrainer && !data.virtualRoute;
   return [
     { kind: "ride", name: "Ride" },
+    ...(map && data.route ? [{ kind: "map" as const, name: "Map" }] : []),
     ...fields.map((page) => ({ kind: "fields" as const, name: page.name, page })),
     ...(workout ? [{ kind: "next" as const, name: "Up next" }] : []),
   ];
@@ -98,9 +100,12 @@ export function PhoneRide({
   sub,
   onHide,
   notice,
+  routeMap,
 }: {
   data: PlayerData;
   controls: PlayerControls;
+  /** A virtual route's live map, one more page to swipe to. */
+  routeMap?: React.ReactNode;
   /** Under the workout's name before the time, e.g. "On James's Mac". */
   sub?: string;
   /** ⌄: tucks the ride screen away. */
@@ -110,7 +115,7 @@ export function PhoneRide({
   const landscape = useLandscape();
   // The web view's own safe area goes stale when the phone turns (see safe-area.ts).
   useSafeArea(true);
-  const pages = phonePages(data);
+  const pages = phonePages(data, !!routeMap);
   const [index, setIndex] = useState(0);
   const at = Math.min(index, pages.length - 1);
   const page = pages[at];
@@ -122,7 +127,7 @@ export function PhoneRide({
     document.body.style.overflow = "hidden";
     return () => void (document.body.style.overflow = was);
   }, []);
-  const props = { data, controls, pages, at, page, onHide, notice, sub, swipe, onDot: setIndex };
+  const props = { data, controls, pages, at, page, onHide, notice, sub, swipe, onDot: setIndex, routeMap };
   return (
     <div role="dialog" aria-label="Ride" className="fixed inset-0 z-50 flex select-none flex-col overflow-hidden overscroll-none bg-ground text-ink">
       {landscape ? <Landscape {...props} /> : <Portrait {...props} />}
@@ -141,6 +146,7 @@ interface LayoutProps {
   sub?: string;
   swipe: ReturnType<typeof useSwipe>;
   onDot: (i: number) => void;
+  routeMap?: React.ReactNode;
 }
 
 /** Ride time against the workout's length, or the ride time with no workout. */
@@ -149,7 +155,7 @@ const progress = (data: PlayerData) =>
 
 // Upright, the web view's env() insets are right, so the app's answer (--safe-*) only ever adds to
 // them: a stale or empty answer can't put the header under the status bar.
-function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe, onDot }: LayoutProps) {
+function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe, onDot, routeMap }: LayoutProps) {
   return (
     <>
       <div className="flex flex-none items-center gap-3 px-4 pb-2 pt-[calc(max(var(--safe-top,0px),env(safe-area-inset-top))+8px)]">
@@ -178,6 +184,8 @@ function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe,
           </div>
         ) : data.ended ? (
           <Ended data={data} controls={controls} />
+        ) : page.kind === "map" ? (
+          <div className="min-h-0 flex-1 px-4 pt-3">{routeMap}</div>
         ) : page.kind === "ride" ? (
           <>
             <IntervalBlock data={data} />
@@ -202,7 +210,7 @@ function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe,
   );
 }
 
-function Landscape({ data, controls, pages, at, page, onHide, notice, swipe, onDot }: LayoutProps) {
+function Landscape({ data, controls, pages, at, page, onHide, notice, swipe, onDot, routeMap }: LayoutProps) {
   const sides = "pl-[calc(var(--safe-left,env(safe-area-inset-left))+16px)] pr-[calc(var(--safe-right,env(safe-area-inset-right))+16px)]";
   return (
     <>
@@ -225,6 +233,8 @@ function Landscape({ data, controls, pages, at, page, onHide, notice, swipe, onD
                 <RideMap data={data} className="h-16 w-full text-ink" />
                 <AdaptBanner data={data} controls={controls} />
               </div>
+            ) : page.kind === "map" ? (
+              <div className="min-w-0 flex-1">{routeMap}</div>
             ) : page.kind === "ride" ? (
               <>
                 <div className="flex min-w-0 flex-1 flex-col">
@@ -298,6 +308,17 @@ function EndButton({ data, controls }: { data: PlayerData; controls: PlayerContr
 
 /** The whole workout, colored by zone, with what you rode and where you are. */
 function RideMap({ data, className }: { data: PlayerData; className: string }) {
+  // On a virtual route with no workout, the route's profile takes the workout's place.
+  if (data.route && data.virtualRoute)
+    return (
+      <div aria-label="Route profile" className={`${className} flex items-center gap-3`}>
+        <div className="flex-none">
+          <div className={`num text-2xl font-semibold leading-none ${data.route.grade >= 1 ? "text-warning" : "text-muted"}`}>{data.route.grade.toFixed(1)}%</div>
+          <div className="num mt-1 text-[11px] text-muted">{data.route.ahead}</div>
+        </div>
+        <PartsLine live={data.route} labels={false} className="h-full min-w-0 flex-1" />
+      </div>
+    );
   return (
     <div aria-label="Workout map" className={className}>
       <WorkoutChart workout={data.workout} profile={data.profile} ftp={data.ftp} position={data.position} trace={data.trace} to={Math.max(data.duration, 1)} className="h-full w-full text-ink" />

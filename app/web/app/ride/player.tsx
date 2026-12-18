@@ -1,3 +1,4 @@
+import type { RouteLive } from "@/lib/ride/route-live";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { segmentRoles } from "@/lib/engine/segment-roles";
 import { intervalAt, powerZone, segmentRange, type Interval, type Workout } from "@/lib/engine/workout";
@@ -39,7 +40,10 @@ export interface PlayerData {
   erg: { watts: number } | null;
   /** Free ride with another app on the trainer: no targets, ERG, grade or intensity here. */
   appTrainer: boolean;
+  /** The trainer follows a virtual route's grade (no workout). */
   virtualRoute?: boolean;
+  /** On a virtual route: the part, grade and profile to show. */
+  route?: RouteLive;
   /** Free ride: the training app seen open on the computer (Zwift, Rouvy, MyWhoosh), if any. */
   trainerApp?: string | null;
   /** Paused because you stopped pedaling; pedaling again resumes it. */
@@ -364,7 +368,7 @@ export const pageShown = (page: RidePage, data: PlayerData, short = false): (Sho
   });
 
 /** Free ride with another app: who has the trainer, by name when a known training app is open. */
-export const trainerOwner = (data: PlayerData) => data.virtualRoute ? "Virtual road controls the trainer" : `${data.trainerApp ?? "Another app"} controls the trainer`;
+export const trainerOwner = (data: PlayerData) => data.virtualRoute ? "The trainer follows the route" : `${data.trainerApp ?? "Another app"} controls the trainer`;
 
 /** The page on screen, wrapped to the set's page count (the overlay's set may have fewer pages). */
 export const pageOf = (pages: RidePage[], page: number): RidePage => pages[((page % pages.length) + pages.length) % pages.length];
@@ -402,7 +406,7 @@ export function PlayerView({
           {data.ended
             ? `Ride ended · ${formatTime(data.elapsed)}`
             : data.virtualRoute
-              ? "Virtual road"
+              ? "Virtual route"
               : erg
               ? data.ergOn
                 ? "Holds the target until you move it"
@@ -413,6 +417,7 @@ export function PlayerView({
           {!erg && !data.ended && data.intensity !== 100 && ` · ${data.intensity}% intensity`}
           {!data.ended &&
             !data.appTrainer &&
+            !data.virtualRoute &&
             !erg &&
             !data.noTrainer &&
             (data.sprintGrade !== null
@@ -458,7 +463,7 @@ export function PlayerView({
         ) : data.ended ? (
           <div />
         ) : data.virtualRoute ? (
-          <p className="text-[15px] text-muted">Trainer resistance follows the virtual road.</p>
+          <p className="text-[15px] text-muted">The trainer follows the route&apos;s grade.</p>
         ) : data.appTrainer ? (
           <p className="text-[15px] text-muted">Lactic reads your sensors and records the ride.</p>
         ) : (
@@ -1194,7 +1199,7 @@ function DrawerControls({ data, controls, onResize }: { data: PlayerData; contro
 
       {data.appTrainer || data.virtualRoute ? (
         <Group label="Trainer">
-          <span className={`inline-flex ${D_H} ${D_TEXT} items-center rounded-md bg-raised px-[0.7em] text-muted`}>{data.virtualRoute ? "Virtual road" : data.trainerApp ?? "Other app"}</span>
+          <span className={`inline-flex ${D_H} ${D_TEXT} items-center rounded-md bg-raised px-[0.7em] text-muted`}>{data.virtualRoute ? "Route" : data.trainerApp ?? "Other app"}</span>
         </Group>
       ) : (
       <Group label={freeGrade ? "Grade" : data.erg ? "ERG target" : data.holding ? "Hold" : "Intensity"}>
