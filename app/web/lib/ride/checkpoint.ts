@@ -2,6 +2,7 @@
 // battery doesn't lose it: the next open offers to save or discard it. Pure: the ride screen
 // writes it (src/ride/checkpoint-store.ts keeps it in SQLite) and the recovery prompt reads it back.
 
+import type { RoutePoint } from "../engine/ride-detail";
 import { rideTotals } from "./totals";
 
 /** Everything saveAppRide needs, as recorded so far. */
@@ -18,6 +19,10 @@ export interface RideCheckpoint {
   plannedWorkoutId?: string;
   adaptations?: unknown;
   appTrainer?: boolean;
+  /** On a virtual route: speed (m/s) and elevation (m), 1 Hz like the rest, and course positions as [lat, lng, second]. */
+  virtualSpeed?: number[];
+  virtualAltitude?: number[];
+  virtualRoute?: RoutePoint[];
   /** When this copy was written (ISO). */
   savedAt: string;
 }
@@ -44,6 +49,9 @@ export function readCheckpoint(raw: unknown): RideCheckpoint | null {
   if (n < MIN_RECOVER_SECONDS || r.heartRate.length !== n) return null;
   const same = <T,>(v: unknown, ok: (x: unknown) => boolean, fill: T): T[] => (Array.isArray(v) && v.length === n && v.every(ok) ? (v as T[]) : Array<T>(n).fill(fill));
   const finite = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+  const sameOrNone = (v: unknown) => (numbers(v) && v.length === n ? v : undefined);
+  const virtualSpeed = sameOrNone(r.virtualSpeed);
+  const virtualRoute = Array.isArray(r.virtualRoute) ? r.virtualRoute.filter((p): p is RoutePoint => numbers(p) && (p.length === 2 || p.length === 3)) : [];
   return {
     startedAt: r.startedAt,
     name: typeof r.name === "string" && r.name.trim() ? r.name : "Ride",
@@ -56,6 +64,9 @@ export function readCheckpoint(raw: unknown): RideCheckpoint | null {
     plannedWorkoutId: typeof r.plannedWorkoutId === "string" ? r.plannedWorkoutId : undefined,
     adaptations: r.adaptations ?? undefined,
     appTrainer: r.appTrainer === true ? true : undefined,
+    virtualSpeed,
+    virtualAltitude: virtualSpeed && sameOrNone(r.virtualAltitude),
+    virtualRoute: virtualSpeed && virtualRoute.length ? virtualRoute : undefined,
     savedAt: typeof r.savedAt === "string" ? r.savedAt : r.startedAt,
   };
 }

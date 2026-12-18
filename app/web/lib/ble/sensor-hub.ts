@@ -88,6 +88,8 @@ export interface SensorState {
   links: Record<SensorKind, SensorLink>;
   /** From the power source in use. */
   powerWatts?: number;
+  /** Time of the latest reading from the active power source. */
+  powerReadAt?: number;
   /** Each device's own reading, whichever is in use. */
   trainerWatts?: number;
   meterWatts?: number;
@@ -245,7 +247,7 @@ export class SensorHub {
   setPowerSource(source: PowerSource) {
     if (source === this.state.powerSource) return;
     const reading = source === "powerMeter" && this.state.connected.powerMeter ? this.state.meterWatts : this.state.trainerWatts;
-    this.update({ powerSource: source, powerWatts: reading ?? this.state.powerWatts });
+    this.update({ powerSource: source, powerWatts: reading ?? this.state.powerWatts, powerReadAt: undefined });
     this.resendTarget();
   }
 
@@ -525,6 +527,7 @@ export class SensorHub {
       const rematch = bike.powerWatts !== undefined && this.match.addTrainer(bike.powerWatts, Date.now());
       if (!this.usePowerMeter) {
         patch.powerWatts = bike.powerWatts ?? this.state.powerWatts;
+        if (bike.powerWatts !== undefined) patch.powerReadAt = Date.now();
         patch.cadenceRpm = bike.cadenceRpm ?? this.state.cadenceRpm;
       }
       this.update(patch);
@@ -630,7 +633,7 @@ export class SensorHub {
     this.lastPower = measurement;
     const rematch = this.match.addMeter(measurement.watts, Date.now());
     if (!this.usePowerMeter) return this.update({ meterWatts: measurement.watts });
-    this.update({ meterWatts: measurement.watts, powerWatts: measurement.watts, cadenceRpm: cadence ?? this.state.cadenceRpm });
+    this.update({ meterWatts: measurement.watts, powerWatts: measurement.watts, powerReadAt: Date.now(), cadenceRpm: cadence ?? this.state.cadenceRpm });
     if (rematch) this.resendTarget();
   }
 

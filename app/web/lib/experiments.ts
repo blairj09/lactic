@@ -10,7 +10,7 @@ export interface Experiment {
   line: string;
 }
 
-export type ExperimentId = "race_report" | "course_prep" | "adaptive_workouts";
+export type ExperimentId = "race_report" | "course_prep" | "adaptive_workouts" | "virtual_routes";
 
 export const EXPERIMENTS: Experiment[] = [
   {
@@ -28,18 +28,23 @@ export const EXPERIMENTS: Experiment[] = [
     title: "Adaptive workouts",
     line: "Eases a workout that's clearly too hard, and asks before making an easy one harder.",
   },
+  {
+    id: "virtual_routes",
+    title: "Virtual routes",
+    line: "Ride a course file, an event's course or made-up hills, with a map. The trainer follows the grade.",
+  },
 ];
 
 export type Experiments = Record<ExperimentId, boolean>;
 
-export const NO_EXPERIMENTS: Experiments = { race_report: false, course_prep: false, adaptive_workouts: false };
+export const NO_EXPERIMENTS: Experiments = { race_report: false, course_prep: false, adaptive_workouts: false, virtual_routes: false };
 export const EXPERIMENTS_SETTING = "experiments";
 export const EXPERIMENTS_EVENT = "lactic:experiments";
 
 /** A saved value, with anything missing or not exactly true counted as off. */
 export function parseExperiments(value: unknown): Experiments {
   const v = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
-  return { race_report: v.race_report === true, course_prep: v.course_prep === true, adaptive_workouts: v.adaptive_workouts === true };
+  return { race_report: v.race_report === true, course_prep: v.course_prep === true, adaptive_workouts: v.adaptive_workouts === true, virtual_routes: v.virtual_routes === true };
 }
 
 let current: Experiments = NO_EXPERIMENTS;

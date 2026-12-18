@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { STEP } from "../engine/course/profile";
+import { ROUTE_START, climbParts, lastPart, planRoute, routeCourse, type RouteRide } from "../engine/course/route-plan";
+import { partDone, routeLive } from "./route-live";
+
+function hills() {
+  const grade = [...Array(20).fill(0), ...Array(30).fill(0.06), ...Array(20).fill(0), ...Array(20).fill(0.05), ...Array(10).fill(0), 0];
+  const ele = [0];
+  for (let i = 0; i < grade.length - 1; i++) ele.push(ele[i] + grade[i] * STEP);
+  return routeCourse({ meters: (grade.length - 1) * STEP, grade, ele });
+}
+
+describe("route live", () => {
+  it("names the part, the distance to the top and what's next", () => {
+    const course = hills();
+    const plan = planRoute(course, [climbParts(course)[0], lastPart(course, 1000, "Last 1 km")]);
+    const ride: RouteRide = { ...ROUTE_START, position: 1500, distance: 1500 };
+    const live = routeLive("Test", plan, ride, "metric");
+    expect(live.title).toBe("Test · Climb 1");
+    expect(live.progress).toBe(`Part 1 of 2 · 1.5 of ${(plan.meters / 1000).toFixed(1)} km`);
+    expect(live.ahead).toMatch(/to the top$/);
+    expect(live.then).toBe("Then Last 1 km");
+    expect(live.legs).toHaveLength(2);
+    expect(live.grade).toBeGreaterThan(5);
+    expect(partDone(plan, 0, 2480, "metric")).toEqual({ title: "Climb 1 done · 41:20", line: expect.stringMatching(/^Skipping .* km to Last 1 km · keep pedaling$/) });
+    expect(partDone(plan, 1, 100, "metric")).toBeNull();
+  });
+
+  it("shows one route plainly", () => {
+    const course = hills();
+    const live = routeLive("Hills", planRoute(course, []), ROUTE_START, "imperial");
+    expect(live.title).toBe("Hills");
+    expect(live.then).toBeNull();
+    expect(live.ahead).toMatch(/mi to the finish$/);
+  });
+});

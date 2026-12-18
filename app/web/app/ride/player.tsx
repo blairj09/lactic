@@ -1,3 +1,4 @@
+import type { RouteLive } from "@/lib/ride/route-live";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { segmentRoles } from "@/lib/engine/segment-roles";
 import { intervalAt, powerZone, segmentRange, type Interval, type Workout } from "@/lib/engine/workout";
@@ -39,6 +40,10 @@ export interface PlayerData {
   erg: { watts: number } | null;
   /** Free ride with another app on the trainer: no targets, ERG, grade or intensity here. */
   appTrainer: boolean;
+  /** The trainer follows a virtual route's grade (no workout). */
+  virtualRoute?: boolean;
+  /** On a virtual route: the part, grade and profile to show. */
+  route?: RouteLive;
   /** Free ride: the training app seen open on the computer (Zwift, Rouvy, MyWhoosh), if any. */
   trainerApp?: string | null;
   /** Paused because you stopped pedaling; pedaling again resumes it. */
@@ -316,9 +321,9 @@ export const ZoneDot = ({ zone }: { zone: number | null }) => (
 
 /** Time left in the interval, or ride time in free ERG. */
 export const intervalTime = (data: PlayerData) =>
-  data.erg || data.appTrainer ? formatTime(data.elapsed) : data.current ? formatTime(data.current.end - data.position) : undefined;
+  data.erg || data.appTrainer || data.virtualRoute ? formatTime(data.elapsed) : data.current ? formatTime(data.current.end - data.position) : undefined;
 export const intervalLabel = (data: PlayerData, short = false) =>
-  data.erg || data.appTrainer
+  data.erg || data.appTrainer || data.virtualRoute
     ? "Ride time"
     : data.current
       ? short
@@ -363,7 +368,7 @@ export const pageShown = (page: RidePage, data: PlayerData, short = false): (Sho
   });
 
 /** Free ride with another app: who has the trainer, by name when a known training app is open. */
-export const trainerOwner = (data: PlayerData) => `${data.trainerApp ?? "Another app"} controls the trainer`;
+export const trainerOwner = (data: PlayerData) => data.virtualRoute ? "The trainer follows the route" : `${data.trainerApp ?? "Another app"} controls the trainer`;
 
 /** The page on screen, wrapped to the set's page count (the overlay's set may have fewer pages). */
 export const pageOf = (pages: RidePage[], page: number): RidePage => pages[((page % pages.length) + pages.length) % pages.length];
@@ -400,7 +405,9 @@ export function PlayerView({
         <span className="num text-[15px] text-muted">
           {data.ended
             ? `Ride ended · ${formatTime(data.elapsed)}`
-            : erg
+            : data.virtualRoute
+              ? "Virtual route"
+              : erg
               ? data.ergOn
                 ? "Holds the target until you move it"
                 : `Shift to set your effort · ${data.grade}% grade`
@@ -410,6 +417,7 @@ export function PlayerView({
           {!erg && !data.ended && data.intensity !== 100 && ` · ${data.intensity}% intensity`}
           {!data.ended &&
             !data.appTrainer &&
+            !data.virtualRoute &&
             !erg &&
             !data.noTrainer &&
             (data.sprintGrade !== null
@@ -454,6 +462,8 @@ export function PlayerView({
           <ExtendOrEnd data={data} controls={controls} />
         ) : data.ended ? (
           <div />
+        ) : data.virtualRoute ? (
+          <p className="text-[15px] text-muted">The trainer follows the route&apos;s grade.</p>
         ) : data.appTrainer ? (
           <p className="text-[15px] text-muted">Lactic reads your sensors and records the ride.</p>
         ) : (
@@ -743,7 +753,7 @@ export const ICON_PLUS = "M10.5 5h3v5.5H19v3h-5.5V19h-3v-5.5H5v-3h5.5z";
 
 /** What the play button does now, for its icon and its label for screen readers and hover. */
 export const playLabel = (data: PlayerData) =>
-  data.running ? "Pause" : data.elapsed > 0 ? "Resume" : data.startIn !== null ? `Starting in ${data.startIn}` : data.erg || data.appTrainer ? "Start ride" : "Start workout";
+  data.running ? "Pause" : data.elapsed > 0 ? "Resume" : data.startIn !== null ? `Starting in ${data.startIn}` : data.erg || data.appTrainer || data.virtualRoute ? "Start ride" : "Start workout";
 
 /** A − value + group with its name, for intensity, grade and the ERG target. */
 export function Stepper({ label, value, onDown, onUp, downLabel, upLabel }: { label: string; value: string; onDown: () => void; onUp: () => void; downLabel: string; upLabel: string }) {
@@ -773,7 +783,7 @@ function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData;
   // A free ride's grade sits beside the ride, where its ERG target would be.
   const showGrade = !data.erg && !data.noTrainer && (!data.ergOn || data.sprintGrade !== null || data.freeRide);
   /** No workout: no intervals to step through. */
-  const noWorkout = !!data.erg || data.appTrainer;
+  const noWorkout = !!data.erg || data.appTrainer || !!data.virtualRoute;
   const paused = pausedMidRide(data);
   return (
     <div className="space-y-3">
@@ -929,7 +939,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
     const f = shown[i]!;
     const ref = page.fields[i];
     const isInterval = "metric" in ref && ref.metric === "interval.left";
-    const label = "metric" in ref && ref.metric === "heart_rate" ? "HR" : isInterval ? (data.erg || data.appTrainer ? "Ride time" : data.current ? f.label : data.position > 0 ? "Done" : "Ready") : f.label;
+    const label = "metric" in ref && ref.metric === "heart_rate" ? "HR" : isInterval ? (data.erg || data.appTrainer || data.virtualRoute ? "Ride time" : data.current ? f.label : data.position > 0 ? "Done" : "Ready") : f.label;
     const sub = isInterval
       ? data.autoPaused
         ? "Paused · pedal on"
@@ -939,7 +949,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
             ? "Pedal to start"
             : data.erg
               ? "Free ride"
-              : data.appTrainer
+              : data.appTrainer || data.virtualRoute
                 ? "Free ride"
                 : data.current
                 ? `of ${formatTime(data.current.end - data.current.start)}`
@@ -992,7 +1002,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
                 `${data.grade}% grade · shift to set your effort`
               ) : data.erg ? (
                 ftp > 0 && `${Math.round((data.erg.watts / ftp) * 100)}% FTP · zone ${powerZone(data.erg.watts / ftp)}`
-              ) : data.appTrainer ? (
+              ) : data.appTrainer || data.virtualRoute ? (
                 trainerOwner(data)
               ) : next ? (
                 <span className="inline-flex items-center gap-[0.4em]">
@@ -1154,7 +1164,7 @@ function DrawerControls({ data, controls, onResize }: { data: PlayerData; contro
   const step = (delta: number) =>
     freeGrade ? controls.onGrade(delta) : data.erg ? controls.onErg(data.erg.watts + delta * ERG_STEP) : data.holding ? controls.onHold(delta) : controls.onIntensity(delta);
   const showGrade = !data.erg && !data.noTrainer && (!data.ergOn || data.sprintGrade !== null || data.freeRide);
-  const noWorkout = !!data.erg || data.appTrainer;
+  const noWorkout = !!data.erg || data.appTrainer || !!data.virtualRoute;
   // End mid-ride takes a second tap, so a sweaty miss doesn't end the ride.
   const [confirmEnd, setConfirmEnd] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -1168,7 +1178,7 @@ function DrawerControls({ data, controls, onResize }: { data: PlayerData; contro
   return (
     <div ref={ref} className="flex flex-col gap-[4vh]">
       <div className="flex gap-[5vh]">
-      <Group label={data.erg || data.appTrainer ? "Ride" : "Workout"}>
+      <Group label={data.erg || data.appTrainer || data.virtualRoute ? "Ride" : "Workout"}>
         <div className="flex gap-1.5">
           {!noWorkout && (
             <button className={button} disabled={data.position <= 0} onClick={() => controls.onBack()} aria-label="Back" title="Back to the previous interval">
@@ -1187,9 +1197,9 @@ function DrawerControls({ data, controls, onResize }: { data: PlayerData; contro
         </div>
       </Group>
 
-      {data.appTrainer ? (
+      {data.appTrainer || data.virtualRoute ? (
         <Group label="Trainer">
-          <span className={`inline-flex ${D_H} ${D_TEXT} items-center rounded-md bg-raised px-[0.7em] text-muted`}>{data.trainerApp ?? "Other app"}</span>
+          <span className={`inline-flex ${D_H} ${D_TEXT} items-center rounded-md bg-raised px-[0.7em] text-muted`}>{data.virtualRoute ? "Route" : data.trainerApp ?? "Other app"}</span>
         </Group>
       ) : (
       <Group label={freeGrade ? "Grade" : data.erg ? "ERG target" : data.holding ? "Hold" : "Intensity"}>

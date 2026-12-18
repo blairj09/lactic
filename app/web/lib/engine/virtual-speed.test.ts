@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { virtualDistance, virtualSpeeds } from "./virtual-speed";
+import { ROAD_BIKE, virtualDistance, virtualSpeeds, virtualStep } from "./virtual-speed";
 
 const hold = (watts: number, seconds: number) => Array.from({ length: seconds }, () => watts);
 
@@ -38,5 +38,31 @@ describe("virtual speed", () => {
     const hour = virtualDistance(virtualSpeeds(hold(200, 3600), 75));
     expect(hour).toBeGreaterThan(30_000);
     expect(hour).toBeLessThan(35_000);
+  });
+
+  it("slows on a climb, carries speed down a descent, and feels wind and thin air", () => {
+    const settle = (road: Parameters<typeof virtualStep>[4], watts = 200) => {
+      let v = 0;
+      for (let i = 0; i < 300; i++) v = virtualStep(v, watts, 75, ROAD_BIKE, road);
+      return v;
+    };
+    const flat = settle({});
+    expect(flat).toBeCloseTo(virtualSpeeds(hold(200, 300), 75).at(-1)!, 6);
+    // About 10 km/h up 8% at 200 W.
+    expect(settle({ grade: 0.08 }) * 3.6).toBeGreaterThan(8);
+    expect(settle({ grade: 0.08 }) * 3.6).toBeLessThan(13);
+    expect(settle({ grade: -0.05 }, 0)).toBeGreaterThan(flat);
+    expect(settle({ headwind: 5 })).toBeLessThan(flat);
+    expect(settle({ headwind: -5 })).toBeGreaterThan(flat);
+    expect(settle({ rho: 1.0 })).toBeGreaterThan(flat);
+  });
+
+  it("goes slower with a draggier, heavier bike", () => {
+    let road = 0, upright = 0;
+    for (let i = 0; i < 300; i++) {
+      road = virtualStep(road, 200, 75, ROAD_BIKE);
+      upright = virtualStep(upright, 200, 75, { cda: 0.45, crr: 0.006, bikeKg: 14 });
+    }
+    expect(upright).toBeLessThan(road);
   });
 });
