@@ -104,6 +104,13 @@ describe("riding the road", () => {
     expect(trainerGrade(0.06, 0.5, 0)).toBe(1);
     expect(trainerGrade(0.06, 0.5, 2.5)).toBe(3);
   });
+
+  it("softens descents so there's still something to pedal against", () => {
+    expect(trainerGrade(-0.02, 1, null)).toBe(-1);
+    expect(trainerGrade(-0.08, 1, null)).toBe(-2);
+    expect(trainerGrade(-0.02, 0.5, null)).toBe(-0.5);
+    expect(trainerGrade(0.08, 1, null)).toBe(8);
+  });
 });
 
 describe("the rider's bike", () => {
