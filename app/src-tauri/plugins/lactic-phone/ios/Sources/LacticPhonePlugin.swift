@@ -360,6 +360,11 @@ enum Health {
       HKQuantityType(.runningGroundContactTime),
       HKQuantityType(.runningVerticalOscillation),
     ])
+    // How hard a lift, core or yoga session felt: the rider's own rating, else the Watch's estimate.
+    if #available(iOS 18.0, *) {
+      t.insert(HKQuantityType(.workoutEffortScore))
+      t.insert(HKQuantityType(.estimatedWorkoutEffortScore))
+    }
     return t
   }()
 
@@ -437,7 +442,7 @@ enum Health {
   /// The last `days` days, as the Shortcut's columns. Heart rate (a lot of samples) is capped at 14 days.
   /// Starts at noon the day before, never partway through a night: a read that began at, say, 7am
   /// three days back saw only the last minutes of that night, and that slice read as a short night.
-  /// `workouts` adds the runs; a background wake leaves them out (the app reads them when it opens).
+  /// `workouts` adds runs, lifts, core and yoga; a background wake leaves them out (the app reads them when it opens).
   static func read(days: Int, workouts withWorkouts: Bool = true) async throws -> JSONValue {
     let cal = Calendar.current
     let since = cal.date(byAdding: .hour, value: -12, to: cal.startOfDay(for: Date().addingTimeInterval(-Double(days) * 86_400)))!
@@ -497,7 +502,10 @@ enum Health {
     if withWorkouts {
       let list = try await samples(HKObjectType.workoutType(), since: since).compactMap { $0 as? HKWorkout }
       var out: [JSONValue] = []
-      for w in list where w.workoutActivityType == .running && !fromLactic(w) { out.append(await workout(w, type: "running")) }
+      for w in list where !fromLactic(w) {
+        guard let type = workoutTypes[w.workoutActivityType] else { continue }
+        out.append(await workout(w, type: type))
+      }
       body["workouts"] = .array(out)
     }
     put("notAsked", notAsked)
@@ -508,6 +516,42 @@ enum Health {
 
   /// Seconds per point in a workout's channels.
   static let workoutStep = 5
+
+  /// The workouts Lactic reads, by the name web/lib/engine (runs.ts, sessions.ts) knows them by.
+  /// Rides aren't here: Lactic records and imports those itself.
+  static let workoutTypes: [HKWorkoutActivityType: String] = [
+    .running: "running",
+    .traditionalStrengthTraining: "strength",
+    .functionalStrengthTraining: "strength",
+    .coreTraining: "core",
+    .yoga: "yoga",
+    .pilates: "pilates",
+    .flexibility: "flexibility",
+    .mindAndBody: "mindAndBody",
+  ]
+
+  /// Workout Effort (1-10) for a workout: the rider's own rating when they gave one, else the Watch's
+  /// estimate. Nil before iOS 18, when not allowed, or when there's neither.
+  static func effort(of w: HKWorkout) async -> (score: Double, estimated: Bool)? {
+    guard #available(iOS 18.0, *) else { return nil }
+    func first(_ id: HKQuantityTypeIdentifier) async -> Double? {
+      await withCheckedContinuation { cont in
+        let q = HKSampleQuery(
+          sampleType: HKQuantityType(id),
+          predicate: HKQuery.predicateForWorkoutEffortSamplesRelated(workout: w, activity: nil),
+          limit: 1,
+          sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]
+        ) { _, samples, _ in
+          let v = (samples?.first as? HKQuantitySample)?.quantity.doubleValue(for: .appleEffortScore())
+          cont.resume(returning: v)
+        }
+        store.execute(q)
+      }
+    }
+    if let own = await first(.workoutEffortScore) { return (own, false) }
+    if let guess = await first(.estimatedWorkoutEffortScore) { return (guess, true) }
+    return nil
+  }
 
   /// One recorded workout: its times, totals and channels, for web/lib/engine/runs.ts. A number that
   /// can't be read (not allowed, or never measured) is left out rather than failing the read.
@@ -525,6 +569,14 @@ enum Health {
     // Set when it was one of Lactic's planned runs (WatchRuns.swift): which one.
     if let plan = await WatchRuns.planId(of: w) { o["planId"] = .string(plan) }
     if let indoor = w.metadata?[HKMetadataKeyIndoorWorkout] as? Bool { o["indoor"] = .bool(indoor) }
+    if let e = await effort(of: w) {
+      o["effort"] = .number(e.score)
+      o["effortEstimated"] = .bool(e.estimated)
+    }
+    // Done in Apple Fitness+ (iOS 18.2 tags those workouts with their catalog id).
+    if #available(iOS 18.2, *), let catalog = w.metadata?[HKMetadataKeyAppleFitnessPlusCatalogIdentifier] as? String, !catalog.isEmpty {
+      o["fitnessPlus"] = .string(catalog)
+    }
     func average(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ key: String) {
       if let q = w.statistics(for: HKQuantityType(id))?.averageQuantity() { o[key] = .number(q.doubleValue(for: unit)) }
     }

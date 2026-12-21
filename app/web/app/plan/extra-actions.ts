@@ -94,6 +94,7 @@ export async function logExtra(id: string, minutes: number, effort: number): Pro
         duration_seconds: m * 60,
         training_stress: effortStress(m * 60, e),
         stress_method: "effort",
+        details: { effort: e, effortFrom: "logged" },
       })
       .select("id")
       .single();
