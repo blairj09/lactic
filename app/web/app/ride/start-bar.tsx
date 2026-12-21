@@ -22,6 +22,12 @@ function useOffScreen(within: RefObject<HTMLElement | null>): boolean {
 
 export function StartBar({ data, controls, player }: { data: PlayerData; controls: PlayerControls; player: RefObject<HTMLElement | null> }) {
   const off = useOffScreen(player);
+  // Panels in the window's corner (an AI coach's suggestions) sit clear of the bar while it's there.
+  useEffect(() => {
+    if (!off) return;
+    document.documentElement.style.setProperty("--start-bar", "6rem");
+    return () => void document.documentElement.style.removeProperty("--start-bar");
+  }, [off]);
   if (!off) return null;
   const free = !!data.erg || data.appTrainer || !!data.virtualRoute;
   const hint = !controls.canPlay ? (controls.playNeeds ?? "Connect the trainer first") : data.startIn !== null ? `Starting in ${data.startIn}` : data.autoStart ? "Start, or just pedal" : null;
