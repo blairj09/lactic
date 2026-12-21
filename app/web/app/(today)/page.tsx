@@ -10,7 +10,8 @@ import { loadBodyMeasurements, weighInOn } from "@/lib/body-data";
 import { loadAthlete, loadStream, loadWatts } from "@/lib/activities";
 import { rideShape } from "@/lib/engine/week-glance";
 import { loadTrainingState } from "@/lib/training";
-import { loadExtras } from "@/lib/extras-data";
+import { loadExtras, loadLiftDays } from "@/lib/extras-data";
+import { raceReadiness, READINESS_DAYS } from "@/lib/engine/race-readiness";
 import { briefInputs, briefStale } from "@/lib/coach/chat";
 import { loadBrief, loadMorningBrief, loadReview } from "@/lib/coach/store";
 import { reviewTime } from "@/lib/engine/review";
@@ -73,7 +74,7 @@ export default async function Today({ searchParams }: { searchParams?: Promise<R
       const r = ridesOn(state, d);
       return r ? [[d, r.main.id] as const] : [];
     });
-  const [brief, reviewMessage, todayStream, raceFollowUp, weekWatts, extras] = await Promise.all([
+  const [brief, reviewMessage, todayStream, raceFollowUp, weekWatts, extras, liftDays] = await Promise.all([
     sameDay ? earlyBrief : coachEnabled ? optional(loadBrief(supabase, today)) : null,
     sameDay ? earlyReview : coachEnabled && reviewTime(today, monday) ? optional(loadReview(supabase, addDays(monday, -7))) : null,
     ridden ? optional(loadStream(supabase, ridden.main.id)) : null,
@@ -82,6 +83,7 @@ export default async function Today({ searchParams }: { searchParams?: Promise<R
       : null,
     loadWatts(supabase, weekRides.map(([, id]) => id)),
     loadExtras(supabase, today, today, state.athlete.timezone, state.plan),
+    optional(loadLiftDays(supabase, addDays(today, -28), addDays(today, READINESS_DAYS), state.athlete.timezone)),
   ]);
   // Once a brief after today's ride has taken over, this morning's stays a click away under it.
   const morningBrief = brief?.meta.after ? await optional(loadMorningBrief(supabase, today)) : null;
@@ -119,6 +121,17 @@ export default async function Today({ searchParams }: { searchParams?: Promise<R
           intervalsConnected={Boolean(icu)}
           history={history}
           extras={extras}
+          readiness={raceReadiness({
+            today,
+            goals: state.goals,
+            series: state.series,
+            forecast: state.plan.forecast,
+            weeks: state.plan.weeks,
+            activities: state.rides,
+            timeZone: state.athlete.timezone,
+            liftDays: liftDays ?? [],
+            sleepDebtHours: state.recovery?.glance.sleepDebtHours ?? null,
+          })}
           layout={layout}
           customize={customize}
           brief={

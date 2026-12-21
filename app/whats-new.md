@@ -7,6 +7,8 @@ Write for riders: what they can now do or what works better, one short line each
 ## Next
 
 - Update mid-ride without ending it: when a new version is ready, Update and keep riding on Ride installs it, and Lactic reopens on your ride where you left off. Pedal to carry on.
+- In the three weeks before an A or B event, Today shows a race readiness checklist: fitness against your year's best, form on race day, taper, your longest ride against the event, your last strength session and sleep debt.
+- Coach can suggest strength, core or yoga for a day, in Lactic or Apple Fitness+, with an Apply button.
 - A day can hold more than a ride: add strength, core or yoga before or after it from the day on Plan, in Lactic or Apple Fitness+. Today lists them after the ride, Log it records how long and how hard, and each counts toward your load. Strength the day before a key ride or within a week of an A race gets a warning.
 - Health has This week's basics: cardio minutes and strength days against the WHO weekly guideline, and your last week's sleep. Once you log runs or lifts, Progress shows load by sport and lets fitness count all training or riding alone.
 - New riders get a one-minute tour of each screen after setup, on the computer and on the phone. It's shorter now, and Settings → Getting started still has it.
@@ -14,7 +16,7 @@ Write for riders: what they can now do or what works better, one short line each
 - Export a ride with an optional Garmin device identity for Garmin Connect.
 - The Level stepper on Pick a workout no longer shows long numbers like 3.0999999999999996 after stepping down.
 - Experimental: Virtual route, a third tab on Ride. Ride an event's course, a course file or made-up hills with a live map, pick the climbs or last miles you want, and let the trainer follow the grade or hold a workout. Turn it on in Settings → Experimental.
-- Riding only some parts of a virtual route (like one climb) keeps the map, so the ride's track shows on Strava too.
+- A virtual route ride posted to Strava shows its map, also when you ride only some parts of the route (like one climb).
 - The ride overlay shows a virtual route's map or profile, with a switch between them (and the workout, when you ride one on the route).
 - On virtual route descents the trainer keeps some resistance, so you no longer spin out at a high Trainer feel.
 - Virtual routes you add from a GPX, TCX or FIT file are kept under Your routes on your computer and phone. On a phone, share a course file to Lactic (or use Open in) to land on Ride with it ready.

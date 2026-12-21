@@ -2,7 +2,7 @@
 // badly in the plan (engine/extras.ts).
 
 import { localDate } from "./engine/activity";
-import { extraWarning, matchExtras, readExtra, type ExtraWarning, type PlanExtra } from "./engine/extras";
+import { doesKind, extraWarning, matchExtras, readExtra, type ExtraWarning, type PlanExtra } from "./engine/extras";
 import type { Plan } from "./engine/plan";
 import type { createClient } from "./supabase/server";
 
@@ -34,4 +34,22 @@ export async function loadExtras(supabase: Supabase, from: string, through: stri
   const activities = (rows ?? []).map((a) => ({ id: a.id, sport: a.sport, day: localDate(new Date(a.started_at), timeZone) }));
   const days = plan?.weeks.flatMap((w) => w.days).map((d) => ({ date: d.date, role: d.role, priority: d.goal?.priority ?? null })) ?? [];
   return matchExtras(extras, activities).map((e) => ({ ...e, warning: e.done ? null : extraWarning(e, days) }));
+}
+
+/** Days with strength, planned or done, from `from` through `through`: for race readiness. */
+export async function loadLiftDays(supabase: Supabase, from: string, through: string, timeZone: string): Promise<string[]> {
+  const [planned, done] = await Promise.all([
+    supabase.from("plan_extras").select("day").eq("kind", "strength").gte("day", from).lte("day", through),
+    supabase
+      .from("activities")
+      .select("sport, started_at")
+      .is("duplicate_of", null)
+      .gte("started_at", new Date(Date.parse(`${from}T00:00:00Z`) - 86_400_000).toISOString())
+      .lt("started_at", new Date(Date.parse(`${through}T00:00:00Z`) + 2 * 86_400_000).toISOString()),
+  ]);
+  if (planned.error) console.error(planned.error);
+  if (done.error) console.error(done.error);
+  const days = new Set((planned.data ?? []).map((r) => r.day));
+  for (const a of done.data ?? []) if (doesKind(a.sport, "strength")) days.add(localDate(new Date(a.started_at), timeZone));
+  return [...days].filter((d) => d >= from && d <= through).sort();
 }

@@ -83,7 +83,8 @@ describe("posting rides to Strava", () => {
     expect(form.get("name")).toBe("Sweet Spot 3×12");
     expect(String(form.get("description"))).not.toContain("NP 241 W");
     expect(String(form.get("description"))).toContain("Trained with Lactic");
-    expect(form.get("trainer")).toBe("1");
+    // Strava hides a virtual route's map when this is sent.
+    expect(form.has("trainer")).toBe(false);
     expect(form.get("data_type")).toBe("fit");
     expect((await recentStravaUploads())[0]).toMatchObject({ status: "processing" });
 
