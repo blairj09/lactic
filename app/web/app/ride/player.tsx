@@ -1,5 +1,5 @@
 import type { RouteLive } from "@/lib/ride/route-live";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { segmentRoles } from "@/lib/engine/segment-roles";
 import { intervalAt, powerZone, segmentRange, type Interval, type Workout } from "@/lib/engine/workout";
 import { describeTarget, formatTime } from "@/lib/format";
@@ -14,6 +14,9 @@ import { Big, ChangeArrow, FieldChart, FieldGrid, FieldValuesCompact, chartOwnsN
 import type { FieldLook, FieldValue, RideChart } from "@/lib/sdk/plugin-fields";
 import { zoneStyle } from "./blocks";
 import WorkoutChart, { type TracePoint } from "./workout-chart";
+import { PartsLine } from "./route-card";
+
+const OverlayRouteMap = lazy(() => import("./overlay-route-map"));
 
 /** Everything the in-ride views show, worked out once per second in RideScreen. */
 export interface PlayerData {
@@ -44,6 +47,8 @@ export interface PlayerData {
   virtualRoute?: boolean;
   /** On a virtual route: the part, grade and profile to show. */
   route?: RouteLive;
+  /** On a virtual route with a map: the picked parts as [lat, lng] points, for the overlay's map. */
+  routePath?: [number, number][] | null;
   /** Free ride: the training app seen open on the computer (Zwift, Rouvy, MyWhoosh), if any. */
   trainerApp?: string | null;
   /** Paused because you stopped pedaling; pedaling again resumes it. */
@@ -912,9 +917,24 @@ const MINI_H = "h-[clamp(26px,12vh,52px)]";
 const MINI_ICON = "size-[clamp(14px,7vh,28px)]";
 const MINI_TEXT = "text-[clamp(12px,6vh,22px)]";
 
+/** What the overlay's middle shows on a virtual route. A workout on a route can show its chart too. */
+type OverlayRouteView = "workout" | "map" | "profile";
+const routeViewKey = (workout: boolean) => (workout ? "overlay.routeWorkoutView" : "overlay.routeView");
+
+function readOverlayRouteView(workout: boolean): OverlayRouteView {
+  try {
+    const v = localStorage.getItem(routeViewKey(workout));
+    if (v === "map" || v === "profile" || (v === "workout" && workout)) return v;
+  } catch {}
+  return workout ? "workout" : "map";
+}
+
+const ROUTE_VIEW_LABEL: Record<OverlayRouteView, string> = { workout: "Workout", map: "Map", profile: "Profile" };
+const gradeTone = (g: number) => (g >= 1 ? "text-warning" : g <= -1 ? "text-accent" : "text-muted");
+
 /**
  * The compact strip that stays on top of other windows in a Picture-in-Picture window. Always dark. This
- * interval on the left, the workout in the middle, the ride so far on the right; the controls
+ * interval on the left, the workout (or a virtual route's map or profile) in the middle, the ride so far on the right; the controls
  * live in a panel that a button at the right edge opens over the strip.
  */
 export function MiniPlayer({ data, controls, onResize, onClose }: { data: PlayerData; controls: PlayerControls; onResize: (step: 1 | -1) => void; onClose?: () => void }) {
@@ -927,7 +947,9 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
   const slots = shown.map((_, i) => i);
   // The standard page: this interval on the left, the chart, the ride so far on the right. A page
   // with a chart splits its fields either side of it; one without lines them up across the strip.
-  const chart = hasChart(page.template);
+  // On a virtual route the middle always shows the road (map or profile), whatever the page's template.
+  const route = data.route ?? null;
+  const chart = hasChart(page.template) || !!route;
   const paused = pausedMidRide(data);
   const middle = chart || data.finished || !!data.adapt || paused;
   const split = page.template === "standard" ? 5 : chart ? Math.ceil(shown.length / 2) : shown.length;
@@ -967,6 +989,21 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
   // The overlay is its own window, so it hears ← and → itself once clicked (it never takes them from Zwift).
   const [win, setWin] = useState<Window | null>(null);
   useEffect(() => setWin(root.current?.ownerDocument.defaultView ?? null), []);
+  // A virtual route: its map or profile in the chart's place, picked with a switch (the pick is kept).
+  // The map needs its own window (the desktop app's overlay); Chrome's floating window shows the profile.
+  const routeWorkout = !!route && !data.virtualRoute;
+  const [routeViews, setRouteViews] = useState(() => ({ route: readOverlayRouteView(false), workout: readOverlayRouteView(true) }));
+  const [mapFailed, setMapFailed] = useState(false);
+  const canMap = !!route && !!data.routePath && data.routePath.length > 1 && !mapFailed && win === (typeof window === "undefined" ? null : window);
+  const views: OverlayRouteView[] = route ? [...(routeWorkout ? (["workout"] as const) : []), ...(canMap ? (["map"] as const) : []), "profile"] : [];
+  const picked = routeWorkout ? routeViews.workout : routeViews.route;
+  const routeView: OverlayRouteView | null = !route ? null : views.includes(picked) ? picked : views[0];
+  const pickRouteView = (v: OverlayRouteView) => {
+    setRouteViews((now) => (routeWorkout ? { ...now, workout: v } : { ...now, route: v }));
+    try {
+      localStorage.setItem(routeViewKey(routeWorkout), v);
+    } catch {}
+  };
   const paging = fields.overlay.length > 1 && !drawer ? controls.onPage : undefined;
   usePageKeys(win, paging);
   const wheel = useWheelSwipe(paging);
@@ -993,12 +1030,25 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
           <MiniPaused data={data} controls={controls} />
         ) : (
           <>
-            <WorkoutChart workout={data.workout} profile={data.profile} ftp={ftp} position={data.position} trace={data.trace} from={from} to={from + MINI_BEHIND + MINI_AHEAD} className="min-h-0 w-full flex-1 text-ink" />
+            {route && routeView === "map" && data.routePath ? (
+              <Suspense fallback={<div className="min-h-0 w-full flex-1 rounded-[1vh] bg-raised" />}>
+                <OverlayRouteMap path={data.routePath} at={route.at} onFail={() => setMapFailed(true)} className="min-h-0 w-full flex-1" />
+              </Suspense>
+            ) : route && routeView === "profile" ? (
+              <PartsLine live={route} labels={false} className="min-h-0 w-full flex-1" />
+            ) : (
+              <WorkoutChart workout={data.workout} profile={data.profile} ftp={ftp} position={data.position} trace={data.trace} from={from} to={from + MINI_BEHIND + MINI_AHEAD} className="min-h-0 w-full flex-1 text-ink" />
+            )}
             {data.adapt ? (
               <MiniAdapt data={data} controls={controls} />
             ) : (
-            <div className={`num truncate pt-[1.5vh] text-muted ${MINI_LABEL}`}>
-              {data.erg && !data.ergOn ? (
+            <div className={`flex items-center justify-between gap-[2vh] pt-[1.5vh] text-muted ${MINI_LABEL}`}>
+            <div className="num min-w-0 truncate">
+              {route && routeView !== "workout" ? (
+                <>
+                  <span className={gradeTone(route.grade)}>{route.grade.toFixed(1)}%</span> · {route.ahead}
+                </>
+              ) : data.erg && !data.ergOn ? (
                 `${data.grade}% grade · shift to set your effort`
               ) : data.erg ? (
                 ftp > 0 && `${Math.round((data.erg.watts / ftp) * 100)}% FTP · zone ${powerZone(data.erg.watts / ftp)}`
@@ -1012,6 +1062,22 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
               ) : (
                 "Last interval"
               )}
+            </div>
+            {views.length > 1 && (
+              <div role="group" aria-label="Route view" className="flex shrink-0 rounded-[0.5em] bg-raised p-[0.15em]">
+                {views.map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={v === routeView}
+                    onClick={() => pickRouteView(v)}
+                    className={`rounded-[0.4em] px-[0.6em] leading-[1.6] ${v === routeView ? "bg-surface text-ink" : "text-muted hover:text-ink"}`}
+                  >
+                    {ROUTE_VIEW_LABEL[v]}
+                  </button>
+                ))}
+              </div>
+            )}
             </div>
             )}
           </>

@@ -17,7 +17,7 @@ import FavoriteButton from "@/components/favorite-button";
 import { ROAD_BIKE, virtualStep } from "@/lib/engine/virtual-speed";
 import { freshVirtualPower, generatedCourse, type VirtualCourse } from "@/lib/engine/course/virtual";
 import { ROUTE_START, advanceRoute, legAt, planRoute, pointAt, rideOn, routeCourse, routeSettings, smoothGrade, trainerGrade, FEEL_MAX, FEEL_MIN, type RouteFinish, type RouteRide } from "@/lib/engine/course/route-plan";
-import { partDone, routeElevation, routeLive } from "@/lib/ride/route-live";
+import { partDone, routeElevation, routeLive, routePath } from "@/lib/ride/route-live";
 import RoutePicker, { WHOLE_ROUTE, miles, pickedParts, type PartsPick, type RouteChoice } from "./route-picker";
 import RouteCard from "./route-card";
 import { useRouteBike } from "./route-bike";
@@ -454,6 +454,7 @@ function RideOnThisDevice({
   const route = routes.find((r) => r.id === routeId) ?? routes[0];
   const routeUnits = readUnits();
   const routePlan = useMemo(() => planRoute(route.course, pickedParts(route.course, routePick, routeUnits)), [route, routePick, routeUnits]);
+  const routeLine = useMemo(() => routePath(routePlan), [routePlan]);
   const virtualCourse: VirtualCourse = routePlan.course;
   const open = free;
   const adapted = useMemo(() => applyFactors(baseWorkout, factors), [baseWorkout, factors]);
@@ -1336,6 +1337,7 @@ function RideOnThisDevice({
     appTrainer,
     virtualRoute: routeActive,
     route: routeShown ?? undefined,
+    routePath: routeShown ? routeLine : null,
     trainerApp,
     autoPaused,
     ergOn: !appTrainer && ergOn,
