@@ -4,6 +4,7 @@ import { loadAthlete, loadRides } from "./activities";
 import { dailyStress, ftpOn, localDate } from "./engine/activity";
 import { keepersWithCopyData, type RangeRide } from "./engine/analysis";
 import { addDays, fitnessSeries } from "./engine/pmc";
+import { hasOtherSports, sportGroup, weeklyLoadBySport, type WeekLoad } from "./engine/all-training";
 import type { createClient } from "./supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -20,6 +21,9 @@ export interface AnalysisData {
   sex: "male" | "female" | null;
   /** Rides with power but no histogram: imported before histograms were kept. */
   missingHistograms: number;
+  /** Only when there's training other than riding: fitness from rides alone, and every week's load by sport. */
+  rideDays?: { date: string; fitness: number; fatigue: number; form: number }[];
+  sportWeeks?: WeekLoad[];
 }
 
 export async function loadAnalysis(supabase: Supabase): Promise<AnalysisData> {
@@ -28,11 +32,15 @@ export async function loadAnalysis(supabase: Supabase): Promise<AnalysisData> {
   const today = localDate(new Date(), tz);
   const rides = keepersWithCopyData(await loadRides(supabase, undefined, { includeCopies: true }));
   const earliest = rides.length ? localDate(rides[rides.length - 1].startedAt, tz) : today;
-  const series = fitnessSeries(dailyStress(rides, tz), earliest < today ? earliest : addDays(today, -1), today);
+  const first = earliest < today ? earliest : addDays(today, -1);
+  const series = fitnessSeries(dailyStress(rides, tz), first, today);
+  const others = hasOtherSports(rides);
+  const onlyRides = rides.filter((r) => sportGroup(r.sport) === "ride");
   return {
     today,
     earliest: earliest < today ? earliest : today,
-    rides: rides.map((r) => {
+    // Range summaries and power charts are about riding; runs and lifts show in the all-training views.
+    rides: onlyRides.map((r) => {
       const date = localDate(r.startedAt, tz);
       return {
         date,
@@ -46,6 +54,12 @@ export async function loadAnalysis(supabase: Supabase): Promise<AnalysisData> {
     ftp: athlete.ftp,
     weightKg: athlete.weightKg,
     sex: athlete.sex,
-    missingHistograms: rides.filter((r) => r.powerCurve && !r.powerHistogram).length,
+    missingHistograms: onlyRides.filter((r) => r.powerCurve && !r.powerHistogram).length,
+    ...(others
+      ? {
+          rideDays: fitnessSeries(dailyStress(onlyRides, tz), first, today).map(({ date, fitness, fatigue, form }) => ({ date, fitness, fatigue, form })),
+          sportWeeks: weeklyLoadBySport(rides, tz, first, today),
+        }
+      : {}),
   };
 }

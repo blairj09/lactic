@@ -1,4 +1,6 @@
 import Link from "next/link";
+import WeeklyBasicsPanel from "@/components/weekly-basics";
+import type { WeeklyBasics } from "@/lib/engine/all-training";
 import Nav from "@/components/nav";
 import { StageBars } from "@/components/sleep-charts";
 import TrendChart from "@/components/trend-chart";
@@ -37,6 +39,7 @@ export default function HealthView({
   hasWatch,
   tracking = ALL_FEATURES,
   hrRecoveries = [],
+  basics,
 }: {
   athlete: Athlete;
   today: string;
@@ -48,6 +51,8 @@ export default function HealthView({
   hasWatch: boolean;
   /** What the rider tracks: recovery and weight each show only when on. */
   tracking?: Features;
+  /** This week's cardio, strength days and sleep against the guidelines. */
+  basics?: WeeklyBasics;
   /** Each ride's heart rate recovery over the last 8 weeks, oldest first. */
   hrRecoveries?: RideRecovery[];
 }) {
@@ -139,6 +144,8 @@ export default function HealthView({
             <ExertionPanel exertion={exertion} activity={summary.activity} href={metricHref("exertion")} />
           </section>
         )}
+
+        {basics && <WeeklyBasicsPanel basics={basics} sleep={tracking.recovery} />}
 
         <section className="space-y-3">
           <SectionTitle meta={`Last ${TREND_DAYS} days · ${nights} night${nights === 1 ? "" : "s"} recorded`}>Trends</SectionTitle>

@@ -11,7 +11,9 @@ import RangePicker, { formatRange } from "@/components/range-picker";
 import { hoursMinutes } from "@/components/chart-utils";
 import { clampRange, compareRange, inRange, matchingPreset, presetRange, summarizeRange, type CompareMode, type DateRange } from "@/lib/engine/analysis";
 import type { AnalysisData } from "@/lib/analysis-data";
-import { PageHeader, Panel } from "@/components/ui";
+import { PageHeader, Panel, Segmented } from "@/components/ui";
+import SportLoadChart from "@/components/sport-load-chart";
+import { weekStart } from "@/lib/engine/plan";
 import { useFeatures } from "@/lib/use-features";
 
 const DATE = /^\d{4}-\d\d-\d\d$/;
@@ -77,7 +79,10 @@ export default function ProgressView({
   const compared = compare ? summarizeRange(data.rides, compareRange(range, compare)) : null;
   const summaries = compared ? [current, compared] : [current];
   const labels = compared ? ["This range", compare === "previous" ? "Previous period" : "Last year"] : ["This range"];
-  const days = data.days.filter((d) => inRange(d.date, range));
+  // With training other than riding, fitness can count everything (the default) or rides alone.
+  const [scope, setScope] = useState<"all" | "ride">("all");
+  const days = (scope === "ride" && data.rideDays ? data.rideDays : data.days).filter((d) => inRange(d.date, range));
+  const sportWeeks = data.sportWeeks?.filter((w) => w.start >= weekStart(range.from) && w.start <= range.to);
 
   return (
     <div className="space-y-8">
@@ -122,7 +127,23 @@ export default function ProgressView({
         </p>
       )}
 
-      <Panel title="Fitness, fatigue and form" className="min-w-0">
+      <Panel
+        title="Fitness, fatigue and form"
+        meta={
+          data.rideDays && (
+            <Segmented
+              label="Training counted"
+              value={scope}
+              onChange={setScope}
+              options={[
+                { value: "all", label: "All training" },
+                { value: "ride", label: "Riding" },
+              ]}
+            />
+          )
+        }
+        className="min-w-0"
+      >
         <FitnessChart
           days={days}
           label={formatRange(range)}
@@ -130,6 +151,12 @@ export default function ProgressView({
           onReset={() => setRange(fullRange)}
         />
       </Panel>
+
+      {sportWeeks && scope === "all" && (
+        <Panel title="Load by sport" meta="Weekly" className="min-w-0">
+          <SportLoadChart weeks={sportWeeks} />
+        </Panel>
+      )}
 
       <Panel title="Power curve" className="min-w-0">
         <PowerCurveChart series={summaries.map((s, i) => ({ label: labels[i], curve: s.curve }))} />
