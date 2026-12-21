@@ -33,7 +33,7 @@ Lactic's MCP server loads in Claude Code and in Cowork sessions on your computer
 
 Tools that only read: `get_overview`, `get_athlete`, `get_plan`, `get_events`, `get_rides`, `get_ride`, `get_fitness`, `get_power`, `get_recovery`, `get_body`, `get_workouts`, `get_day_options`, `get_layout`, `check_app`, `list_plugins`, `read_plugin_metric`.
 
-Tools that suggest a change for you to apply in Lactic: `propose_workout`, `propose_swap`, `propose_day_change`, `propose_reset_day`, `propose_break`, `propose_availability`, `propose_event`, `propose_plan`, `propose_app_change`, `propose_layout_change`.
+Tools that suggest a change for you to apply in Lactic: `propose_workout`, `propose_swap`, `propose_day_change`, `propose_reset_day`, `propose_break`, `propose_extra`, `propose_availability`, `propose_event`, `propose_plan`, `propose_app_change`, `propose_layout_change`.
 
 Tools that act straight away: `remember` and `forget` (facts about you that Claude should keep in mind), `set_appearance` (light or dark theme), and `sync_now`, `test_connection`, `scan_for_devices`, `reconnect_device` for checking your gear and intervals.icu sync. None of them reads or returns an API key, and while a ride is under way only reading and the theme are allowed.
 

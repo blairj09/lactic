@@ -38,14 +38,14 @@ export function ExtraLines({ extras }: { extras: DayExtra[] }) {
 export function ExtraCards({ extras, today }: { extras: DayExtra[]; today: string }) {
   return (
     <>
-      {extras.map((e, i) => (
-        <ExtraCard key={e.id} extra={e} step={extras.length > 1 || i > 0 ? i + 2 : null} today={today} />
+      {extras.map((e) => (
+        <ExtraCard key={e.id} extra={e} today={today} />
       ))}
     </>
   );
 }
 
-function ExtraCard({ extra, step, today }: { extra: DayExtra; step: number | null; today: string }) {
+function ExtraCard({ extra, today }: { extra: DayExtra; today: string }) {
   const router = useRouter();
   const [logging, setLogging] = useState(false);
   const [minutes, setMinutes] = useState(extra.minutes);
@@ -65,7 +65,6 @@ function ExtraCard({ extra, step, today }: { extra: DayExtra; step: number | nul
     <section className="space-y-3 rounded-lg border border-line bg-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <h2 className="text-base font-medium">
-          {step && `${step} · `}
           {title(extra)}
         </h2>
         <span className="num text-sm text-muted">

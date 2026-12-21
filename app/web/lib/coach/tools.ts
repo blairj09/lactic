@@ -2,6 +2,7 @@
 // engine; the tools only select and summarize. Proposals are checked by the engine (changes.ts) and
 // shown to you with an Apply button; the coach can't write anything itself.
 
+import type { ExtraKind } from "../engine/extras";
 import { ALL_FEATURES, FEATURE_LABELS, type Feature, type Features } from "../features";
 import { ftpOn, localDate } from "../engine/activity";
 import { ageOn, bodyTrend } from "../engine/body";
@@ -153,6 +154,19 @@ export const TOOLS = [
       reason,
     },
     ["reason"],
+  ),
+  fn(
+    "propose_extra",
+    "Propose adding a strength, core or yoga session to a day, before or after its ride (or on a rest day), done in Lactic or in Apple Fitness+. Strength fits after easy rides, not the day before a key session or within 7 days of an A event; core (10-20 min) and yoga (15-30 min) fit anywhere, yoga well on easy and rest days.",
+    {
+      date: date("The day"),
+      session: { type: "string", enum: ["strength", "core", "yoga"] },
+      minutes: { type: "integer", minimum: 5, maximum: 240 },
+      via: { type: "string", enum: ["lactic", "fitness_plus"], description: "fitness_plus: the athlete picks a class of that kind and length in Apple Fitness+" },
+      position: { type: "string", enum: ["after", "before"], description: "Relative to the day's ride; usually after" },
+      reason,
+    },
+    ["date", "session", "minutes", "reason"],
   ),
   fn(
     "propose_break",
@@ -358,6 +372,21 @@ export function runTool(data: CoachData, name: string, args: Record<string, unkn
           target: typeof args.target === "number" ? args.target : undefined,
         };
         return propose(data, { kind: "plan", action, id: optionalString(args.plan_id), plan }, args.reason);
+      }
+      case "propose_extra": {
+        const str = (v: unknown) => (typeof v === "string" ? v : "");
+        return propose(
+          data,
+          {
+            kind: "extra",
+            date: str(args.date),
+            extra: str(args.session) as ExtraKind,
+            minutes: typeof args.minutes === "number" ? args.minutes : 0,
+            via: args.via === "fitness_plus" ? "fitness_plus" : "lactic",
+            position: args.position === "before" ? "before" : "after",
+          },
+          args.reason,
+        );
       }
       case "propose_break": {
         const str = (v: unknown) => (typeof v === "string" ? v : "");
