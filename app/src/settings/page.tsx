@@ -76,6 +76,7 @@ export default async function SettingsPage() {
           values={{
             ftp_watts: athlete.ftp,
             threshold_hr: athlete.thresholdHr,
+            run_threshold_hr: athlete.runThresholdHr,
             max_hr: athlete.maxHr,
             weight_kg: athlete.weightKg,
             height_cm: athlete.heightCm,

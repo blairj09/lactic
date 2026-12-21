@@ -52,6 +52,7 @@ export const TABLES: Record<string, Table> = {
       sex: { type: "text" },
       availability: { type: "json", notNull: true, default: [0, 60, 60, 60, 0, 120, 90] },
       ramp_rate: { type: "num", notNull: true, default: 5 },
+      run_threshold_hr: { type: "int" },
     },
     primaryKey: ["user_id"],
   },
@@ -100,6 +101,8 @@ export const TABLES: Record<string, Table> = {
       power_histogram: { type: "array" },
       intervals_id: { type: "text" },
       updated_at: now,
+      /** Running form averages from the watch (web/lib/engine/runs.ts). */
+      details: { type: "json" },
     },
     primaryKey: ["id"],
     unique: [["user_id", "source", "external_id"]],
@@ -125,6 +128,8 @@ export const TABLES: Record<string, Table> = {
       updated_at: now,
       /** Changes adaptive workouts made mid-ride, and how each ended (web/lib/ride/adapt.ts). */
       adaptations: { type: "json" },
+      /** Measured speed, m/s, on runs. */
+      speed: { type: "array" },
     },
     primaryKey: ["activity_id"],
     foreignKeys: { activity_id: activity("cascade") },

@@ -2,18 +2,20 @@
 
 import { Result, button, input } from "@/components/ui";
 import { hrZones, powerZones, type ZoneRange } from "@/lib/engine/zones";
+import { RUN_THRESHOLD_ABOVE_RIDE } from "@/lib/engine/runs";
 import { useActionState, useState } from "react";
 import { saveSettings } from "../actions";
 import { heightIn, heightToCm, heightUnit, weightIn, weightToKg, weightUnit, type UnitSystem } from "@/lib/units";
 import { useUnits } from "@/lib/use-units";
 import { useFeatures } from "@/lib/use-features";
 
-type NumberField = "ftp_watts" | "threshold_hr" | "max_hr" | "weight_kg" | "height_cm" | "sleep_need_hours";
+type NumberField = "ftp_watts" | "threshold_hr" | "run_threshold_hr" | "max_hr" | "weight_kg" | "height_cm" | "sleep_need_hours";
 type Values = Record<NumberField, number | null> & { timezone: string; birth_date: string | null; sex: "male" | "female" | null };
 
 const FIELDS: { name: NumberField; label: string; unit: string; hint?: string; step?: string }[] = [
   { name: "ftp_watts", label: "FTP", unit: "W", hint: "Applies from today. Earlier rides keep theirs." },
   { name: "threshold_hr", label: "Threshold", unit: "bpm" },
+  { name: "run_threshold_hr", label: "Running threshold", unit: "bpm" },
   { name: "max_hr", label: "Max", unit: "bpm" },
   { name: "weight_kg", label: "Weight", unit: "kg", step: "0.1", hint: "Weigh-ins keep this up to date." },
   { name: "height_cm", label: "Height", unit: "cm", step: "0.5" },
@@ -99,6 +101,8 @@ export default function SettingsForm({ values, ftpSource = null }: { values: Val
             {numberField("max_hr", setMaxHr, "w-20")}
           </div>
           <p className="text-sm text-muted">Threshold sets zones, and stress on rides without power.</p>
+          {numberField("run_threshold_hr", undefined, "w-20")}
+          <p className="-mt-2 text-sm text-muted">For runs. {thresholdHr ? `Left empty, runs use ${thresholdHr + RUN_THRESHOLD_ABOVE_RIDE} (threshold + ${RUN_THRESHOLD_ABOVE_RIDE}).` : "Left empty, runs use your threshold + 5."}</p>
           <Zones
             title="Heart rate zones"
             unit="bpm"

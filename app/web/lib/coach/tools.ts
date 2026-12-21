@@ -4,6 +4,7 @@
 
 import { ALL_FEATURES, FEATURE_LABELS, type Feature, type Features } from "../features";
 import { ftpOn, localDate } from "../engine/activity";
+import { paceOf, runThresholdHr } from "../engine/runs";
 import { ageOn, bodyTrend } from "../engine/body";
 import { FEEL_LABELS, type CheckinResult, type Feel, type OptionId } from "../engine/checkin";
 import { estimateFtp } from "../engine/ftp";
@@ -26,7 +27,7 @@ import type { StoredFeedback, StoredPlanDay, TrainingState } from "../training";
 import { exertionTodayFor, todayOptions } from "../today-options";
 import type { Persona } from "./persona";
 import type { Source } from "./sources";
-import { CM_PER_IN, LB_PER_KG, M_PER_MILE, type UnitSystem } from "../units";
+import { CM_PER_IN, formatPace, LB_PER_KG, M_PER_MILE, type UnitSystem } from "../units";
 import { CHANGE_WINDOW_DAYS, proposedWorkout, resolveChange, type PlanChange, type Proposal } from "./changes";
 
 export interface RecoveryDay {
@@ -90,6 +91,11 @@ export const TOOLS = [
     limit: { type: "integer", minimum: 1, maximum: 100, description: "Default 20" },
   }),
   fn("get_ride", "One ride in detail: everything in get_rides plus its best powers and the plan day it was ridden for.", { id: { type: "string" } }, ["id"]),
+  fn("get_runs", "Runs recorded by the athlete's watch, newest first, with duration, distance, pace, average heart rate, stress estimated from heart rate, and running form averages. Runs count toward fitness, fatigue and form like rides do, but aren't part of the plan's sessions.", {
+    from: date("First day"),
+    to: date("Last day"),
+    limit: { type: "integer", minimum: 1, maximum: 100, description: "Default 20" },
+  }),
   fn("get_fitness", "Daily fitness (CTL), fatigue (ATL), form (TSB) and stress. Past days are history; days after today are the plan's forecast if every session is ridden. Ranges over 90 days come back weekly.", {
     from: date("First day, default 6 weeks ago"),
     to: date("Last day, default today"),
@@ -226,7 +232,7 @@ export function forFeatures<T extends { function: { name: string } }>(tools: T[]
 }
 
 /** Tools that only read, for the weekly planning run. */
-export const READ_TOOL_NAMES = ["get_rides", "get_ride", "get_fitness", "get_plan", "get_events", "get_recovery", "get_body", "get_power", "get_athlete", "get_workouts"];
+export const READ_TOOL_NAMES = ["get_rides", "get_ride", "get_runs", "get_fitness", "get_plan", "get_events", "get_recovery", "get_body", "get_power", "get_athlete", "get_workouts"];
 
 /** The weekly planning run's own tool: choosing a key day's workout. */
 export const PICK_TOOLS = [
@@ -283,6 +289,8 @@ export function runTool(data: CoachData, name: string, args: Record<string, unkn
     switch (name) {
       case "get_rides":
         return out(getRides(data, args));
+      case "get_runs":
+        return out(getRuns(data, args));
       case "get_ride":
         return out(getRide(data, String(args.id ?? "")));
       case "get_fitness":
@@ -497,6 +505,36 @@ function getRides(data: CoachData, args: Record<string, unknown>) {
     return (!from || day >= from) && (!to || day <= to);
   });
   return { count: rides.length, rides: rides.slice(0, limit).map((r) => ({ ...rideSummary(r, tz, data.units), afterwards: afterwards(data.state, r.id) })) };
+}
+
+function getRuns(data: CoachData, args: Record<string, unknown>) {
+  const tz = data.state.athlete.timezone;
+  const from = dateArg(args.from);
+  const to = dateArg(args.to);
+  const runs = (data.state.runs ?? []).filter((r) => {
+    const day = localDate(r.startedAt, tz);
+    return (!from || day >= from) && (!to || day <= to);
+  });
+  const imperialUnits = imperial(data);
+  return {
+    count: runs.length,
+    runningThresholdHr: runThresholdHr(data.state.athlete),
+    runs: runs.slice(0, intArg(args.limit, 20, 1, 100)).map((r) => {
+      const pace = paceOf(r.durationSeconds, r.distanceMeters);
+      return {
+        id: r.id,
+        date: localDate(r.startedAt, tz),
+        name: r.name ?? "Run",
+        minutes: Math.round(r.durationSeconds / 60),
+        km: r.distanceMeters === null ? null : round(r.distanceMeters / 1000, 1),
+        ...(imperialUnits && r.distanceMeters !== null ? { miles: round(r.distanceMeters / M_PER_MILE, 1) } : {}),
+        pace: pace === null ? null : formatPace(pace, imperialUnits ? "imperial" : "metric"),
+        averageHr: r.averageHr === null ? null : round(r.averageHr),
+        stress: r.trainingStress === null ? null : round(r.trainingStress),
+        form: r.details ?? undefined,
+      };
+    }),
+  };
 }
 
 function getRide(data: CoachData, id: string) {
@@ -722,6 +760,7 @@ function getAthlete(data: CoachData) {
   return {
     ftp: a.ftp,
     thresholdHr: a.thresholdHr,
+    runningThresholdHr: runThresholdHr(a),
     maxHr: a.maxHr,
     weightKg: a.weightKg,
     ...lb(data, "weightLb", a.weightKg),

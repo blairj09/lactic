@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Runs from Apple Health now show in Lactic, with training stress from heart rate, time in each zone, pace and running form. They count toward your fitness and fatigue, and Coach can see them. Set your running threshold heart rate in Settings.
 - Health has This week's basics: cardio minutes and strength days against the WHO weekly guideline, and your last week's sleep. Once you log runs or lifts, Progress shows load by sport and lets fitness count all training or riding alone.
 - New riders get a one-minute tour of each screen after setup, on the computer and on the phone. It's shorter now, and Settings → Getting started still has it.
 - When Coach (or Claude) suggests several changes at once, like a week of races, Apply all adds them in one go, and one Undo takes them all back.

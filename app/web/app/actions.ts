@@ -331,6 +331,7 @@ export async function saveSettings(_: ActionResult | null, form: FormData): Prom
       throw new Error(`Unknown time zone ${timezone}`);
     }
     const thresholdHr = optionalNumber("threshold_hr", 80, 230);
+    const runThresholdHr = optionalNumber("run_threshold_hr", 80, 230);
     const birthDate = String(form.get("birth_date") ?? "").trim() || null;
     if (birthDate && !/^(19|20)\d\d-\d\d-\d\d$/.test(birthDate)) throw new Error("Birth date should look like 1990-05-31");
     const sex = String(form.get("sex") ?? "");
@@ -339,6 +340,8 @@ export async function saveSettings(_: ActionResult | null, form: FormData): Prom
         user_id: athlete.userId,
         ftp_watts: athlete.ftp,
         threshold_hr: thresholdHr === null ? null : Math.round(thresholdHr),
+        // Setup saves this form without the field: keep what was set.
+        ...(form.has("run_threshold_hr") ? { run_threshold_hr: runThresholdHr === null ? null : Math.round(runThresholdHr) } : {}),
         max_hr: optionalNumber("max_hr", 100, 240),
         weight_kg: optionalNumber("weight_kg", 30, 200),
         height_cm: optionalNumber("height_cm", 100, 250),
@@ -360,7 +363,7 @@ export async function saveSettings(_: ActionResult | null, form: FormData): Prom
       if (!result.ok) throw new Error(result.message);
       return `Saved. ${result.message}`;
     }
-    if (thresholdHr !== athlete.thresholdHr || timezone !== athlete.timezone) await recomputeStress(supabase);
+    if (thresholdHr !== athlete.thresholdHr || (form.has("run_threshold_hr") && runThresholdHr !== athlete.runThresholdHr) || timezone !== athlete.timezone) await recomputeStress(supabase);
     refresh();
     return "Saved.";
   });

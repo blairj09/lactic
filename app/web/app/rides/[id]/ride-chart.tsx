@@ -5,6 +5,8 @@ import { niceCeil, SeriesKey, shortDuration, useChartWidth } from "@/components/
 import { spaceTicks } from "@/components/chart-ticks";
 import { useBrush } from "@/components/use-brush";
 import type { ChartStream } from "@/lib/engine/ride-detail";
+import { formatPace } from "@/lib/units";
+import { useUnits } from "@/lib/use-units";
 
 const MARGIN = { left: 44, right: 12, top: 8, bottom: 22 };
 
@@ -24,6 +26,7 @@ export default function RideChart({
   onZoom,
   onSelecting,
   highlight,
+  noun = "ride",
 }: {
   stream: ChartStream;
   targetLabel: string;
@@ -31,10 +34,14 @@ export default function RideChart({
   onZoom: (span: Span | null) => void;
   onSelecting?: (span: Span | null) => void;
   highlight: Span | null;
+  /** What it's a chart of, in its own words. */
+  noun?: "ride" | "run";
 }) {
+  const units = useUnits();
+  const pace = (speed: number) => (speed > 0 ? formatPace(1000 / speed, units) : "–");
   const { ref, width } = useChartWidth();
   const [hover, setHover] = useState<number | null>(null);
-  const length = Math.max(stream.watts?.length ?? 0, stream.heartRate?.length ?? 0, stream.cadence?.length ?? 0, stream.target?.length ?? 0);
+  const length = Math.max(stream.watts?.length ?? 0, stream.heartRate?.length ?? 0, stream.cadence?.length ?? 0, stream.target?.length ?? 0, stream.speed?.length ?? 0);
   const plotWidth = width - MARGIN.left - MARGIN.right;
   // The points in view, as indexes into the stream.
   const first = zoom ? Math.max(0, Math.floor(zoom[0] / stream.step)) : 0;
@@ -54,7 +61,7 @@ export default function RideChart({
     // dragKey stands for dragSpan, which is a new array every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dragKey, onSelecting]);
-  if (length < 2) return <p className="text-sm text-muted">No readings stored for this ride.</p>;
+  if (length < 2) return <p className="text-sm text-muted">No readings stored for this {noun}.</p>;
 
   const x = (i: number) => MARGIN.left + ((i - first) / Math.max(1, last - first)) * plotWidth;
   const at = hover ?? null;
@@ -69,17 +76,19 @@ export default function RideChart({
     brush.handlers.onPointerMove?.(e);
   };
 
-  const charts: { key: string; label: string; unit: string; values: (number | null)[]; color: string; height: number; target?: (number | null)[] | null }[] = [];
+  const charts: { key: string; label: string; unit: string; values: (number | null)[]; color: string; height: number; target?: (number | null)[] | null; format?: (v: number) => string }[] = [];
   if (stream.watts || stream.target) charts.push({ key: "power", label: "Power", unit: "W", values: stream.watts ?? [], color: "var(--series-1)", height: 200, target: stream.target });
   if (stream.heartRate) charts.push({ key: "hr", label: "Heart rate", unit: "bpm", values: stream.heartRate, color: "var(--trace-hr)", height: 90 });
   if (stream.cadence) charts.push({ key: "cadence", label: "Cadence", unit: "rpm", values: stream.cadence, color: "var(--trace-cadence)", height: 90 });
+
+  if (stream.speed) charts.push({ key: "pace", label: "Pace", unit: "", values: stream.speed, color: "var(--series-1)", height: 120, format: pace });
 
   // Average and max of each channel over what's in view (max of the 5 s means).
   const stats = charts.flatMap((chart) => {
     const shown = chart.values.slice(first, last + 1).filter((v): v is number => v !== null);
     const counted = chart.key === "power" ? shown : shown.filter((v) => v > 0);
     if (!counted.length || !counted.some((v) => v > 0)) return [];
-    return [{ key: chart.key, label: chart.label, unit: chart.unit, color: chart.color, avg: Math.round(counted.reduce((a, b) => a + b, 0) / counted.length), max: Math.max(...counted) }];
+    return [{ key: chart.key, label: chart.label, unit: chart.unit, color: chart.color, avg: show(chart.format, counted.reduce((a, b) => a + b, 0) / counted.length), max: show(chart.format, Math.max(...counted)), best: Boolean(chart.format) }];
   });
 
   return (
@@ -92,14 +101,14 @@ export default function RideChart({
             </dt>
             <dd>
               <span className="text-base font-medium">{s.avg}</span> <span className="text-muted">{s.unit} avg</span>
-              <span className="ml-3 text-base font-medium">{s.max}</span> <span className="text-muted">max</span>
+              <span className="ml-3 text-base font-medium">{s.max}</span> <span className="text-muted">{s.best ? "fastest" : "max"}</span>
             </dd>
           </div>
         ))}
       </dl>
       <div className="num flex min-h-5 flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
         {at === null ? (
-          <span>{zoom ? `${clock(zoom[0])} to ${clock(zoom[1])}. Double-click for the whole ride.` : "Hover to read the chart; drag across it to zoom in."}</span>
+          <span>{zoom ? `${clock(zoom[0])} to ${clock(zoom[1])}. Double-click for the whole ${noun}.` : "Hover to read the chart; drag across it to zoom in."}</span>
         ) : (
           <>
             <span className="text-ink">{clock(at * stream.step)}</span>
@@ -107,11 +116,12 @@ export default function RideChart({
             {stream.target && <SeriesKey color="var(--zone-3)">{read(stream.target) ?? "free"}{read(stream.target) !== null && " W"} {targetLabel.toLowerCase()}</SeriesKey>}
             {stream.heartRate && <SeriesKey color="var(--trace-hr)">{read(stream.heartRate) || "–"} bpm</SeriesKey>}
             {stream.cadence && <SeriesKey color="var(--trace-cadence)">{read(stream.cadence)} rpm</SeriesKey>}
+            {stream.speed && <SeriesKey color="var(--series-1)">{pace(read(stream.speed) ?? 0)}</SeriesKey>}
           </>
         )}
         {zoom && (
           <button type="button" className="ml-auto text-muted underline hover:text-ink" onClick={() => onZoom(null)}>
-            Whole ride
+            Whole {noun}
           </button>
         )}
       </div>
@@ -123,8 +133,8 @@ export default function RideChart({
         const target = chart.target ? view(chart.target) : null;
         const nonZero = values.filter((v): v is number => v !== null && v > 0);
         const targetMax = Math.max(0, ...(target ?? []).map((v) => v ?? 0));
-        const yMax = niceCeil(Math.max(chart.key === "hr" ? 120 : 50, ...nonZero, targetMax) * 1.05);
-        const yMin = chart.key !== "power" && nonZero.length ? Math.max(0, Math.floor((Math.min(...nonZero) - 10) / 10) * 10) : 0;
+        const yMax = chart.format ? Math.max(1, ...nonZero) * 1.05 : niceCeil(Math.max(chart.key === "hr" ? 120 : 50, ...nonZero, targetMax) * 1.05);
+        const yMin = chart.format ? Math.max(0, Math.min(...nonZero, yMax) * 0.9) : chart.key !== "power" && nonZero.length ? Math.max(0, Math.floor((Math.min(...nonZero) - 10) / 10) * 10) : 0;
         const y = (v: number) => MARGIN.top + (1 - (v - yMin) / (yMax - yMin)) * (chart.height - MARGIN.top - 4);
         return (
           <svg
@@ -133,7 +143,7 @@ export default function RideChart({
             height={height}
             className="block cursor-crosshair touch-none select-none"
             role="img"
-            aria-label={`${chart.label} over the ride`}
+            aria-label={`${chart.label} over the ${noun}`}
             {...brush.handlers}
             onPointerMove={onPointer}
             onPointerLeave={() => setHover(null)}
@@ -156,15 +166,15 @@ export default function RideChart({
               <g key={v}>
                 <line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(v)} y2={y(v)} stroke="var(--grid)" />
                 <text x={MARGIN.left - 6} y={y(v) + 4} textAnchor="end" className="num fill-muted text-[11px]">
-                  {Math.round(v)}
+                  {chart.format ? chart.format(v).split(" ")[0] : Math.round(v)}
                 </text>
               </g>
             ))}
             <text x={MARGIN.left + 4} y={MARGIN.top + 12} className="fill-muted text-[11px]">
-              {chart.label} ({chart.unit})
+              {chart.label}{chart.unit && ` (${chart.unit})`}
             </text>
             {target && <path d={area(target, x, y, bottom)} fill="var(--zone-2)" opacity={0.55} />}
-            <path d={line(values, x, y, chart.key === "hr")} fill="none" stroke={chart.color} strokeWidth={1.25} strokeLinejoin="round" />
+            <path d={line(values, x, y, chart.key === "hr" || chart.key === "pace")} fill="none" stroke={chart.color} strokeWidth={1.25} strokeLinejoin="round" />
             {at !== null && <line x1={x(at)} x2={x(at)} y1={MARGIN.top} y2={bottom} stroke="var(--muted)" strokeDasharray="2 3" />}
             {lastChart &&
               ticks.map((t) => (
@@ -178,6 +188,8 @@ export default function RideChart({
     </div>
   );
 }
+
+const show = (format: ((v: number) => string) | undefined, v: number) => (format ? format(v) : Math.round(v));
 
 /** A line through the points; zeros break it when `gaps` (a dropped heart rate strap). */
 function line(values: (number | null)[], x: (i: number) => number, y: (v: number) => number, gaps: boolean): string {

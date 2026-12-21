@@ -352,6 +352,14 @@ enum Health {
       HKObjectType.workoutType(),
     ]
     t.insert(HKQuantityType(.distanceCycling))
+    t.formUnion([
+      HKQuantityType(.distanceWalkingRunning),
+      HKQuantityType(.runningSpeed),
+      HKQuantityType(.runningPower),
+      HKQuantityType(.runningStrideLength),
+      HKQuantityType(.runningGroundContactTime),
+      HKQuantityType(.runningVerticalOscillation),
+    ])
     return t
   }()
 
@@ -429,7 +437,8 @@ enum Health {
   /// The last `days` days, as the Shortcut's columns. Heart rate (a lot of samples) is capped at 14 days.
   /// Starts at noon the day before, never partway through a night: a read that began at, say, 7am
   /// three days back saw only the last minutes of that night, and that slice read as a short night.
-  static func read(days: Int) async throws -> JSONValue {
+  /// `workouts` adds the runs; a background wake leaves them out (the app reads them when it opens).
+  static func read(days: Int, workouts withWorkouts: Bool = true) async throws -> JSONValue {
     let cal = Calendar.current
     let since = cal.date(byAdding: .hour, value: -12, to: cal.startOfDay(for: Date().addingTimeInterval(-Double(days) * 86_400)))!
     let hrSince = Date().addingTimeInterval(-Double(min(days, 14)) * 86_400)
@@ -485,8 +494,93 @@ enum Health {
     let steps = try await dailySums(HKQuantityType(.stepCount), unit: .count(), since: since)
     put("stepsDate", steps.map { iso.string(from: $0.0) })
     put("stepsValue", steps.map { String($0.1) })
+    if withWorkouts {
+      let list = try await samples(HKObjectType.workoutType(), since: since).compactMap { $0 as? HKWorkout }
+      var out: [JSONValue] = []
+      for w in list where w.workoutActivityType == .running && !fromLactic(w) { out.append(await workout(w, type: "running")) }
+      body["workouts"] = .array(out)
+    }
     put("notAsked", notAsked)
     return .object(body)
+  }
+
+  // MARK: Workouts from Health
+
+  /// Seconds per point in a workout's channels.
+  static let workoutStep = 5
+
+  /// One recorded workout: its times, totals and channels, for web/lib/engine/runs.ts. A number that
+  /// can't be read (not allowed, or never measured) is left out rather than failing the read.
+  static func workout(_ w: HKWorkout, type: String) async -> JSONValue {
+    let perMinute = HKUnit.count().unitDivided(by: .minute())
+    let metersPerSecond = HKUnit.meter().unitDivided(by: .second())
+    var o: [String: JSONValue] = [
+      "id": .string(w.uuid.uuidString),
+      "type": .string(type),
+      "start": .string(iso.string(from: w.startDate)),
+      "duration": .number(w.duration),
+      "step": .number(Double(workoutStep)),
+      "recordedBy": .string(w.sourceRevision.source.name),
+    ]
+    if let indoor = w.metadata?[HKMetadataKeyIndoorWorkout] as? Bool { o["indoor"] = .bool(indoor) }
+    func average(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ key: String) {
+      if let q = w.statistics(for: HKQuantityType(id))?.averageQuantity() { o[key] = .number(q.doubleValue(for: unit)) }
+    }
+    func sum(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ key: String) {
+      if let q = w.statistics(for: HKQuantityType(id))?.sumQuantity() { o[key] = .number(q.doubleValue(for: unit)) }
+    }
+    average(.heartRate, perMinute, "averageHeartRate")
+    average(.runningPower, .watt(), "power")
+    average(.runningStrideLength, .meter(), "strideMeters")
+    average(.runningGroundContactTime, .secondUnit(with: .milli), "groundContactMs")
+    average(.runningVerticalOscillation, .meterUnit(with: .centi), "verticalOscillationCm")
+    sum(.distanceWalkingRunning, .meter(), "distance")
+    sum(.stepCount, .count(), "steps")
+    if let heart = await channel(.heartRate, perMinute, of: w) { o["heartRate"] = heart }
+    if let speed = await channel(.runningSpeed, metersPerSecond, of: w) { o["speed"] = speed }
+    o["pauses"] = .array(pauses(w).map { .array([.number($0.0), .number($0.1)]) })
+    return .object(o)
+  }
+
+  /// The mean over each `workoutStep` seconds from the workout's start, null where nothing was read.
+  static func channel(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, of w: HKWorkout) async -> JSONValue? {
+    await withCheckedContinuation { cont in
+      let q = HKStatisticsCollectionQuery(
+        quantityType: HKQuantityType(id),
+        quantitySamplePredicate: HKQuery.predicateForSamples(withStart: w.startDate, end: w.endDate),
+        options: .discreteAverage, anchorDate: w.startDate, intervalComponents: DateComponents(second: workoutStep))
+      q.initialResultsHandler = { _, collection, _ in
+        let count = Int((w.endDate.timeIntervalSince(w.startDate) / Double(workoutStep)).rounded(.up))
+        guard let collection, count > 0, count < 48 * 3600 / workoutStep else { return cont.resume(returning: nil) }
+        var values = [JSONValue](repeating: .null, count: count)
+        var any = false
+        for s in collection.statistics() {
+          let i = Int((s.startDate.timeIntervalSince(w.startDate) / Double(workoutStep)).rounded())
+          guard i >= 0, i < count, let v = s.averageQuantity()?.doubleValue(for: unit) else { continue }
+          values[i] = .number((v * 100).rounded() / 100)
+          any = true
+        }
+        cont.resume(returning: any ? .array(values) : nil)
+      }
+      store.execute(q)
+    }
+  }
+
+  /// Paused stretches, as seconds from the start: what the rider paused and what auto-pause did.
+  static func pauses(_ w: HKWorkout) -> [(Double, Double)] {
+    var out: [(Double, Double)] = []
+    var from: Date?
+    for e in (w.workoutEvents ?? []).sorted(by: { $0.dateInterval.start < $1.dateInterval.start }) {
+      switch e.type {
+      case .pause, .motionPaused: if from == nil { from = e.dateInterval.start }
+      case .resume, .motionResumed:
+        if let start = from { out.append((start.timeIntervalSince(w.startDate), e.dateInterval.start.timeIntervalSince(w.startDate))) }
+        from = nil
+      default: break
+      }
+    }
+    if let start = from { out.append((start.timeIntervalSince(w.startDate), w.endDate.timeIntervalSince(w.startDate))) }
+    return out
   }
 
   /// Written by this app (a weigh-in made in Lactic).
@@ -870,7 +964,7 @@ class LacticPhonePlugin: Plugin {
 
   /// New Health data: read the last three days, send them to the computer, keep them for the app.
   func woke() async {
-    guard let body = try? await Health.read(days: 3) else { return }
+    guard let body = try? await Health.read(days: 3, workouts: false) else { return }
     let id = Queue.add(body)
     if var pairing = PairingStore.load(), (try? await Link.send(&pairing, kind: "health", body: body, timeout: 20)) != nil {
       PairingStore.save(pairing)

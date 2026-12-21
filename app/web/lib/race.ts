@@ -134,6 +134,7 @@ export async function bestCurveBefore(supabase: Supabase, startedAt: string): Pr
   const { data, error } = await supabase
     .from("activities")
     .select("power_curve")
+    .eq("sport", "ride")
     .gte("started_at", start.toISOString())
     .lt("started_at", end.toISOString())
     .is("duplicate_of", null)

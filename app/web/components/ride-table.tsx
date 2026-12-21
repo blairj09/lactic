@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { CalendarRide } from "@/lib/engine/ride-calendar";
+import { isRun, type CalendarRide } from "@/lib/engine/ride-calendar";
 import { ZONE_LABELS } from "@/lib/engine/library";
 import { Dash } from "@/components/ui";
 import { formatDay, formatDuration, intervalsUrl, sourceLabel } from "@/lib/format";
@@ -28,6 +28,7 @@ export default function RideTable({ rides, timeZone }: { rides: CalendarRide[]; 
                 </Link>
                 <div className="text-xs text-muted">
                   {formatDay(new Date(r.startedAt), timeZone)} · {sourceLabel(r.source)}
+                  {isRun(r) ? " · Run" : ""}
                   {r.zone ? ` · ${ZONE_LABELS[r.zone]}${r.zoneEstimated ? " (est.)" : ""}` : ""}
                   {r.duplicateOf ? " · copy, not counted" : ""}
                   {intervalsId && (

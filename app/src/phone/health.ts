@@ -21,14 +21,16 @@ const IMPORTED = "phone.health.imported";
  * after the first re-read, and those rows synced back.
  */
 const REREAD = "phone.health.reread.nights2";
+/** Set once 60 days were read for runs, which came in after many phones had their first read. */
+const RUNS_READ = "phone.health.runsRead";
 export const WRITE_RIDES = "phone.health.writeRides";
 const WRITE_SINCE = "phone.health.writeSince";
 const WRITTEN = "phone.health.written";
 const WEIGH_INS_WRITTEN = "phone.health.weighInsWritten";
 /** Which Health permissions were last asked for: asking again when this grows shows only the new ones. */
 const ASKED_TYPES = "phone.health.askedTypes";
-/** 2: weight and body fat, read and written. */
-const HEALTH_TYPES = 2;
+/** 2: weight and body fat, read and written. 3: runs. */
+const HEALTH_TYPES = 3;
 /** Weigh-ins from these never go to Health: it gave them to us, or intervals.icu's are a day's value, not a moment's. */
 const NOT_TO_HEALTH = ["apple_health", "intervals"];
 /** Set once the extra copies left by the old double save were taken out of Health. */
@@ -123,7 +125,7 @@ async function importHealth(): Promise<string | null> {
     await askHealth().catch(() => {});
     await setSetting(ASKED_TYPES, HEALTH_TYPES);
   }
-  const first = !(await getSetting<boolean>(IMPORTED, false)) || !(await getSetting<boolean>(REREAD, false));
+  const first = !(await getSetting<boolean>(IMPORTED, false)) || !(await getSetting<boolean>(REREAD, false)) || (os() !== "android" && !(await getSetting<boolean>(RUNS_READ, false)));
   const fresh = await within(readHealth(first ? 60 : 3), first ? FIRST_READ_MS : READ_MS, "Apple Health");
   let latest: string | null = null;
   let nights = 0;
@@ -151,6 +153,8 @@ async function importHealth(): Promise<string | null> {
   if (notAsked.length) logEvent("health", "warn", `${phoneHealthName()} hasn't asked about: ${notAsked.join(", ")}`);
   await setSetting(IMPORTED, true);
   await setSetting(REREAD, true);
+  // A read that iOS hadn't allowed yet found no runs: the next one looks 60 days back again.
+  if (!notAsked.some((t) => /workout/i.test(t))) await setSetting(RUNS_READ, true);
   const at = new Date().toISOString();
   await setSetting("health.lastImport", { at, nights, days, latest, failed: [], from: "iphone" });
   // Synced: the computer's Sleep and recovery card shows this as the source and its status.
@@ -226,7 +230,7 @@ async function writeNewRides(): Promise<number> {
   if (!since) return 0;
   const from = new Date(Math.max(Date.parse(since), Date.now() - WRITE_WINDOW_DAYS * 86_400_000)).toISOString();
   const db = createClient();
-  const { data } = await db.from("activities").select("id, name, started_at, duration_seconds, distance_meters, source, virtual_distance, average_power").gte("started_at", from).is("duplicate_of", null).order("started_at");
+  const { data } = await db.from("activities").select("id, name, started_at, duration_seconds, distance_meters, source, virtual_distance, average_power").eq("sport", "ride").gte("started_at", from).is("duplicate_of", null).order("started_at");
   const written = new Set(await getSetting<string[]>(WRITTEN, []));
   const todo = ((data ?? []) as ActivityRow[]).filter((a) => !written.has(a.id) && Date.parse(a.started_at) + a.duration_seconds * 1000 < Date.now());
   let saved = 0;

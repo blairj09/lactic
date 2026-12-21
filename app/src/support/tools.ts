@@ -290,6 +290,7 @@ async function currentValue(s: AppSetting): Promise<string | null> {
       const now = {
         ftp_watts: a.ftp,
         threshold_hr: a.thresholdHr,
+        run_threshold_hr: a.runThresholdHr,
         max_hr: a.maxHr,
         weight_kg: a.weightKg,
         height_cm: a.heightCm,
@@ -376,7 +377,7 @@ async function apply(setting: AppSetting): Promise<string> {
       const athlete = await loadAthlete(supabase);
       const { error } = await supabase.from("athlete_settings").upsert({ user_id: athlete.userId, [setting.field]: setting.value, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
       if (error) throw error;
-      if (setting.field === "threshold_hr" || setting.field === "timezone") await recomputeStress(supabase);
+      if (setting.field === "threshold_hr" || setting.field === "run_threshold_hr" || setting.field === "timezone") await recomputeStress(supabase);
       break;
     }
     case "coach_voice": {

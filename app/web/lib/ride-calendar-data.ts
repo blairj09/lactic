@@ -51,7 +51,7 @@ export async function loadCalendarRides(supabase: Supabase, rides: StoredRide[],
     if (!isZone(zone)) continue;
     const linked = day.activityId && byId.has(day.activityId) ? main(byId.get(day.activityId)!) : null;
     const longest = rides
-      .filter((r) => !r.duplicateOf && localDate(r.startedAt, timeZone) === day.day)
+      .filter((r) => !r.duplicateOf && (r.sport ?? "ride") === "ride" && localDate(r.startedAt, timeZone) === day.day)
       .sort((a, b) => b.durationSeconds - a.durationSeconds)[0];
     const id = linked ?? longest?.id;
     if (id) planned.set(id, zone);
@@ -61,9 +61,10 @@ export async function loadCalendarRides(supabase: Supabase, rides: StoredRide[],
   return rides.map((r) => {
     const id = main(r);
     const parent = byId.get(id)!;
-    const type = rideType(logged.get(id) ?? planned.get(id) ?? null, parent.intensityFactor ?? r.intensityFactor, parent.name ?? r.name);
+    const type = (r.sport ?? "ride") !== "ride" ? null : rideType(logged.get(id) ?? planned.get(id) ?? null, parent.intensityFactor ?? r.intensityFactor, parent.name ?? r.name);
     return {
       id: r.id,
+      sport: r.sport,
       name: r.name,
       startedAt: r.startedAt.toISOString(),
       date: localDate(r.startedAt, timeZone),
@@ -75,7 +76,7 @@ export async function loadCalendarRides(supabase: Supabase, rides: StoredRide[],
       stressMethod: r.stressMethod,
       duplicateOf: r.duplicateOf,
       intervalsId: r.intervalsId ?? copyOnIntervals.get(r.id) ?? null,
-      setting: rideSetting(r.source, tracked.has(r.id) || (r.id !== id && tracked.has(id))),
+      setting: r.sport === "run" ? (r.details?.indoor === undefined ? null : r.details.indoor ? "indoor" : "outdoor") : rideSetting(r.source, tracked.has(r.id) || (r.id !== id && tracked.has(id))),
       zone: type?.zone ?? null,
       zoneEstimated: type?.estimated ?? false,
       note: notes.get(id) ?? "",

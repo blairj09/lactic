@@ -1,6 +1,6 @@
 // What the Analysis page reads: every ride as a dated slice for range summaries, and the fitness series.
 
-import { loadAthlete, loadRides } from "./activities";
+import { loadActivities, loadAthlete } from "./activities";
 import { dailyStress, ftpOn, localDate } from "./engine/activity";
 import { keepersWithCopyData, type RangeRide } from "./engine/analysis";
 import { addDays, fitnessSeries } from "./engine/pmc";
@@ -30,7 +30,7 @@ export async function loadAnalysis(supabase: Supabase): Promise<AnalysisData> {
   const athlete = await loadAthlete(supabase);
   const tz = athlete.timezone;
   const today = localDate(new Date(), tz);
-  const rides = keepersWithCopyData(await loadRides(supabase, undefined, { includeCopies: true }));
+  const rides = keepersWithCopyData(await loadActivities(supabase, undefined, { includeCopies: true }));
   const earliest = rides.length ? localDate(rides[rides.length - 1].startedAt, tz) : today;
   const first = earliest < today ? earliest : addDays(today, -1);
   const series = fitnessSeries(dailyStress(rides, tz), first, today);

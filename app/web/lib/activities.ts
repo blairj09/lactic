@@ -9,6 +9,7 @@ import {
   type RideSummary,
 } from "@/lib/engine/activity";
 import { DEFAULT_AVAILABILITY, DEFAULT_RAMP_RATE, type Availability } from "@/lib/engine/plan";
+import { runThresholdHr, type RunDetails } from "@/lib/engine/runs";
 import type { PowerCurve } from "@/lib/engine/power";
 import type { ChartStream, RideInterval } from "@/lib/engine/ride-detail";
 import { readAdaptations, type Adaptation } from "@/lib/ride/adapt";
@@ -21,6 +22,8 @@ export interface Athlete {
   userId: string;
   ftp: number | null;
   thresholdHr: number | null;
+  /** Set by the rider; null means runs use a guess from thresholdHr (engine/runs.ts). */
+  runThresholdHr: number | null;
   maxHr: number | null;
   weightKg: number | null;
   heightCm: number | null;
@@ -38,6 +41,10 @@ export interface Athlete {
 export interface NewRide {
   source: ActivitySource;
   externalId: string;
+  /** Missing means a ride. */
+  sport?: string;
+  /** Running form, on runs. */
+  details?: RunDetails;
   name: string;
   /** ISO timestamp. */
   startedAt: string;
@@ -79,6 +86,7 @@ export interface StoredRide {
   powerHistogram: number[] | null;
   duplicateOf: string | null;
   intervalsId: string | null;
+  details?: RunDetails | null;
 }
 
 /**
@@ -101,6 +109,7 @@ export const loadAthlete = cache(async (supabase: Supabase): Promise<Athlete> =>
     userId,
     ftp: settings?.ftp_watts ?? null,
     thresholdHr: settings?.threshold_hr ?? null,
+    runThresholdHr: settings?.run_threshold_hr ?? null,
     maxHr: settings?.max_hr ?? null,
     weightKg: settings?.weight_kg === null || settings?.weight_kg === undefined ? null : Number(settings.weight_kg),
     heightCm: settings?.height_cm === null || settings?.height_cm === undefined ? null : Number(settings.height_cm),
@@ -114,10 +123,11 @@ export const loadAthlete = cache(async (supabase: Supabase): Promise<Athlete> =>
   };
 });
 
-/** Training stress columns for a ride, from the FTP in effect on the ride's day. */
-function stressColumns(athlete: Athlete, startedAt: Date, summary: Pick<RideSummary, "durationSeconds" | "normalizedPower" | "averageHeartRate">) {
+/** Training stress columns for a ride, from the FTP in effect on the ride's day; a run's come from heart rate. */
+function stressColumns(athlete: Athlete, startedAt: Date, summary: Pick<RideSummary, "durationSeconds" | "normalizedPower" | "averageHeartRate">, sport = "ride") {
+  const running = sport === "run";
   const ftp = ftpOn(localDate(startedAt, athlete.timezone), athlete.ftpHistory, athlete.ftp);
-  const stress = rideStressFromSummary(summary, ftp, athlete.thresholdHr);
+  const stress = rideStressFromSummary(running ? { ...summary, normalizedPower: null } : summary, ftp, running ? runThresholdHr(athlete) : athlete.thresholdHr);
   return {
     training_stress: stress ? round(stress.trainingStress, 1) : null,
     intensity_factor: stress ? round(stress.intensityFactor, 3) : null,
@@ -146,6 +156,8 @@ export async function storeRides(supabase: Supabase, rides: NewRide[]): Promise<
       user_id: athlete.userId,
       source: ride.source,
       external_id: ride.externalId,
+      ...(ride.sport ? { sport: ride.sport } : {}),
+      ...(ride.details ? { details: ride.details } : {}),
       name: ride.name,
       started_at: startedAt.toISOString(),
       duration_seconds: s.durationSeconds,
@@ -158,7 +170,7 @@ export async function storeRides(supabase: Supabase, rides: NewRide[]): Promise<
       power_histogram: s.powerHistogram,
       // Only rides from intervals.icu carry it, so a FIT import of the same file keeps the link.
       ...(ride.intervalsId ? { intervals_id: ride.intervalsId } : {}),
-      ...stressColumns(athlete, startedAt, s),
+      ...stressColumns(athlete, startedAt, s, ride.sport),
     };
   });
   const { data: saved, error } = await supabase.from("activities").upsert(rows, { onConflict: "user_id,source,external_id" }).select("id, source, external_id");
@@ -194,6 +206,7 @@ async function storeStreams(supabase: Supabase, userId: string, rides: NewRide[]
         route: s.route ?? null,
         // Only when there's something to keep, so rides upsert the same as before it existed.
         ...(s.adaptations?.length ? { adaptations: s.adaptations } : {}),
+        ...(s.speed ? { speed: s.speed } : {}),
       },
     ];
   });
@@ -251,6 +264,7 @@ export async function loadStream(supabase: Supabase, activityId: string): Promis
     intervals: data.intervals,
     route: data.route ?? null,
     adaptations: readAdaptations(data.adaptations),
+    speed: data.speed ?? null,
   };
 }
 
@@ -289,6 +303,7 @@ export async function unlinkedRides(supabase: Supabase, since: Date): Promise<Un
     .select("id, user_id, source, started_at, duration_seconds")
     .is("intervals_id", null)
     .neq("source", "app")
+    .eq("sport", "ride")
     .gte("started_at", since.toISOString());
   if (error) throw error;
   return data.map((r) => ({ id: r.id, userId: r.user_id, source: r.source, startedAt: new Date(r.started_at), durationSeconds: r.duration_seconds }));
@@ -296,7 +311,7 @@ export async function unlinkedRides(supabase: Supabase, since: Date): Promise<Un
 
 /** Start and length of every ride stored since `since`, from any source. */
 export async function rideTimes(supabase: Supabase, since: Date): Promise<{ startedAt: Date; durationSeconds: number }[]> {
-  const { data, error } = await supabase.from("activities").select("started_at, duration_seconds").gte("started_at", since.toISOString());
+  const { data, error } = await supabase.from("activities").select("started_at, duration_seconds").eq("sport", "ride").gte("started_at", since.toISOString());
   if (error) throw error;
   return data.map((r) => ({ startedAt: new Date(r.started_at), durationSeconds: r.duration_seconds }));
 }
@@ -321,12 +336,12 @@ export async function saveIntervalsLinks(supabase: Supabase, rides: UnlinkedRide
 async function refreshCopies(supabase: Supabase, from: Date, through: Date): Promise<number> {
   const { data, error } = await supabase
     .from("activities")
-    .select("id, source, started_at, duration_seconds, duplicate_of")
+    .select("id, source, sport, started_at, duration_seconds, average_hr, duplicate_of")
     .gte("started_at", from.toISOString())
     .lte("started_at", through.toISOString());
   if (error) throw error;
   const assigned = assignCopies(
-    data.map((r) => ({ id: r.id, source: r.source, startedAt: new Date(r.started_at), durationSeconds: r.duration_seconds })),
+    data.map((r) => ({ id: r.id, source: r.source, startedAt: new Date(r.started_at), durationSeconds: r.duration_seconds, sport: r.sport, hasHeartRate: r.average_hr !== null })),
   );
   let copies = 0;
   for (const row of data) {
@@ -345,14 +360,16 @@ export async function recomputeStress(supabase: Supabase): Promise<number> {
   const athlete = await loadAthlete(supabase);
   const { data, error } = await supabase
     .from("activities")
-    .select("id, source, started_at, duration_seconds, normalized_power, average_hr, training_stress, stress_method, ftp_used");
+    .select("id, source, sport, started_at, duration_seconds, normalized_power, average_hr, training_stress, stress_method, ftp_used");
   if (error) throw error;
   const changed = data.flatMap((row) => {
+    // Lifting and the like carry their own stress (from effort), which no threshold changes.
+    if (row.sport !== "ride" && row.sport !== "run") return [];
     const columns = stressColumns(athlete, new Date(row.started_at), {
       durationSeconds: row.duration_seconds,
       normalizedPower: row.normalized_power === null ? null : Number(row.normalized_power),
       averageHeartRate: row.average_hr === null ? null : Number(row.average_hr),
-    });
+    }, row.sport);
     const same =
       columns.stress_method === row.stress_method &&
       columns.ftp_used === row.ftp_used &&
@@ -369,8 +386,17 @@ export async function recomputeStress(supabase: Supabase): Promise<number> {
   return changed.length;
 }
 
-/** Rides from `since` on, newest first. Copies of other rides are left out unless asked for. */
-export async function loadRides(supabase: Supabase, since?: Date, { includeCopies = false } = {}): Promise<StoredRide[]> {
+/** Rides from `since` on, newest first; runs and other sports are in loadActivities. Copies of other rides are left out unless asked for. */
+export async function loadRides(supabase: Supabase, since?: Date, options: { includeCopies?: boolean } = {}): Promise<StoredRide[]> {
+  return onlyRides(await loadActivities(supabase, since, options));
+}
+
+/** The rides among activities of every sport. */
+export const onlyRides = (activities: StoredRide[]) => activities.filter((a) => (a.sport ?? "ride") === "ride");
+export const onlyRuns = (activities: StoredRide[]) => activities.filter((a) => a.sport === "run");
+
+/** Every sport from `since` on, newest first: what daily stress adds up. */
+export async function loadActivities(supabase: Supabase, since?: Date, { includeCopies = false } = {}): Promise<StoredRide[]> {
   let query = supabase.from("activities").select("*").order("started_at", { ascending: false });
   if (since) query = query.gte("started_at", since.toISOString());
   if (!includeCopies) query = query.is("duplicate_of", null);
@@ -401,6 +427,7 @@ function toStoredRide(r: any): StoredRide {
     powerHistogram: r.power_histogram ?? null,
     duplicateOf: r.duplicate_of,
     intervalsId: r.intervals_id ?? null,
+    details: r.details ?? null,
   };
 }
 
