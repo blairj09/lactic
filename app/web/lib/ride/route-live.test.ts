@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STEP } from "../engine/course/profile";
 import { ROUTE_START, climbParts, lastPart, planRoute, routeCourse, type RouteRide } from "../engine/course/route-plan";
-import { partDone, routeLive, routePath, splitPath } from "./route-live";
+import { partDone, routeLive, routePath, routesKey, splitPath } from "./route-live";
 
 function hills() {
   const grade = [...Array(20).fill(0), ...Array(30).fill(0.06), ...Array(20).fill(0), ...Array(20).fill(0.05), ...Array(10).fill(0), 0];
@@ -54,5 +54,19 @@ describe("route live", () => {
     expect(ridden).toEqual([[0, 0], [1, 0], [1.5, 0]]);
     expect(ahead).toEqual([[1.5, 0], [2, 0], [3, 0]]);
     expect(splitPath(path, 1).here).toEqual([3, 0]);
+  });
+});
+
+describe("routes key", () => {
+  const profile = () => ({ meters: 1000, grade: [0, 0.02], ele: [100, 120], lat: [45, 45.01], lng: [-111, -111.01], hasElevation: true });
+  it("is the same for the same routes loaded again", () => {
+    expect(routesKey([{ id: "a", name: "A", profile: profile() }], [{ id: "b", name: "B", drawn: false, profile: profile() }])).toBe(
+      routesKey([{ id: "a", name: "A", profile: profile() }], [{ id: "b", name: "B", drawn: false, profile: profile() }]),
+    );
+  });
+  it("changes when a route's road changes", () => {
+    const before = routesKey([], [{ id: "b", name: "B", drawn: true, profile: profile() }]);
+    expect(routesKey([], [{ id: "b", name: "B", drawn: true, profile: { ...profile(), meters: 1200 } }])).not.toBe(before);
+    expect(routesKey([], [{ id: "b", name: "B2", drawn: true, profile: profile() }])).not.toBe(before);
   });
 });

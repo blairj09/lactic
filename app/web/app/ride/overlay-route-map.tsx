@@ -66,15 +66,18 @@ export default function OverlayRouteMap({ path, at, onFail, className = "" }: { 
     };
   }, [key]);
 
+  // Each message from the Ride page brings a fresh copy of the road, so only a move redraws: easing
+  // again on every message would keep restarting the glide and the map would hardly move.
   useEffect(() => {
     const m = map.current;
     if (!ready || !m) return;
+    const { path, at } = latest.current;
     const { ridden, ahead, here } = splitPath(path, at);
     (m.getSource("ridden") as GeoJSONSource | undefined)?.setData(lineOf(ridden));
     (m.getSource("ahead") as GeoJSONSource | undefined)?.setData(lineOf(ahead));
     marker.current?.setLngLat(lngLat(here));
-    m.easeTo({ center: lngLat(here), duration: 900 });
-  }, [ready, path, at]);
+    m.easeTo({ center: lngLat(here), duration: 1000, easing: (t) => t });
+  }, [ready, key, at]);
 
   return <div ref={box} className={`overflow-hidden rounded-[1vh] bg-raised ${className}`} />;
 }
