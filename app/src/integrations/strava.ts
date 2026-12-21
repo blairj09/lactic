@@ -340,7 +340,8 @@ async function send(db: Db, activityId: string, fitBase64: string) {
   form.append("data_type", "fit");
   form.append("name", ride.name);
   form.append("description", ride.description);
-  form.append("trainer", "1");
+  // No `trainer` flag: Strava hides the map and the climbing of a ride that has it, which a virtual
+  // route needs. A file with no positions is marked as a trainer ride by Strava itself.
   form.append("external_id", `lactic-${ride.startedAt}`);
   const res = await strava("/uploads", { method: "POST", body: form });
   const reply: UploadReply = await res.json().catch(() => ({}));
