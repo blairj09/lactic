@@ -7,13 +7,14 @@ import { useState } from "react";
 import { SPORT_GROUPS, type SportGroup, type WeekLoad } from "@/lib/engine/all-training";
 import { hoursMinutes } from "./chart-utils";
 
-const COLORS: Record<SportGroup, string> = { ride: "var(--accent)", run: "var(--zone-3)", strength: "var(--series-2)", other: "var(--series-3)" };
-export const SPORT_LABELS: Record<SportGroup, string> = { ride: "Ride", run: "Run", strength: "Strength", other: "Other" };
+const COLORS: Record<SportGroup, string> = { ride: "var(--accent)", run: "var(--zone-3)", strength: "var(--series-2)", mobility: "var(--zone-1)", other: "var(--series-3)" };
+export const SPORT_LABELS: Record<SportGroup, string> = { ride: "Ride", run: "Run", strength: "Strength", mobility: "Yoga", other: "Other" };
 /** How each sport's load is measured, and whether that's an estimate on the same scale as power. */
 const MEASURE: Record<SportGroup, { by: string; estimate: boolean }> = {
   ride: { by: "power", estimate: false },
   run: { by: "heart rate", estimate: true },
   strength: { by: "effort × time", estimate: true },
+  mobility: { by: "effort × time", estimate: true },
   other: { by: "heart rate or effort", estimate: true },
 };
 

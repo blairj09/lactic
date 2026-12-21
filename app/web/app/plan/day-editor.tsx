@@ -13,6 +13,8 @@ import { LIBRARY_CATEGORY_LABELS, WORKOUT_LIBRARY, libraryKey } from "@/lib/engi
 import { formatTime } from "../ride/player";
 import Select from "@/components/select";
 import OutdoorToggle from "@/components/outdoor-toggle";
+import { ExtrasEditor } from "@/components/day-extras";
+import type { DayExtra } from "@/lib/extras-data";
 
 const DRAG_TYPE = "application/x-mycoach-day";
 /** The day being dragged, in case the web view hides custom drag types until drop. */
@@ -29,6 +31,8 @@ export interface EditableDayInfo {
   why: string | null;
   /** Set when the day can be ridden outside: whether it already is. */
   outside?: boolean | null;
+  /** Lifts, core and yoga beside the ride. */
+  extras?: DayExtra[];
 }
 
 /** A workout you can put on a day as it is: a favorite or one of My workouts (`key` is `library:<id>` or `custom:<id>`). */
@@ -317,6 +321,7 @@ function DayDialog({ day, ftp, choices, moveTargets, onClose }: { day: EditableD
           )}
         </div>
         {result && <Result ok={result.ok}>{result.message}</Result>}
+        <ExtrasEditor date={day.date} extras={day.extras ?? []} />
         <p className="text-xs text-muted">
           Changes stay through plan rebuilds and sync to intervals.icu. You can also drag a day onto another to swap them.
         </p>

@@ -72,7 +72,7 @@ export interface StoredRide {
   normalizedPower: number | null;
   intensityFactor: number | null;
   trainingStress: number | null;
-  stressMethod: "power" | "heartRate" | null;
+  stressMethod: "power" | "heartRate" | "effort" | null;
   averageHr: number | null;
   powerCurve: PowerCurve | null;
   /** Seconds per 10 W bin; null for rides stored before it was kept, or without power. */

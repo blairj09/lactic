@@ -9,7 +9,9 @@ describe("sportGroup", () => {
     expect(sportGroup("ride")).toBe("ride");
     expect(sportGroup("run")).toBe("run");
     expect(sportGroup("strength")).toBe("strength");
-    expect(sportGroup("yoga")).toBe("other");
+    expect(sportGroup("yoga")).toBe("mobility");
+    expect(sportGroup("core")).toBe("strength");
+    expect(sportGroup("rowing")).toBe("other");
   });
 });
 
@@ -32,7 +34,7 @@ describe("dailyStressBySport", () => {
       ],
       "America/Denver",
     );
-    expect(days["2026-12-21"]).toEqual({ ride: 25, run: 40, strength: 30, other: 0 });
+    expect(days["2026-12-21"]).toEqual({ ride: 25, run: 40, strength: 30, mobility: 0, other: 0 });
   });
 });
 
@@ -67,6 +69,9 @@ describe("weeklyBasics", () => {
         { startedAt: at("2026-12-22T15:00:00Z"), durationSeconds: 1800, trainingStress: 40, sport: "run" },
         { startedAt: at("2026-12-22T17:00:00Z"), durationSeconds: 2400, trainingStress: 30, sport: "strength" },
         { startedAt: at("2026-12-23T17:00:00Z"), durationSeconds: 2400, trainingStress: 30, sport: "strength" },
+        // Short core: not a strength day. Yoga: not cardio.
+        { startedAt: at("2026-12-21T17:00:00Z"), durationSeconds: 600, trainingStress: 6, sport: "core" },
+        { startedAt: at("2026-12-21T18:00:00Z"), durationSeconds: 1800, trainingStress: 5, sport: "yoga" },
         // Last week: not counted.
         { startedAt: at("2026-12-20T15:00:00Z"), durationSeconds: 3600, trainingStress: 40, sport: "ride" },
       ],
