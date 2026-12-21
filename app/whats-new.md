@@ -9,6 +9,7 @@ Write for riders: what they can now do or what works better, one short line each
 - New riders get a one-minute tour of each screen after setup, on the computer and on the phone. It's shorter now, and Settings → Getting started still has it.
 - When Coach (or Claude) suggests several changes at once, like a week of races, Apply all adds them in one go, and one Undo takes them all back.
 - Export a ride with an optional Garmin device identity for Garmin Connect.
+- The Level stepper on Pick a workout no longer shows long numbers like 3.0999999999999996 after stepping down.
 - Experimental: Virtual route, a third tab on Ride. Ride an event's course, a course file or made-up hills with a live map, pick the climbs or last miles you want, and let the trainer follow the grade or hold a workout. Turn it on in Settings → Experimental.
 - Virtual routes you add from a GPX, TCX or FIT file are kept under Your routes on your computer and phone. On a phone, share a course file to Lactic (or use Open in) to land on Ride with it ready.
 - Draw your own virtual route: on Ride → Virtual route, Draw a route, click a start and finish, drag the line to add points, and it follows bike-friendly roads (or straight lines) with the climbing worked out. Edit it later or export it as a GPX.

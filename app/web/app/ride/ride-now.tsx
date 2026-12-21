@@ -285,7 +285,8 @@ export default function RideNow({
   const [showAll, setShowAll] = useState(false);
   const matches = matchingWorkouts(filters, levels, saved);
   const leveled = filters.kind !== "rampTest" && filters.kind !== "recovery";
-  const level = leveled ? Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, (levels[filters.kind as Zone] ?? STARTING_LEVELS[filters.kind as Zone]) + filters.shift)) : 0;
+  // Levels move in tenths; round so a step from 4.1 reads 3.1, not 3.0999999999999996.
+  const level = leveled ? Math.round(Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, (levels[filters.kind as Zone] ?? STARTING_LEVELS[filters.kind as Zone]) + filters.shift)) * 10) / 10 : 0;
   const loadedName = source === "library" ? librarySession(library, levels).workout.name : null;
   const isLoaded = (m: Match) =>
     "library" in m.pick ? m.name === loadedName : "starter" in m.pick ? source === "starter" && m.pick.starter.id === starterId : source === "custom" && m.pick.custom.id === customId;
