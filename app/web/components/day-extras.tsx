@@ -53,14 +53,14 @@ export function ExtraLines({ extras, runThreshold }: { extras: DayExtra[]; runTh
 export function ExtraCards({ extras, today, runThreshold }: { extras: DayExtra[]; today: string; runThreshold: number | null }) {
   return (
     <>
-      {extras.map((e, i) => (
-        <ExtraCard key={e.id} extra={e} step={extras.length > 1 || i > 0 ? i + 2 : null} today={today} runThreshold={runThreshold} />
+      {extras.map((e) => (
+        <ExtraCard key={e.id} extra={e} today={today} runThreshold={runThreshold} />
       ))}
     </>
   );
 }
 
-function ExtraCard({ extra, step, today, runThreshold }: { extra: DayExtra; step: number | null; today: string; runThreshold: number | null }) {
+function ExtraCard({ extra, today, runThreshold }: { extra: DayExtra; today: string; runThreshold: number | null }) {
   const router = useRouter();
   const [logging, setLogging] = useState(false);
   const [minutes, setMinutes] = useState(extra.minutes);
@@ -80,7 +80,6 @@ function ExtraCard({ extra, step, today, runThreshold }: { extra: DayExtra; step
     <section className="space-y-3 rounded-lg border border-line bg-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <h2 className="text-base font-medium">
-          {step && `${step} · `}
           {title(extra)}
         </h2>
         <span className="num text-sm text-muted">

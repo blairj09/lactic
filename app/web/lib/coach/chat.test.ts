@@ -1,3 +1,4 @@
+import { addDays } from "../engine/pmc";
 import { describe, expect, it } from "vitest";
 import { resolveChange } from "./changes";
 import { coachChat, morningBrief, planWeek, summarize } from "./chat";
@@ -246,6 +247,23 @@ describe("morning brief", () => {
   it("has nothing to suggest once today is settled", () => {
     const chosen = { ...data, state: { ...state, todayStored: { day: "2026-10-29", planned: null, chosen: { option: "rest" as const, session: null }, checkin: null, activityId: null, feelAfter: null } } };
     expect(runTool(chosen, "suggest_today", { option_id: "rest" }).content).toMatch(/settled/);
+  });
+});
+
+describe("extra session proposals", () => {
+  it("adds strength, core or yoga to a day, and refuses bad ones", () => {
+    const day = addDays(state.today, 2);
+    const effect = resolveChange(state, { kind: "extra", date: day, extra: "yoga", minutes: 20, via: "fitness_plus" });
+    expect(effect).toMatchObject({ kind: "extra", via: "fitness_plus", position: "after", minutes: 20 });
+    expect(effect.summary).toMatch(/add Fitness\+ yoga 20 min after the ride/);
+    expect(() => resolveChange(state, { kind: "extra", date: addDays(state.today, -1), extra: "core", minutes: 15 })).toThrow(/Pick a day/);
+    expect(() => resolveChange(state, { kind: "extra", date: day, extra: "core", minutes: 2 })).toThrow(/Minutes/);
+  });
+  it("adds a run from the library, which sets its minutes", () => {
+    const day = addDays(state.today, 2);
+    const effect = resolveChange(state, { kind: "extra", date: day, extra: "run", minutes: 0, run: "easy-40", via: "fitness_plus" });
+    expect(effect).toMatchObject({ extra: "run", minutes: 40, via: "lactic", run: { id: "easy-40" } });
+    expect(() => resolveChange(state, { kind: "extra", date: day, extra: "run", minutes: 30 })).toThrow(/Pick a run/);
   });
 });
 

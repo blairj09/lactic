@@ -1,4 +1,6 @@
 import { formatDistance, formatElevation, readUnits } from "@/lib/units";
+import RaceReadinessCard from "@/components/race-readiness";
+import type { RaceReadiness } from "@/lib/engine/race-readiness";
 import { ExtraCards } from "@/components/day-extras";
 import type { DayExtra } from "@/lib/extras-data";
 import Link from "next/link";
@@ -103,6 +105,7 @@ export default function TodayView({
   customize = false,
   history = null,
   extras = [],
+  readiness = null,
 }: {
   state: TrainingState;
   /** Null when weigh-ins failed to load. */
@@ -142,6 +145,8 @@ export default function TodayView({
   history?: { importing: number | null; offer: boolean } | null;
   /** Lifts, core and yoga beside today's ride, in order (engine/extras.ts). */
   extras?: DayExtra[];
+  /** The checklist for an A or B event in the next three weeks (engine/race-readiness.ts). */
+  readiness?: RaceReadiness | null;
 }) {
   if (customize) {
     return (
@@ -273,6 +278,7 @@ export default function TodayView({
       extras,
       today,
       runThresholdHr(athlete),
+      readiness,
     ),
     "lactic.brief": <Morning {...morning} part="brief" />,
     "lactic.this-week": <ThisWeek state={state} rideShapes={rideShapes} />,
@@ -532,13 +538,14 @@ function todayChoice(
 }
 
 /** The rides that count for a day (copies left out), with the one to show first; null until a real ride is in. */
-/** The workout card, then today's lifts, core or yoga under it. */
-function withExtras(workout: ReactNode, extras: DayExtra[], today: string, runThreshold: number | null): ReactNode {
-  if (!extras.length) return workout;
+/** The race readiness checklist when an event is near, the workout card, then today's runs, lifts, core or yoga. */
+function withExtras(workout: ReactNode, extras: DayExtra[], today: string, runThreshold: number | null, readiness: RaceReadiness | null): ReactNode {
+  if (!extras.length && !readiness) return workout;
   return (
     <div className="space-y-4">
+      {readiness && <RaceReadinessCard readiness={readiness} />}
       {workout}
-      <ExtraCards extras={extras} today={today} runThreshold={runThreshold} />
+      {extras.length > 0 && <ExtraCards extras={extras} today={today} runThreshold={runThreshold} />}
     </div>
   );
 }
