@@ -57,19 +57,19 @@ Lactic sets the watts for every interval. The workout starts with your first ped
 
 ### Plans that adapt
 
-Pick a goal (an event, a higher FTP, getting fitter or staying consistent) and the time you have each day. Lactic builds the phases and recovery weeks, forecasts your fitness to the end, and adjusts each morning for sleep, HRV and how yesterday felt.
+Pick a goal (an event, a higher FTP, getting fitter or staying consistent) and the time you have each day. Lactic builds the phases and recovery weeks, forecasts your fitness to the end, and adjusts each morning for sleep, HRV and how yesterday felt. Add strength, core or yoga to any day, before or after the ride, in Lactic or Apple Fitness+.
 
 ![A 13-week plan with phases and a fitness forecast](docs/images/plan.png)
 
 ### Progress you can trust
 
-Fitness, fatigue and form. FTP from critical power, your power curve and profile, VO2 max. All calculated on your computer by an engine with tests behind it.
+Fitness, fatigue and form. FTP from critical power, your power curve and profile, VO2 max, and load by sport once you log runs or lifts. All calculated on your computer by an engine with tests behind it.
 
 ![Fitness, fatigue and form over three months](docs/images/progress.png)
 
 ### Recovery from the watch you already wear
 
-A daily recovery score from sleep, HRV and resting heart rate, plus sleep stages, exertion and weight. Every ride with hard efforts shows how fast your heart rate drops in the minute after each one, against your usual.
+A daily recovery score from sleep, HRV and resting heart rate, plus sleep stages, exertion and weight, and a weekly check of cardio minutes, strength days and sleep against the WHO guideline. Every ride with hard efforts shows how fast your heart rate drops in the minute after each one, against your usual.
 
 ![Health: recovery, HRV, resting heart rate, sleep and exertion](docs/images/health.png)
 

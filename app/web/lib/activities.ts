@@ -61,6 +61,8 @@ export interface RideStream extends ChartStream {
 export interface StoredRide {
   id: string;
   source: ActivitySource;
+  /** "ride" unless imported as another sport (run, strength, ...); see engine/all-training.ts. */
+  sport?: string;
   name: string | null;
   startedAt: Date;
   durationSeconds: number;
@@ -70,7 +72,7 @@ export interface StoredRide {
   normalizedPower: number | null;
   intensityFactor: number | null;
   trainingStress: number | null;
-  stressMethod: "power" | "heartRate" | null;
+  stressMethod: "power" | "heartRate" | "effort" | null;
   averageHr: number | null;
   powerCurve: PowerCurve | null;
   /** Seconds per 10 W bin; null for rides stored before it was kept, or without power. */
@@ -382,6 +384,7 @@ function toStoredRide(r: any): StoredRide {
   return {
     id: r.id,
     source: r.source,
+    sport: r.sport ?? "ride",
     name: r.name,
     startedAt: new Date(r.started_at),
     durationSeconds: r.duration_seconds,

@@ -306,6 +306,25 @@ export const TABLES: Record<string, Table> = {
     columns: { user_id: user, day: { type: "date", notNull: true }, workout: { type: "json" }, created_at: now, updated_at: now },
     primaryKey: ["user_id", "day"],
   },
+  // Sessions beside a day's ride (engine/extras.ts): a lift, core or yoga, in Lactic or Apple Fitness+.
+  plan_extras: {
+    columns: {
+      id,
+      user_id: user,
+      day: { type: "date", notNull: true },
+      kind: { type: "text", notNull: true },
+      minutes: { type: "int", notNull: true },
+      effort: { type: "int" },
+      position: { type: "text", notNull: true, default: "after" },
+      via: { type: "text", notNull: true, default: "lactic" },
+      note: { type: "text", notNull: true, default: "" },
+      activity_id: { type: "uuid" },
+      created_at: now,
+      updated_at: now,
+    },
+    primaryKey: ["id"],
+    foreignKeys: { activity_id: activity("set null") },
+  },
   plan_breaks: {
     columns: {
       id,
