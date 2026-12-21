@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Today, Plan, Progress and Ride open faster, most of all with years of rides.
 - Plan runs by heart rate: pick one of 12 run workouts for any day on Plan (easy, long, strides, hills, tempo, threshold, run and walk), with targets from your running threshold. Your iPhone sends the coming week's runs to the Workout app on Apple Watch, which taps your wrist when heart rate leaves the target, and the finished run comes back with its time in target.
 - Runs from Apple Health now show in Lactic, with training stress from heart rate, time in each zone, pace and running form. They count toward your fitness and fatigue, and Coach can see them. Set your running threshold heart rate in Settings.
 - A day can hold more than a ride: add a run, strength, core or yoga before or after it from the day on Plan, in Lactic or Apple Fitness+. Today lists them after the ride, Log it records how long and how hard, and each counts toward your load. Strength the day before a key ride or within a week of an A race gets a warning.
@@ -33,6 +34,9 @@ Write for riders: what they can now do or what works better, one short line each
 - Phone sync no longer gets stuck on Syncing…: a try that gets no answer now stops, says why and lets you sync again, and big batches of changes from the phone are no longer turned away.
 - When your phone can't sync, it says why: Settings → Phone shows when it last synced and spots a phone on a different Wi-Fi from your computer, Today on the phone flags it, and the computer's Recovery card says when the phone last synced.
 - iPhone syncs through iCloud (when it can't reach your computer directly) now carry on across tries instead of starting over, so a slow iCloud no longer stops them finishing.
+- Apply and Dismiss on Lactic's cards in an AI app now work only from the card itself. For a card from before this update, use Lactic instead.
+- If your saved keys can't be read, saving a new one no longer erases the old ones.
+- Max heart rate in Settings → Profile fits in a small window.
 
 ## 0.3.12
 

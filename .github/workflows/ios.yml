@@ -132,10 +132,11 @@ jobs:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: |
           set -euo pipefail
-          mkdir -p ~/.appstoreconnect/private_keys
-          key_path=~/.appstoreconnect/private_keys/AuthKey_$APPLE_API_KEY.p8
-          printf '%s\n' "$APPLE_API_KEY_P8" > "$key_path"
           if [ "$MODULAR" = true ]; then
+            # Only for this question: gone again before any package is installed.
+            key_path=$(mktemp)
+            trap 'rm -f "$key_path"' EXIT
+            printf '%s\n' "$APPLE_API_KEY_P8" > "$key_path"
             {
               echo "BUNDLE_ID=fit.lactic.modular"
               echo "LACTIC_CHANNEL=modular"
@@ -178,7 +179,13 @@ jobs:
         if: steps.app.outputs.ready == 'true'
         run: ../.github/scripts/ios-project.sh
         working-directory: app
+      - name: Web app
+        # Before the signed build, so the web tools run without the App Store Connect key.
+        if: steps.app.outputs.ready == 'true'
+        run: npm run build
+        working-directory: app
       - name: Signed build
+        # From here to "Forget the key", the App Store Connect key is on disk: Xcode signs with it.
         if: steps.app.outputs.ready == 'true'
         env:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
@@ -194,7 +201,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/shim" && cp ../.github/scripts/xcodebuild-shim.sh "$RUNNER_TEMP/shim/xcodebuild"
           export PATH="$RUNNER_TEMP/shim:$PATH"
           # TestFlight needs a new build number every upload.
-          printf '{"bundle":{"iOS":{"bundleVersion":"%s"}}}' "$GITHUB_RUN_NUMBER" > src-tauri/tauri.ios-build.conf.json
+          # The web app is already built.
+          printf '{"build":{"beforeBuildCommand":""},"bundle":{"iOS":{"bundleVersion":"%s"}}}' "$GITHUB_RUN_NUMBER" > src-tauri/tauri.ios-build.conf.json
           config=(--config src-tauri/tauri.ios-build.conf.json)
           [ "$MODULAR" = true ] && config=(--config src-tauri/tauri.modular.conf.json "${config[@]}")
           npx tauri ios build --export-method app-store-connect "${config[@]}"
@@ -237,6 +245,9 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: xcrun altool --upload-app --type ios --file "$IPA" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
         working-directory: app
+      - name: Forget the key
+        if: always()
+        run: rm -rf ~/.appstoreconnect/private_keys
       - uses: actions/upload-artifact@v4
         if: steps.app.outputs.ready == 'true'
         with:

@@ -17,6 +17,7 @@ import { revalidatePath } from "~/shims/next-cache";
 import { navigateTo } from "~/shims/next-navigation";
 import { CHAT_ONLY_TOOLS } from "~/support/definitions";
 import { CARD_ACTION_TOOL, CARD_MIME, CARD_URI, safePath, type Card, type CardAction } from "./card-data";
+import { cardCode, isCardCode } from "./card-code";
 import { fitnessCard, rideCard } from "./cards";
 import { decideProposal, loadProposal, PROPOSALS_CHANGED } from "./proposals";
 import { lastAppName, recordSeen } from "./status";
@@ -49,6 +50,7 @@ const CARD_ACTION = {
     properties: {
       action: { type: "string", enum: ["status", "apply", "dismiss", "open"] },
       proposal_id: { type: "string" },
+      code: { type: "string" },
       path: { type: "string" },
     },
     required: ["action"],
@@ -111,6 +113,7 @@ async function cardAction(args: Record<string, unknown>) {
     return row ? { ...text(`This suggestion is ${row.status}.`), structuredContent: { status: row.status } } : text("Error: that suggestion is no longer in Lactic.", true);
   }
   if (a.action !== "apply" && a.action !== "dismiss") return text("Error: unknown action", true);
+  if (!(await isCardCode(id, a.code))) return text("Error: this suggestion can only be decided from its card or in Lactic. Open Lactic to apply or dismiss it.", true);
   try {
     const { status, message } = await decideProposal(id, a.action === "apply");
     return { ...text(message), structuredContent: { status, message } };
@@ -134,7 +137,8 @@ export async function callTool(name: string, args: Record<string, unknown>, ui =
     if (error) return text(`Couldn't save the proposal: ${error.message}`, true);
     globalThis.dispatchEvent?.(new Event(PROPOSALS_CHANGED));
     const where = ui ? "on a card here and in Lactic" : "in Lactic";
-    const card: Card | null = ui && row ? { view: "proposal", id: String((row as { id: string }).id), proposal: result.proposal, status: "pending" } : null;
+    const id = row ? String((row as { id: string }).id) : null;
+    const card: Card | null = ui && id ? { view: "proposal", id, proposal: result.proposal, status: "pending", code: await cardCode(id) } : null;
     return withCard(text(`${result.content}\nThe rider sees this ${where} with Apply and Dismiss. Nothing changes until they apply it.`), card);
   }
   if (result.memory) {
