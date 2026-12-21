@@ -52,6 +52,8 @@ import {
 import RideSurvey from "../../ride-survey";
 import CountFor from "./count-for";
 import RunDetail from "./run-detail";
+import SessionDetail from "./session-detail";
+import { sportGroup } from "@/lib/engine/all-training";
 import RideExplorer from "./ride-explorer";
 import { RidePlugins } from "~/plugins/ride-plugins";
 import { pluginsAllowed } from "~/plugins/use-plugin-tab";
@@ -78,6 +80,8 @@ export default async function RideDetail({
   ]);
   if (!ride) notFound();
   if (ride.sport === "run") return <RunDetail run={ride} stream={stream} athlete={state.athlete} actions={actions} />;
+  const group = sportGroup(ride.sport);
+  if (group === "strength" || group === "mobility") return <SessionDetail session={ride} stream={stream} athlete={state.athlete} actions={actions} />;
 
   const tz = state.athlete.timezone;
   const day = localDate(ride.startedAt, tz);

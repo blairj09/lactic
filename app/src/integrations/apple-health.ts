@@ -6,8 +6,9 @@
 // by the same engine code.
 
 import { autoExportSamples, columnDaySamples, columnSamples, cutShortNight, healthDays, healthNights, healthWeighIns } from "@/lib/engine/health-import";
-import { storeRides } from "@/lib/activities";
+import { loadAthlete, storeRides } from "@/lib/activities";
 import { healthRuns } from "@/lib/engine/runs";
+import { healthSessions, matchLogged, mergedDetails, type LoggedSession, type SessionDetails } from "@/lib/engine/sessions";
 import { createClient } from "~/db/supabase-client";
 import { invoke, isDesktop, isPhone, os } from "~/platform/native";
 import { getSetting, setSetting } from "~/settings/store";
@@ -99,6 +100,8 @@ export interface IngestResult {
   weighIns?: number;
   /** Runs newly added or changed. */
   runs?: number;
+  /** Lifts, core and yoga newly added or changed. */
+  sessions?: number;
 }
 
 const num = (v: unknown, lo: number, hi: number) => {
@@ -195,8 +198,78 @@ export async function ingestHealth(body: Record<string, unknown>): Promise<Inges
   out.weighIns = await ingestWeighIns(body);
   // Only where Health was read: the computer gets the phone's runs as rows in the sync, and saving
   // them here too would give each run two ids.
-  if (isPhone()) out.runs = await ingestRuns(body);
+  if (isPhone()) {
+    out.runs = await ingestRuns(body);
+    out.sessions = await ingestSessions(body);
+  }
   return out;
+}
+
+/**
+ * Lifts, core and yoga from the phone's workouts. One logged by hand in Lactic the same day becomes the
+ * recorded one (same row, so the plan keeps its link), keeping the effort you logged unless you rated it
+ * on the Watch.
+ */
+export async function ingestSessions(body: Record<string, unknown>): Promise<number> {
+  const sessions = healthSessions(body);
+  if (!sessions.length) return 0;
+  const supabase = createClient();
+  const { data: existing, error } = await supabase
+    .from("activities")
+    .select("external_id, duration_seconds, average_hr, details")
+    .eq("source", SOURCE)
+    .in("external_id", sessions.map((s) => s.id));
+  if (error) throw new Error(error.message);
+  const stored = new Map(((existing ?? []) as { external_id: string; duration_seconds: number; average_hr: number | null; details: SessionDetails | null }[]).map((r) => [r.external_id, r]));
+  const fresh = sessions.filter((s) => {
+    const was = stored.get(s.id);
+    if (!was) return true;
+    const sameHr = was.average_hr === null || s.summary.averageHeartRate === null ? was.average_hr === s.summary.averageHeartRate : Math.abs(Number(was.average_hr) - s.summary.averageHeartRate) <= 0.5;
+    // Rated on the Watch after Lactic first read it: take the new effort.
+    const newRating = s.details.effortFrom === "rated" && was.details?.effortFrom !== "rated";
+    return was.duration_seconds !== s.summary.durationSeconds || !sameHr || newRating;
+  });
+  if (!fresh.length) return 0;
+
+  // Logged by hand on the same days and not yet tied to a recorded session.
+  const { timezone } = await loadAthlete(supabase);
+  const starts = fresh.map((s) => Date.parse(s.startedAt));
+  const { data: hand } = await supabase
+    .from("activities")
+    .select("id, sport, started_at")
+    .eq("source", "app")
+    .eq("stress_method", "effort")
+    .gte("started_at", new Date(Math.min(...starts) - 86_400_000).toISOString())
+    .lte("started_at", new Date(Math.max(...starts) + 86_400_000).toISOString());
+  const handRows = (hand ?? []) as { id: string; sport: string; started_at: string }[];
+  const { data: efforts } = handRows.length ? await supabase.from("plan_extras").select("activity_id, effort").in("activity_id", handRows.map((r) => r.id)) : { data: [] };
+  const effortOf = new Map(((efforts ?? []) as { activity_id: string; effort: number | null }[]).map((e) => [e.activity_id, e.effort]));
+  const logged: LoggedSession[] = handRows.map((r) => ({ id: r.id, sport: r.sport, startedAt: new Date(r.started_at), effort: effortOf.get(r.id) ?? null }));
+  const matches = matchLogged(fresh.filter((s) => !stored.has(s.id)), logged, timezone);
+  for (const [sessionId, hand] of matches) {
+    // The hand-logged row becomes the recorded one; storeRides then fills in the rest.
+    const { error: moveError } = await supabase.from("activities").update({ source: SOURCE, external_id: sessionId, updated_at: new Date().toISOString() }).eq("id", hand.id);
+    if (moveError) throw new Error(moveError.message);
+  }
+
+  const { saved } = await storeRides(
+    supabase,
+    fresh.map((s) => {
+      const hand = matches.get(s.id);
+      return {
+        source: SOURCE,
+        externalId: s.id,
+        sport: s.sport,
+        name: s.name,
+        startedAt: s.startedAt,
+        distanceMeters: null,
+        summary: s.summary,
+        details: hand ? mergedDetails(s.details, hand) : s.details,
+        ...(s.stream ? { stream: { step: s.stream.step, watts: null, cadence: null, target: null, heartRate: s.stream.heartRate } } : {}),
+      };
+    }),
+  );
+  return saved;
 }
 
 /** Runs from the phone's workouts. One already stored the same is left alone, so a read every few minutes doesn't re-sync it. */

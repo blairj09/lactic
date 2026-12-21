@@ -13,6 +13,7 @@ Write for riders: what they can now do or what works better, one short line each
 - Update mid-ride without ending it: when a new version is ready, Update and keep riding on Ride installs it, and Lactic reopens on your ride where you left off. Pedal to carry on.
 - In the three weeks before an A or B event, Today shows a race readiness checklist: fitness against your year's best, form on race day, taper, your longest ride against the event, your last strength session and sleep debt.
 - Coach can suggest a run, strength, core or yoga for a day, in Lactic or Apple Fitness+, with an Apply button.
+- Lifts, core, yoga and Pilates from Apple Health (Apple Watch, Fitness+, Hevy and other apps) now come into Lactic and count toward your load by effort and time. Effort is your Workout Effort rating, else Apple Watch's estimate. One you also logged in Lactic counts once.
 - Health has This week's basics: cardio minutes and strength days against the WHO weekly guideline, and your last week's sleep. Once you log runs or lifts, Progress shows load by sport and lets fitness count all training or riding alone.
 - New riders get a one-minute tour of each screen after setup, on the computer and on the phone. It's shorter now, and Settings → Getting started still has it.
 - When Coach (or Claude) suggests several changes at once, like a week of races, Apply all adds them in one go, and one Undo takes them all back.
