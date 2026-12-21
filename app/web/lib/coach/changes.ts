@@ -12,6 +12,7 @@ import { checkTweaks, templateById, type Params } from "../engine/templates";
 import type { TrainingState } from "../training";
 import type { Workout } from "../engine/workout";
 import { describeAppSetting, type AppSetting } from "./app-tools";
+import { EXTRA_KINDS, EXTRA_LABELS, EXTRA_WARNINGS, extraWarning, type ExtraKind, type ExtraVia } from "../engine/extras";
 import { resolveEventChange, resolvePlanChange, type EventChange, type EventEffect, type PlanEffect, type ProposalPreview, type SavedPlanChange } from "./event-changes";
 
 /** How far ahead single days can be changed. */
@@ -27,6 +28,8 @@ export type PlanChange =
   | { kind: "reset"; date: string }
   | { kind: "availability"; availability?: Availability; rampRate?: number }
   | { kind: "break"; break: Omit<Break, "id"> }
+  /** A lift, core or yoga session before or after a day's ride (engine/extras.ts). */
+  | { kind: "extra"; date: string; extra: ExtraKind; minutes: number; via?: ExtraVia; position?: "before" | "after" }
   /** An app setting (power source, a paired device...), not the plan. */
   | { kind: "app"; setting: AppSetting }
   /** Add, change, move or remove an event (event-changes.ts). */
@@ -59,6 +62,7 @@ export type ChangeEffect =
   | { kind: "days"; days: { date: string; session: Session | null | "reset" }[]; summary: string }
   | { kind: "settings"; availability: Availability; rampRate: number; summary: string }
   | { kind: "break"; break: Omit<Break, "id">; summary: string }
+  | { kind: "extra"; date: string; extra: ExtraKind; minutes: number; via: ExtraVia; position: "before" | "after"; summary: string }
   | { kind: "app"; setting: AppSetting; summary: string }
   | EventEffect
   | PlanEffect;
@@ -125,6 +129,8 @@ export function resolveChange(state: State, change: PlanChange): ChangeEffect {
       const b = checkBreak(state, change.break);
       return { kind: "break", break: b, summary: describeBreak(state, b) };
     }
+    case "extra":
+      return resolveExtra(state, change);
     case "app":
       return { kind: "app", setting: change.setting, summary: describeAppSetting(change.setting) };
     case "event":
@@ -231,3 +237,26 @@ const describe = (session: Session | null) => (session ? describeDay({ date: "",
 
 const label = (date: string) =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+
+/** A lift, core or yoga session for a day: within the change window, 5 to 240 minutes; a badly placed lift says why in the summary. */
+function resolveExtra(state: State, change: Extract<PlanChange, { kind: "extra" }>): ChangeEffect {
+  if (!/^\d{4}-\d\d-\d\d$/.test(change.date) || change.date < state.today || change.date > addDays(state.today, CHANGE_WINDOW_DAYS))
+    throw new Error(`Pick a day from today to ${CHANGE_WINDOW_DAYS} days ahead`);
+  if (!(EXTRA_KINDS as readonly string[]).includes(change.extra)) throw new Error(`The session should be one of ${EXTRA_KINDS.join(", ")}`);
+  const minutes = Math.round(change.minutes);
+  if (!(minutes >= 5 && minutes <= 240)) throw new Error("Minutes should be 5 to 240");
+  const via: ExtraVia = change.via === "fitness_plus" ? "fitness_plus" : "lactic";
+  const position = change.position === "before" ? "before" : "after";
+  const days = state.plan.weeks.flatMap((w) => w.days).map((d) => ({ date: d.date, role: d.role, priority: d.goal?.priority ?? null }));
+  const warning = extraWarning({ date: change.date, kind: change.extra }, days);
+  const what = `${via === "fitness_plus" ? "Fitness+ " : ""}${EXTRA_LABELS[change.extra].toLowerCase()} ${minutes} min`;
+  return {
+    kind: "extra",
+    date: change.date,
+    extra: change.extra,
+    minutes,
+    via,
+    position,
+    summary: `${label(change.date)}: add ${what} ${position} the ride${warning ? ` (${EXTRA_WARNINGS[warning]})` : ""}`,
+  };
+}
