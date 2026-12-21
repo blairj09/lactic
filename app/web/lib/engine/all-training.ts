@@ -5,15 +5,16 @@ import { localDate } from "./activity";
 import { addDays } from "./pmc";
 import { weekStart } from "./plan";
 
-export type SportGroup = "ride" | "run" | "strength" | "other";
-export const SPORT_GROUPS: SportGroup[] = ["ride", "run", "strength", "other"];
+export type SportGroup = "ride" | "run" | "strength" | "mobility" | "other";
+export const SPORT_GROUPS: SportGroup[] = ["ride", "run", "strength", "mobility", "other"];
 
 /** The group for an activity's stored sport. Unknown sports count as other cardio. */
 export function sportGroup(sport: string | null | undefined): SportGroup {
   const s = (sport ?? "ride").toLowerCase();
   if (s === "ride" || s === "virtualride" || s === "cycling" || s === "ebike") return "ride";
   if (s === "run" || s === "trailrun" || s === "virtualrun" || s === "running") return "run";
-  if (s === "strength" || s === "weighttraining" || s === "functionalstrength" || s === "crossfit") return "strength";
+  if (s === "strength" || s === "weighttraining" || s === "functionalstrength" || s === "crossfit" || s === "core" || s === "coretraining") return "strength";
+  if (s === "yoga" || s === "pilates" || s === "mobility" || s === "flexibility" || s === "mindandbody") return "mobility";
   return "other";
 }
 
@@ -36,7 +37,7 @@ export interface SportActivity {
 }
 
 export type SportStress = Record<SportGroup, number>;
-const zero = (): SportStress => ({ ride: 0, run: 0, strength: 0, other: 0 });
+const zero = (): SportStress => ({ ride: 0, run: 0, strength: 0, mobility: 0, other: 0 });
 
 /** Each day's stress split by sport, by local calendar day. */
 export function dailyStressBySport(activities: SportActivity[], timeZone: string): Record<string, SportStress> {
@@ -81,13 +82,15 @@ export const hasOtherSports = (activities: { sport?: string | null }[]) => activ
  */
 export const CARDIO_MINUTES = { min: 150, max: 300 } as const;
 export const STRENGTH_DAYS = 2;
+/** A core session this long or longer counts as a strength day. */
+export const CORE_STRENGTH_SECONDS = 20 * 60;
 
 export interface WeeklyBasics {
   /** Monday of this week. */
   start: string;
-  /** Minutes of cardio sessions (rides, runs, other) this week, vigorous minutes counted twice. */
+  /** Minutes of cardio sessions (rides, runs, other; not yoga) this week, vigorous minutes counted twice. */
   cardioMinutes: number;
-  /** Days this week with a strength session. */
+  /** Days this week with a strength session (core counts from 20 minutes). */
   strengthDays: number;
   /** Average hours asleep over the last 7 nights with a record, and the nights counted. */
   sleepHours: number | null;
@@ -115,9 +118,12 @@ export function weeklyBasics(input: {
     if (day < start || day > input.today) continue;
     const group = sportGroup(a.sport);
     if (group === "strength") {
-      strength.add(day);
+      const core = (a.sport ?? "").toLowerCase().startsWith("core");
+      if (!core || a.durationSeconds >= CORE_STRENGTH_SECONDS) strength.add(day);
       continue;
     }
+    // Yoga and mobility count toward load and recovery, not cardio.
+    if (group === "mobility") continue;
     const minutes = a.durationSeconds / 60;
     const perHour = a.trainingStress && a.durationSeconds ? a.trainingStress / (a.durationSeconds / 3600) : 0;
     cardio += perHour >= 60 ? minutes * 2 : minutes;

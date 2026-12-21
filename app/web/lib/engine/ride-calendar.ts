@@ -74,7 +74,7 @@ export interface CalendarRide {
   distanceMeters: number | null;
   normalizedPower: number | null;
   trainingStress: number | null;
-  stressMethod: "power" | "heartRate" | null;
+  stressMethod: "power" | "heartRate" | "effort" | null;
   duplicateOf: string | null;
   /** This ride on intervals.icu, or its copy there. */
   intervalsId: string | null;

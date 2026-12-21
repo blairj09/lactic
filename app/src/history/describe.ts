@@ -86,6 +86,11 @@ const SUMMARY: Record<string, { section: string; label: (c: ChangedRow) => strin
     label: (c) => cap(text(field(c, "kind"))) || "Break",
     summary: (c, s) => `${span(field(c, "start_date", s), field(c, "end_date", s))}${field(c, "riding", s) ? ` · riding: ${text(field(c, "riding", s))}` : ""}`,
   },
+  plan_extras: {
+    section: "Plan",
+    label: (c) => `${cap(text(field(c, "kind")))} on ${day(field(c, "day"))}`,
+    summary: (c, s) => `${text(field(c, "minutes", s))} min${field(c, "via", s) === "fitness_plus" ? " in Fitness+" : ""}`,
+  },
   plan_days: {
     section: "Plan",
     label: (c) => day(field(c, "day")),
@@ -218,7 +223,7 @@ export function describeChanges(changes: ChangedRow[]): ChangeLine[] {
 }
 
 /** Most telling first, for the title. */
-const ORDER = ["plugins", "training_goals", "training_plans", "plan_breaks", "plan_weeks", "athlete_settings", "ftp_history", "custom_workouts", "virtual_routes", "coach_persona", "coach_memory", "layouts", "plugin_grants", "workout_favorites", "event_courses", "plan_days", "app_settings"];
+const ORDER = ["plugins", "training_goals", "training_plans", "plan_breaks", "plan_extras", "plan_weeks", "athlete_settings", "ftp_history", "custom_workouts", "virtual_routes", "coach_persona", "coach_memory", "layouts", "plugin_grants", "workout_favorites", "event_courses", "plan_days", "app_settings"];
 
 /** A title for an entry nobody named: what the most telling change did, and how many more. */
 export function titleFor(changes: ChangedRow[]): string {

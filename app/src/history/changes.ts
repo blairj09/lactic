@@ -40,6 +40,7 @@ export const RECORDED = new Set([
   "training_goals",
   "training_plans",
   "plan_breaks",
+  "plan_extras",
   "plan_days",
   "plan_weeks",
   "event_courses",
