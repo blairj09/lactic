@@ -1,5 +1,6 @@
 import Nav from "@/components/nav";
-import { loadAthlete } from "@/lib/activities";
+import { loadAthlete, loadRides } from "@/lib/activities";
+import { weeklyBasics } from "@/lib/engine/all-training";
 import { loadDaytime } from "@/lib/daytime-data";
 import { healthSummary } from "@/lib/health-summary";
 import { loadBodyMeasurements } from "@/lib/body-data";
@@ -23,13 +24,22 @@ export default async function HealthPage() {
   const tz = athlete.timezone;
   const today = localDate(new Date(), tz);
   const daytimeLoad = loadDaytime(supabase, athlete, today).catch((e) => (console.error(e), null));
-  const [daytime, measurementsOldestFirst, recovery, trend, hrRecoveries] = await Promise.all([
+  const [daytime, measurementsOldestFirst, recovery, trend, hrRecoveries, weekActivities] = await Promise.all([
     daytimeLoad,
     loadBodyMeasurements(supabase, new Date(Date.now() - WEIGHT_DAYS * 86_400_000)),
     loadRecovery(supabase, today, athlete.sleepNeedHours, daytimeLoad),
     loadRecoveryTrend(supabase, today, athlete.sleepNeedHours, TREND_DAYS, daytimeLoad),
     loadRideRecoveries(supabase, athlete, new Date(Date.now() - USUAL_HRR_DAYS * 86_400_000)).catch((e) => (console.error(e), [])),
+    // Eight days back covers this week from Monday in any time zone.
+    loadRides(supabase, new Date(Date.now() - 8 * 86_400_000)).catch((e) => (console.error(e), [])),
   ]);
+  const basics = weeklyBasics({
+    activities: weekActivities,
+    timeZone: tz,
+    today,
+    sleep: trend.days.flatMap((d) => (d.sleepHours === null ? [] : [{ date: d.day, hours: d.sleepHours }])),
+    sleepNeedHours: athlete.sleepNeedHours,
+  });
   const summary = healthSummary({
     athlete,
     today,
@@ -49,6 +59,7 @@ export default async function HealthPage() {
       hasWatch={daytime?.hasWatch ?? false}
       tracking={tracking}
       hrRecoveries={hrRecoveries}
+      basics={basics}
     />
   );
 }
