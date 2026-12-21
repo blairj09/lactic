@@ -13,7 +13,7 @@ Write for riders: what they can now do or what works better, one short line each
 - Export a ride with an optional Garmin device identity for Garmin Connect.
 - The Level stepper on Pick a workout no longer shows long numbers like 3.0999999999999996 after stepping down.
 - Experimental: Virtual route, a third tab on Ride. Ride an event's course, a course file or made-up hills with a live map, pick the climbs or last miles you want, and let the trainer follow the grade or hold a workout. Turn it on in Settings → Experimental.
-- Riding only some parts of a virtual route (like one climb) keeps the map, so the ride's track shows on Strava too.
+- A virtual route ride posted to Strava shows its map, also when you ride only some parts of the route (like one climb).
 - The ride overlay shows a virtual route's map or profile, with a switch between them (and the workout, when you ride one on the route).
 - On virtual route descents the trainer keeps some resistance, so you no longer spin out at a high Trainer feel.
 - Virtual routes you add from a GPX, TCX or FIT file are kept under Your routes on your computer and phone. On a phone, share a course file to Lactic (or use Open in) to land on Ride with it ready.
