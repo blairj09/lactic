@@ -800,6 +800,7 @@ function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData;
         )}
         <button
           className="inline-flex h-14 min-w-0 flex-1 items-center justify-center rounded-lg bg-primary text-lg font-medium text-on-primary transition-opacity hover:opacity-85 disabled:opacity-50"
+          data-start
           disabled={!controls.canPlay}
           onClick={() => controls.onPlayPause()}
           aria-label={playLabel(data)}
