@@ -21,8 +21,8 @@ const IMPORTED = "phone.health.imported";
  * after the first re-read, and those rows synced back.
  */
 const REREAD = "phone.health.reread.nights2";
-/** Set once 60 days were read for runs, which came in after many phones had their first read. */
-const RUNS_READ = "phone.health.runsRead";
+/** Set once 60 days were read for workouts (runs, then lifts, core and yoga), which came in after many phones had their first read. */
+const RUNS_READ = "phone.health.workoutsRead";
 export const WRITE_RIDES = "phone.health.writeRides";
 const WRITE_SINCE = "phone.health.writeSince";
 const WRITTEN = "phone.health.written";

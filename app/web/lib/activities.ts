@@ -10,6 +10,8 @@ import {
 } from "@/lib/engine/activity";
 import { DEFAULT_AVAILABILITY, DEFAULT_RAMP_RATE, type Availability } from "@/lib/engine/plan";
 import { runThresholdHr, type RunDetails } from "@/lib/engine/runs";
+import { sessionStress, type SessionDetails } from "@/lib/engine/sessions";
+import { sportGroup } from "@/lib/engine/all-training";
 import type { PowerCurve } from "@/lib/engine/power";
 import type { ChartStream, RideInterval } from "@/lib/engine/ride-detail";
 import { readAdaptations, type Adaptation } from "@/lib/ride/adapt";
@@ -43,8 +45,8 @@ export interface NewRide {
   externalId: string;
   /** Missing means a ride. */
   sport?: string;
-  /** Running form, on runs. */
-  details?: RunDetails;
+  /** Running form on runs; effort and Fitness+ on lifts, core and yoga. */
+  details?: RunDetails | SessionDetails;
   name: string;
   /** ISO timestamp. */
   startedAt: string;
@@ -86,7 +88,7 @@ export interface StoredRide {
   powerHistogram: number[] | null;
   duplicateOf: string | null;
   intervalsId: string | null;
-  details?: RunDetails | null;
+  details?: (RunDetails & SessionDetails) | null;
 }
 
 /**
@@ -124,7 +126,18 @@ export const loadAthlete = cache(async (supabase: Supabase): Promise<Athlete> =>
 });
 
 /** Training stress columns for a ride, from the FTP in effect on the ride's day; a run's come from heart rate. */
-function stressColumns(athlete: Athlete, startedAt: Date, summary: Pick<RideSummary, "durationSeconds" | "normalizedPower" | "averageHeartRate">, sport = "ride") {
+function stressColumns(
+  athlete: Athlete,
+  startedAt: Date,
+  summary: Pick<RideSummary, "durationSeconds" | "normalizedPower" | "averageHeartRate">,
+  sport = "ride",
+  details?: SessionDetails,
+) {
+  // Lifts, core and yoga count by effort × time, not heart rate (which undercounts lifting).
+  const group = sportGroup(sport);
+  if (group === "strength" || group === "mobility") {
+    return { training_stress: sessionStress(sport, summary.durationSeconds, details), intensity_factor: null, stress_method: "effort", ftp_used: null };
+  }
   const running = sport === "run";
   const ftp = ftpOn(localDate(startedAt, athlete.timezone), athlete.ftpHistory, athlete.ftp);
   const stress = rideStressFromSummary(running ? { ...summary, normalizedPower: null } : summary, ftp, running ? runThresholdHr(athlete) : athlete.thresholdHr);
@@ -170,7 +183,7 @@ export async function storeRides(supabase: Supabase, rides: NewRide[]): Promise<
       power_histogram: s.powerHistogram,
       // Only rides from intervals.icu carry it, so a FIT import of the same file keeps the link.
       ...(ride.intervalsId ? { intervals_id: ride.intervalsId } : {}),
-      ...stressColumns(athlete, startedAt, s, ride.sport),
+      ...stressColumns(athlete, startedAt, s, ride.sport, ride.details as SessionDetails | undefined),
     };
   });
   const { data: saved, error } = await supabase.from("activities").upsert(rows, { onConflict: "user_id,source,external_id" }).select("id, source, external_id");
