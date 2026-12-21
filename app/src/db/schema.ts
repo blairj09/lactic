@@ -242,6 +242,8 @@ export const TABLES: Record<string, Table> = {
       track: { type: "json", notNull: true },
       /** "file" when the heights came with it, "terrain" when Lactic looked them up, null when flat. */
       elevation_source: { type: "text" },
+      /** A route drawn in Lactic: its points and the road between them (engine/course/draw StoredDrawing), so Edit opens it as drawn. Null for a course file. */
+      drawing: { type: "json" },
       created_at: now,
       updated_at: now,
     },

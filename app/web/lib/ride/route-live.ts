@@ -3,8 +3,9 @@
 // so the computer's ride screen and a phone showing that ride draw the same thing.
 // Pure, so it runs anywhere and tests in Node.
 
-import { elevationAt, legAt, metersLeft, profileLine, smoothGrade, type RoutePlan, type RouteRide } from "../engine/course/route-plan";
+import { elevationAt, legAt, metersLeft, pointAt, profileLine, smoothGrade, type RoutePlan, type RouteRide } from "../engine/course/route-plan";
 import { STEP } from "../engine/course/profile";
+import type { VirtualCourse } from "../engine/course/virtual";
 import { distanceIn, distanceUnit, type UnitSystem } from "../units";
 
 export interface RouteLive {
@@ -61,6 +62,44 @@ export function routeLive(name: string, plan: RoutePlan, ride: RouteRide, units:
     at: plan.meters > 0 ? ride.position / plan.meters : 0,
     complete: ride.done,
   };
+}
+
+/** Points on the overlay's map, spread evenly along the joined road. */
+const PATH_POINTS = 300;
+
+/**
+ * The picked parts joined end to end as [lat, lng] points, evenly spaced along the road, for a map
+ * that only gets plain data (the overlay window). Null on a made-up road with no map.
+ */
+export function routePath(plan: RoutePlan, count = PATH_POINTS): [number, number][] | null {
+  if (!pointAt(plan.course, 0) || plan.meters <= 0) return null;
+  const out: [number, number][] = [];
+  for (let i = 0; i < count; i++) {
+    const p = pointAt(plan.course, (plan.meters * i) / (count - 1))!;
+    out.push([Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5]);
+  }
+  return out;
+}
+
+/** Tells one course from another by what it holds, so data loaded again reads as the same road. */
+export function courseKey(c: VirtualCourse & { hasElevation?: boolean }): string {
+  const n = (c.lat?.length ?? 0) - 1;
+  return [c.meters, c.grade.length, c.hasElevation, c.ele[0], c.ele[c.ele.length - 1], c.lat?.[0], c.lng?.[0], c.lat?.[n], c.lng?.[n]].join(":");
+}
+
+/** The Ride page's routes as one string: the same routes loaded again give the same key. */
+export function routesKey(events: readonly { id: string; name: string; profile: VirtualCourse & { hasElevation?: boolean } }[], saved: readonly { id: string; name: string; drawn: boolean; profile: VirtualCourse & { hasElevation?: boolean } }[]): string {
+  return [...events.map((e) => `e:${e.id}:${e.name}:${courseKey(e.profile)}`), ...saved.map((r) => `s:${r.id}:${r.name}:${r.drawn}:${courseKey(r.profile)}`)].join("|");
+}
+
+/** The road split at `at` (0 to 1 along it), and the rider's place. */
+export function splitPath(path: [number, number][], at: number): { ridden: [number, number][]; ahead: [number, number][]; here: [number, number] } {
+  const f = Math.min(1, Math.max(0, at)) * (path.length - 1);
+  const i = Math.min(Math.floor(f), path.length - 1);
+  const j = Math.min(i + 1, path.length - 1);
+  const t = f - i;
+  const here: [number, number] = [path[i][0] + (path[j][0] - path[i][0]) * t, path[i][1] + (path[j][1] - path[i][1]) * t];
+  return { ridden: [...path.slice(0, i + 1), here], ahead: [here, ...path.slice(j)], here };
 }
 
 /** The message as one part ends and the road jumps to the next. */

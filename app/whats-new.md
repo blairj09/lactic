@@ -11,8 +11,14 @@ Write for riders: what they can now do or what works better, one short line each
 - New riders get a one-minute tour of each screen after setup, on the computer and on the phone. It's shorter now, and Settings → Getting started still has it.
 - When Coach (or Claude) suggests several changes at once, like a week of races, Apply all adds them in one go, and one Undo takes them all back.
 - Export a ride with an optional Garmin device identity for Garmin Connect.
+- The Level stepper on Pick a workout no longer shows long numbers like 3.0999999999999996 after stepping down.
 - Experimental: Virtual route, a third tab on Ride. Ride an event's course, a course file or made-up hills with a live map, pick the climbs or last miles you want, and let the trainer follow the grade or hold a workout. Turn it on in Settings → Experimental.
+- Riding only some parts of a virtual route (like one climb) keeps the map, so the ride's track shows on Strava too.
+- The ride overlay shows a virtual route's map or profile, with a switch between them (and the workout, when you ride one on the route).
+- On virtual route descents the trainer keeps some resistance, so you no longer spin out at a high Trainer feel.
 - Virtual routes you add from a GPX, TCX or FIT file are kept under Your routes on your computer and phone. On a phone, share a course file to Lactic (or use Open in) to land on Ride with it ready.
+- A virtual route's map keeps following you during the ride: it no longer starts over when your phone syncs, glides along smoothly, and picks up following again 15 seconds after you drag it or look at the whole route.
+- Draw your own virtual route: on Ride → Virtual route, Draw a route, click a start and finish, drag the line to add points, and it follows bike-friendly roads (or straight lines) with the climbing worked out. Edit it later or export it as a GPX.
 - Distance on rides you ride in Lactic now shows as virtual, and stays out of Apple Health.
 - Connect Garmin Connect in Settings → Connections and rides you record upload there on their own, named after the workout instead of Garmin's default "Indoor Ride". You can upload them as your Garmin device, and send earlier rides from their ride page. It uses the same sign-in as Garmin's own app, so Garmin may break it.
 - Trainers that refuse control after a dropout (some older Tacx trainers do) are asked again and put back on your target, and a trainer that goes quiet while you're not pedaling is no longer disconnected.

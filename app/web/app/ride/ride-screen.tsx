@@ -17,7 +17,7 @@ import FavoriteButton from "@/components/favorite-button";
 import { ROAD_BIKE, virtualStep } from "@/lib/engine/virtual-speed";
 import { freshVirtualPower, generatedCourse, type VirtualCourse } from "@/lib/engine/course/virtual";
 import { ROUTE_START, advanceRoute, legAt, planRoute, pointAt, rideOn, routeCourse, routeSettings, smoothGrade, trainerGrade, FEEL_MAX, FEEL_MIN, type RouteFinish, type RouteRide } from "@/lib/engine/course/route-plan";
-import { partDone, routeElevation, routeLive } from "@/lib/ride/route-live";
+import { partDone, routeElevation, routeLive, routePath, routesKey } from "@/lib/ride/route-live";
 import RoutePicker, { WHOLE_ROUTE, miles, pickedParts, type PartsPick, type RouteChoice } from "./route-picker";
 import RouteCard from "./route-card";
 import { useRouteBike } from "./route-bike";
@@ -444,16 +444,20 @@ function RideOnThisDevice({
   const routes = useMemo<RouteChoice[]>(
     () => [
       ...eventCourses.map((c) => ({ id: `event:${c.id}`, name: c.name, kind: "event" as const, course: routeCourse(c.profile.hasElevation ? c.profile : { ...c.profile, grade: c.profile.grade.map(() => 0) }) })),
-      ...savedRoutes.map((r) => ({ id: `saved:${r.id}`, name: r.name, kind: "saved" as const, course: routeCourse(r.profile.hasElevation ? r.profile : { ...r.profile, grade: r.profile.grade.map(() => 0) }) })),
+      ...savedRoutes.map((r) => ({ id: `saved:${r.id}`, name: r.name, kind: "saved" as const, drawn: r.drawn, course: routeCourse(r.profile.hasElevation ? r.profile : { ...r.profile, grade: r.profile.grade.map(() => 0) }) })),
       { id: "made-up:flat", name: "Flat", kind: "made-up" as const, course: routeCourse(generatedCourse("flat", 20000)) },
       { id: "made-up:rolling", name: "Rolling hills", kind: "made-up" as const, course: routeCourse(generatedCourse("rolling", 20000)) },
       { id: "made-up:climbing", name: "Steady climb", kind: "made-up" as const, course: routeCourse(generatedCourse("climbing", 10000)) },
     ],
-    [eventCourses, savedRoutes],
+    // By what the routes hold, not the arrays: the page loads its data again whenever anything
+    // changes (a phone sync, Apple Health), and a new array mustn't restart the route's map mid-ride.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [routesKey(eventCourses, savedRoutes)],
   );
   const route = routes.find((r) => r.id === routeId) ?? routes[0];
   const routeUnits = readUnits();
   const routePlan = useMemo(() => planRoute(route.course, pickedParts(route.course, routePick, routeUnits)), [route, routePick, routeUnits]);
+  const routeLine = useMemo(() => routePath(routePlan), [routePlan]);
   const virtualCourse: VirtualCourse = routePlan.course;
   const open = free;
   const adapted = useMemo(() => applyFactors(baseWorkout, factors), [baseWorkout, factors]);
@@ -1336,6 +1340,7 @@ function RideOnThisDevice({
     appTrainer,
     virtualRoute: routeActive,
     route: routeShown ?? undefined,
+    routePath: routeShown ? routeLine : null,
     trainerApp,
     autoPaused,
     ergOn: !appTrainer && ergOn,

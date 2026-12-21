@@ -96,7 +96,9 @@ export function planRoute(course: VirtualCourse, picked: readonly RoutePart[]): 
   const ele: number[] = [];
   const lat: number[] = [];
   const lng: number[] = [];
-  const map = !!course.lat && !!course.lng && course.lat.length === course.ele.length;
+  // A course from a file usually carries one more position than elevations (its true last point,
+  // past the last 100 m sample), so a map needs at least one position per elevation, not exactly one.
+  const map = !!course.lat && !!course.lng && course.lat.length >= course.ele.length && course.lng.length >= course.ele.length;
   const legs: RouteLeg[] = [];
   let at = 0;
   let gain = 0;
@@ -215,12 +217,20 @@ export function rideOn(ride: RouteRide, course: VirtualCourse, how: "again" | "t
 /** Meters still to ride on the road in the direction of travel. */
 export const metersLeft = (ride: RouteRide, course: VirtualCourse) => (ride.direction === 1 ? course.meters - ride.position : ride.position);
 
+/** Descents reach the trainer at this share of Trainer feel... */
+export const DESCENT_FEEL = 0.5;
+/** ...and never steeper than this, percent, so there's always something to pedal against. */
+export const DESCENT_FLOOR = -2;
+
 /**
  * The grade to send the trainer, as a percent: the road's grade at `feel` (0.5 is half), eased so
- * it moves at most `maxStep` percent a second.
+ * it moves at most `maxStep` percent a second. Descents are softened (half the feel, no steeper
+ * than DESCENT_FLOOR): a trainer at the full downhill grade has almost no resistance, so riders
+ * spin out of their biggest gear.
  */
 export function trainerGrade(road: number, feel: number, previous: number | null, maxStep = 1): number {
-  const target = Math.round(road * feel * 1000) / 10;
+  const felt = road >= 0 ? road * feel : Math.max(DESCENT_FLOOR / 100, road * feel * DESCENT_FEEL);
+  const target = Math.round(felt * 1000) / 10;
   if (previous === null) return target;
   const step = Math.max(-maxStep, Math.min(maxStep, target - previous));
   return Math.round((previous + step) * 10) / 10;
