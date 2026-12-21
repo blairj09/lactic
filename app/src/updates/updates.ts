@@ -4,18 +4,24 @@
 // Check for Updates… in the Mac's Lactic menu and Settings → About check by hand. Nothing happens in a browser or a development build.
 // The card lists what's new (the release's notes, from latest.json), and after the restart the
 // new version says once what changed.
+// A found update downloads in the background, so installing it is quick. Mid-ride, the Ride screen
+// offers "Update and keep riding": the ride is kept with its place (src/ride/resume-store.ts) and
+// Lactic reopens on it after the restart.
 
 import { useSyncExternalStore } from "react";
 import { isDesktop, listen } from "~/platform/native";
 import { getSetting, setSetting } from "~/settings/store";
+import { forgetResume, keepRideForRestart } from "~/ride/resume-store";
 
 export type UpdateState =
   | { status: "idle" }
   | { status: "checking" }
   | { status: "current"; checkedAt: number; announce?: boolean }
-  | { status: "available"; version: string; notes: string[] }
-  | { status: "installing"; version: string; downloaded: number; total?: number }
-  | { status: "restarting"; version: string }
+  /** `ready`: downloaded in the background, so installing it takes seconds. */
+  | { status: "available"; version: string; notes: string[]; ready?: boolean }
+  | { status: "installing"; version: string; downloaded: number; total?: number; keepRiding?: boolean }
+  /** `keepRiding`: a ride under way was kept and picks up after the restart. */
+  | { status: "restarting"; version: string; keepRiding?: boolean }
   | { status: "error"; message: string; version?: string; notes?: string[]; announce?: boolean };
 
 /** Just installed, shown once after the restart. */
@@ -35,6 +41,9 @@ type Pending = Awaited<ReturnType<typeof import("@tauri-apps/plugin-updater").ch
 
 let state: UpdateState = { status: "idle" };
 let pending: Pending = null;
+/** The pending update's bytes are downloaded and waiting to install. */
+let downloaded: string | null = null;
+let downloading: Promise<void> | null = null;
 let dismissed: string | null = null;
 let installed: Installed | null = null;
 const listeners = new Set<() => void>();
@@ -67,7 +76,7 @@ export function dismiss() {
   if (state.status !== "available" && state.status !== "error") return;
   if (!state.version) return;
   dismissed = state.version;
-  set({ status: "available", version: state.version, notes: state.notes ?? [] });
+  set({ status: "available", version: state.version, notes: state.notes ?? [], ready: downloaded === state.version });
 }
 
 /** The notes of a release as a list: one line per change, Markdown bullets and links stripped. */
@@ -116,39 +125,80 @@ export async function checkForUpdate({ quiet = false, announce = false } = {}): 
   try {
     const { check } = await import("@tauri-apps/plugin-updater");
     const update = await check({ timeout: 30_000 });
-    await pending?.close().catch(() => undefined);
-    pending = update;
+    // The same version again: keep the one already downloaded (or downloading) rather than start over.
+    if (update && pending && update.version === pending.version) await update.close().catch(() => undefined);
+    else {
+      await pending?.close().catch(() => undefined);
+      pending = update;
+      downloaded = null;
+      downloading = null;
+    }
     if (update && !quiet) dismissed = null;
-    set(update ? { status: "available", version: update.version, notes: parseNotes(update.body) } : { status: "current", checkedAt: Date.now(), announce });
+    set(update ? { status: "available", version: update.version, notes: parseNotes(update.body), ready: downloaded === update.version } : { status: "current", checkedAt: Date.now(), announce });
+    if (update) void download();
   } catch (e) {
     set(quiet ? (before.status === "available" ? before : { status: "idle" }) : { status: "error", message: describe(e), announce });
   }
   return state;
 }
 
-/** Downloads and installs the update found by the last check, then restarts Lactic. */
+/**
+ * Downloads the update found by the last check in the background, so installing it later takes
+ * seconds: mid-ride, that's all the restart costs. Quiet: a failed download is tried again at install.
+ */
+function download(): Promise<void> {
+  const update = pending;
+  if (!update || downloaded === update.version) return Promise.resolve();
+  downloading ??= update
+    .download()
+    .then(() => {
+      if (pending !== update) return;
+      downloaded = update.version;
+      if (state.status === "available" && state.version === update.version) set({ ...state, ready: true });
+    })
+    .catch(() => {
+      if (pending === update) downloading = null;
+    });
+  return downloading;
+}
+
+/**
+ * Installs the update found by the last check (downloading it first if it isn't yet), then restarts
+ * Lactic. A ride under way is kept with its place first, and the next start picks it up.
+ */
 export async function installUpdate(): Promise<void> {
   const update = pending;
   if (!update) return;
+  if (state.status === "installing" || state.status === "restarting") return;
   const version = update.version;
   const notes = parseNotes(update.body);
-  let downloaded = 0;
+  let got = 0;
   let total: number | undefined;
-  set({ status: "installing", version, downloaded });
+  let keepRiding = false;
+  set({ status: "installing", version, downloaded: got });
   try {
-    // Saved first: on Windows the installer closes the app before downloadAndInstall returns.
+    // Saved first: on Windows the installer closes the app before install returns.
     // If the install doesn't take, the next start sees the old version and drops it.
     await setSetting(INSTALLED, { version, notes } satisfies Installed);
+    if (downloading) await downloading;
+    if (downloaded !== version) {
+      await update.download((event) => {
+        if (event.event === "Started") total = event.data.contentLength ?? undefined;
+        else if (event.event === "Progress") got += event.data.chunkLength;
+        if (event.event !== "Finished") set({ status: "installing", version, downloaded: got, total });
+      });
+      downloaded = version;
+    }
+    // Last thing before the install, so the ride is kept up to the second it stops.
+    keepRiding = await keepRideForRestart().catch(() => false);
+    if (keepRiding) set({ status: "installing", version, downloaded: got, total, keepRiding });
     // On Windows the installer takes over here and closes the app itself.
-    await update.downloadAndInstall((event) => {
-      if (event.event === "Started") total = event.data.contentLength ?? undefined;
-      else if (event.event === "Progress") downloaded += event.data.chunkLength;
-      if (event.event !== "Finished") set({ status: "installing", version, downloaded, total });
-    });
-    set({ status: "restarting", version });
+    await update.install();
+    set({ status: "restarting", version, keepRiding });
     const { relaunch } = await import("@tauri-apps/plugin-process");
     await relaunch();
   } catch (e) {
+    if (keepRiding) await forgetResume().catch(() => undefined);
     set({ status: "error", message: describe(e), version, notes });
   }
 }

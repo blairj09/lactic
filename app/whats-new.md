@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Update mid-ride without ending it: when a new version is ready, Update and keep riding on Ride installs it, and Lactic reopens on your ride where you left off. Pedal to carry on.
 - New riders get a one-minute tour of each screen after setup, on the computer and on the phone. It's shorter now, and Settings → Getting started still has it.
 - When Coach (or Claude) suggests several changes at once, like a week of races, Apply all adds them in one go, and one Undo takes them all back.
 - Export a ride with an optional Garmin device identity for Garmin Connect.
