@@ -59,7 +59,10 @@ export default function SensorPanel({
   supported,
   onError,
   appTrainer = false,
+  extra,
 }: {
+  /** Shown at the end of the sensor bar (Update and keep riding). */
+  extra?: React.ReactNode;
   hub: SensorHub;
   state: SensorState;
   supported: boolean;
@@ -143,9 +146,12 @@ export default function SensorPanel({
             </span>
           );
         })}
-        <button className="ml-auto text-muted underline-offset-4 hover:text-ink hover:underline" onClick={() => setExpanded(true)}>
-          Sensors
-        </button>
+        <span className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-2">
+          {extra}
+          <button className="text-muted underline-offset-4 hover:text-ink hover:underline" onClick={() => setExpanded(true)}>
+            Sensors
+          </button>
+        </span>
       </section>
       </>
     );
@@ -155,11 +161,14 @@ export default function SensorPanel({
     <>
       <section aria-label="Sensors" className="space-y-3">
         {note}
-        {ready && (
-          <div className="flex justify-end">
-            <button className="text-sm text-muted underline-offset-4 hover:text-ink hover:underline" onClick={() => setExpanded(false)}>
-              Hide sensors
-            </button>
+        {(ready || extra) && (
+          <div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-2 text-sm">
+            {extra}
+            {ready && (
+              <button className="text-muted underline-offset-4 hover:text-ink hover:underline" onClick={() => setExpanded(false)}>
+                Hide sensors
+              </button>
+            )}
           </div>
         )}
         <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg bg-line sm:grid-cols-3">

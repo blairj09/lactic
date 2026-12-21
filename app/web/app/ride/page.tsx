@@ -20,10 +20,10 @@ export const dynamic = "force-dynamic";
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
 
-export default async function RidePage({ searchParams }: { searchParams: Promise<{ day?: string; source?: string; trainer?: string; first?: string; workout?: string; route?: string }> }) {
+export default async function RidePage({ searchParams }: { searchParams: Promise<{ day?: string; source?: string; trainer?: string; first?: string; workout?: string; route?: string; resume?: string }> }) {
   if (!authEnabled) return <RideScreen initialFtp={null} canSave={false} levels={STARTING_LEVELS} />;
   const supabase = await createClient();
-  const { day: asked, source, trainer, first, workout, route } = await searchParams;
+  const { day: asked, source, trainer, first, workout, route, resume } = await searchParams;
   // Ride now offers a plan day's session first: the one asked for (from Today's check-in), else today's.
   const [state, layout, savedRoutes] = await Promise.all([loadTrainingState(supabase), loadLayout(supabase), loadRoutes(supabase)]);
   const { data: courseRows } = await supabase.from("event_courses").select("id, file_name, track");
@@ -63,7 +63,7 @@ export default async function RidePage({ searchParams }: { searchParams: Promise
   const [saved, suggested] = await Promise.all([loadCustomWorkouts(supabase).catch(() => []), day === state.today ? suggestion(supabase, state) : null]);
   return (
     <RideScreen
-      key={`${day}:${workout ?? ""}:${route ?? ""}`}
+      key={`${day}:${workout ?? ""}:${route ?? ""}:${resume ?? ""}`}
       suggested={suggested}
       initialFtp={state.athlete.ftp}
       ftpGuess={ftpIsGuess(state.athlete.ftpHistory, state.today)}
@@ -84,6 +84,7 @@ export default async function RidePage({ searchParams }: { searchParams: Promise
       initialSource={source === "library" || source === "custom" || source === "free" ? source : undefined}
       initialTrainer={source === "free" && trainer === "app" ? "app" : undefined}
       initialWorkout={workout}
+      resumeFrom={resume}
     />
   );
 }

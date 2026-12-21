@@ -4,6 +4,7 @@
 
 import { sql } from "~/db/sql";
 import { readCheckpoint, type RideCheckpoint } from "@/lib/ride/checkpoint";
+import { readResume, type RideResume } from "@/lib/ride/resume";
 
 let queue: Promise<unknown> = Promise.resolve();
 const enqueue = (job: () => Promise<unknown>) => {
@@ -11,9 +12,12 @@ const enqueue = (job: () => Promise<unknown>) => {
   return queue as Promise<void>;
 };
 
-/** Writes (or replaces) the copy of the ride that started at `checkpoint.startedAt`. */
-export function writeCheckpoint(checkpoint: RideCheckpoint): Promise<void> {
-  const json = JSON.stringify(checkpoint);
+/**
+ * Writes (or replaces) the copy of the ride that started at `checkpoint.startedAt`. With `resume`,
+ * where the ride is too, for picking it up after an update restarts Lactic (resume-store.ts).
+ */
+export function writeCheckpoint(checkpoint: RideCheckpoint, resume?: RideResume): Promise<void> {
+  const json = JSON.stringify(resume ? { ...checkpoint, resume } : checkpoint);
   return enqueue(() =>
     sql().execute(
       `INSERT INTO ride_checkpoints (id, started_at, ride, updated_at) VALUES (?, ?, ?, ?)
@@ -43,4 +47,18 @@ export async function unsavedRides(): Promise<RideCheckpoint[]> {
     else await clearCheckpoint(String(row.started_at));
   }
   return out;
+}
+
+/** One ride's copy and, when it was kept for an update's restart, where it was. Null when it's gone or damaged. */
+export async function checkpointFor(startedAt: string): Promise<{ checkpoint: RideCheckpoint; resume: RideResume | null } | null> {
+  await queue;
+  const rows = await sql().select(`SELECT ride FROM ride_checkpoints WHERE started_at = ?`, [startedAt]);
+  if (!rows.length) return null;
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(String(rows[0].ride));
+  } catch {}
+  const checkpoint = readCheckpoint(parsed);
+  if (!checkpoint) return null;
+  return { checkpoint, resume: readResume((parsed as { resume?: unknown }).resume) };
 }
