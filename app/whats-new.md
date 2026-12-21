@@ -12,6 +12,7 @@ Write for riders: what they can now do or what works better, one short line each
 - The Level stepper on Pick a workout no longer shows long numbers like 3.0999999999999996 after stepping down.
 - Experimental: Virtual route, a third tab on Ride. Ride an event's course, a course file or made-up hills with a live map, pick the climbs or last miles you want, and let the trainer follow the grade or hold a workout. Turn it on in Settings → Experimental.
 - The ride overlay shows a virtual route's map or profile, with a switch between them (and the workout, when you ride one on the route).
+- On virtual route descents the trainer keeps some resistance, so you no longer spin out at a high Trainer feel.
 - Virtual routes you add from a GPX, TCX or FIT file are kept under Your routes on your computer and phone. On a phone, share a course file to Lactic (or use Open in) to land on Ride with it ready.
 - A virtual route's map keeps following you during the ride: it no longer starts over when your phone syncs, glides along smoothly, and picks up following again 15 seconds after you drag it or look at the whole route.
 - Draw your own virtual route: on Ride → Virtual route, Draw a route, click a start and finish, drag the line to add points, and it follows bike-friendly roads (or straight lines) with the climbing worked out. Edit it later or export it as a GPX.
