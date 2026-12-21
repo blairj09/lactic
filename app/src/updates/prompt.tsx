@@ -80,7 +80,7 @@ function Card({ label, title, children }: { label: string; title: string; childr
 }
 
 /** The release's changes, the first few with the rest behind "more", and the full notes on GitHub. */
-function WhatsNew({ version, notes }: { version: string; notes: string[] }) {
+export function WhatsNew({ version, notes }: { version: string; notes: string[] }) {
   const [all, setAll] = useState(false);
   const shown = all ? notes : notes.slice(0, SHOWN);
   const link = (

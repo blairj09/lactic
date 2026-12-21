@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { openSqlJs } from "~/db/sqljs";
 import { setSql, sql } from "~/db/sql";
 import { migrate } from "~/db/migrate";
@@ -44,5 +44,30 @@ describe("ride checkpoints", () => {
     await writeCheckpoint(ride("2026-12-11T18:00:00.000Z", 30));
     expect(await unsavedRides()).toEqual([]);
     expect(await sql().select("SELECT * FROM ride_checkpoints")).toEqual([]);
+  });
+});
+
+describe("keeping a ride for an update's restart", () => {
+  // Settings say when they change.
+  vi.stubGlobal("window", { dispatchEvent: () => true });
+  vi.stubGlobal("CustomEvent", class {});
+  it("keeps where the ride is beside its copy, and picks it up once", async () => {
+    const { checkpointFor } = await import("./checkpoint-store");
+    const { keepRideForRestart, setRideKeeper, takeResume } = await import("./resume-store");
+    const started = "2026-12-21T18:00:00.000Z";
+    const stop = setRideKeeper(async () => {
+      await writeCheckpoint(ride(started, 120), { offset: 30 } as never);
+      return started;
+    });
+    expect(await keepRideForRestart()).toBe(true);
+    stop();
+    expect(await keepRideForRestart()).toBe(false);
+    const marker = await takeResume();
+    expect(marker?.startedAt).toBe(started);
+    expect(await takeResume()).toBeNull();
+    const kept = await checkpointFor(started);
+    expect(kept?.checkpoint.watts.length).toBe(120);
+    // Not a whole resume: the ride is offered as unfinished instead.
+    expect(kept?.resume).toBeNull();
   });
 });

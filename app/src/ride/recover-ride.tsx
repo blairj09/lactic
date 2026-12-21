@@ -1,6 +1,7 @@
 // "Unfinished ride": a ride Lactic closed during (a crash, a force quit, a flat battery) or that
 // ended without the rider choosing Save or Discard. The ride screen keeps a copy every 15 s
 // (checkpoint-store.ts); the next open offers it here. A dialog on a computer, a sheet on a phone.
+// A ride kept for an update's restart (resume-store.ts) isn't offered: Ride reopens on it instead.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -12,7 +13,8 @@ import { saveRideFeedback } from "@/app/ride-feedback";
 import RideSurvey, { type SurveyAnswers } from "@/app/ride-survey";
 import KeepOrDiscard, { RideNumbers } from "@/app/ride/keep-or-discard";
 import { isPhone } from "~/platform/native";
-import { clearCheckpoint, unsavedRides } from "./checkpoint-store";
+import { checkpointFor, clearCheckpoint, unsavedRides } from "./checkpoint-store";
+import { takeResume } from "./resume-store";
 
 export function RecoverRide() {
   const [rides, setRides] = useState<RideCheckpoint[]>([]);
@@ -25,9 +27,16 @@ export function RecoverRide() {
 
   // Once, as Lactic opens: nothing is riding yet, so every copy is from an earlier run.
   useEffect(() => {
-    void unsavedRides()
-      .then(setRides)
-      .catch((e: unknown) => console.error("Couldn't read unfinished rides:", e));
+    void (async () => {
+      // Restarted into an update mid-ride: back onto the ride, paused where it was.
+      const marker = await takeResume().catch(() => null);
+      const kept = marker && (await checkpointFor(marker.startedAt).catch(() => null));
+      const resuming = marker && kept?.resume ? marker.startedAt : null;
+      if (resuming) navigate(`/ride?resume=${encodeURIComponent(resuming)}`, { replace: true });
+      const rides = await unsavedRides();
+      setRides(rides.filter((r) => r.startedAt !== resuming));
+    })().catch((e: unknown) => console.error("Couldn't read unfinished rides:", e));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as Lactic opens
   }, []);
 
   const ride = rides[0];

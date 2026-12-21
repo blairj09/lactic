@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Update mid-ride without ending it: when a new version is ready, Update and keep riding on Ride installs it, and Lactic reopens on your ride where you left off. Pedal to carry on.
 - In the three weeks before an A or B event, Today shows a race readiness checklist: fitness against your year's best, form on race day, taper, your longest ride against the event, your last strength session and sleep debt.
 - Coach can suggest strength, core or yoga for a day, in Lactic or Apple Fitness+, with an Apply button.
 - A day can hold more than a ride: add strength, core or yoga before or after it from the day on Plan, in Lactic or Apple Fitness+. Today lists them after the ride, Log it records how long and how hard, and each counts toward your load. Strength the day before a key ride or within a week of an A race gets a warning.

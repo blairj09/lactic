@@ -27,7 +27,10 @@ import { RideClock } from "@/lib/ride/clock";
 import { thinRoute } from "@/lib/engine/ride-detail";
 import { rideTotals } from "@/lib/ride/totals";
 import { checkpointDue, type RideCheckpoint } from "@/lib/ride/checkpoint";
-import { clearCheckpoint, writeCheckpoint } from "~/ride/checkpoint-store";
+import { checkpointFor, clearCheckpoint, writeCheckpoint } from "~/ride/checkpoint-store";
+import type { RideResume } from "@/lib/ride/resume";
+import { setRideKeeper } from "~/ride/resume-store";
+import { ResumedRide, UpdatePill, UpdatingRide } from "./update-ride";
 import { SPRINT_GRADE, GRADE_MIN, GRADE_MAX, allOutAt, clampGrade, freeRideAt } from "@/lib/ride/sprint";
 import { blankWorkout } from "@/lib/engine/workout-edit";
 import type { CustomWorkout } from "@/lib/custom-workouts";
@@ -186,6 +189,7 @@ function RideOnThisDevice({
   initialSource,
   initialTrainer,
   initialWorkout,
+  resumeFrom,
   header,
   hub: givenHub,
   onFinished,
@@ -201,6 +205,8 @@ function RideOnThisDevice({
   onFinished?: (ride: FinishedRide) => void;
   /** A workout to load first, by key (`library:<id>` or `custom:<id>`): Ride now from a workout's page. */
   initialWorkout?: string;
+  /** A ride kept for an update's restart, by its start: the screen opens on it, paused where it was. */
+  resumeFrom?: string;
   /** Weight from Settings, for W/kg fields. */
   weightKg?: number | null;
   /** The rider's ride field pages from their layout; Lactic standard when not given. */
@@ -348,6 +354,8 @@ function RideOnThisDevice({
   const editingFieldsRef = useRef(false);
   editingFieldsRef.current = editingFields;
   const startedAt = useRef<string | null>(null);
+  /** The plan day of a ride picked up after an update, which may not be the day this page opened on. */
+  const resumedDay = useRef<string | undefined>(undefined);
   /** "discarded": thrown away at the end, so nothing is left to save. */
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "discarded">("idle");
   /** Discard was pressed once at the end: it asks again before the ride goes. */
@@ -1046,7 +1054,7 @@ function RideOnThisDevice({
     target: [...targetSamples.current],
     interval: [...intervalSamples.current],
     workout: open ? undefined : asRidden(),
-    plannedWorkoutId: source === "planned" ? plannedDay : undefined,
+    plannedWorkoutId: source === "planned" ? (resumedDay.current ?? plannedDay) : undefined,
     adaptations: [...adaptLog.current],
     appTrainer,
     ...(routeOn ? routeRecording() : {}),
@@ -1130,6 +1138,151 @@ function RideOnThisDevice({
     lastCheckpoint.current = samples.current.length;
     void writeCheckpoint(recording(started));
   };
+
+  /**
+   * Update and keep riding: writes down where the ride is, with its copy, for the restart into the
+   * new version (src/updates/updates.ts). The next start opens this screen on it (`resumeFrom`).
+   */
+  const keepForRestart = useRef(async (): Promise<string | null> => null);
+  keepForRestart.current = async () => {
+    const started = startedAt.current;
+    if (!started || !canSave || onFinished || ending.current || samples.current.length === 0) return null;
+    tick.current();
+    const resume: RideResume = {
+      source,
+      todayPick,
+      baseWorkout,
+      customId,
+      starterId,
+      edited,
+      ftp,
+      intensity,
+      offset: offset.current,
+      pausedByHand: !clock.current.running && !autoPause.current.paused,
+      finished: finished.current,
+      ergOn: ergOnRef.current,
+      ergWatts: ergRef.current,
+      grade: gradeRef.current,
+      trainer,
+      ergChanges: ergChanges.current,
+      intensityChanges: intensityChanges.current,
+      trace: trace.current,
+      virtual: virtual.current,
+      adaptOn,
+      factors: [...factors],
+      adaptLog: adaptLog.current,
+      repsRead: [...repsRead.current],
+      pausedIn: [...pausedIn.current],
+      plannedDay: source === "planned" ? (resumedDay.current ?? plannedDay) : undefined,
+      route: routeOn
+        ? { tab: routeTab, withWorkout: routeWorkout, id: routeId, pick: routePick, finish: routeFinish, feel, ride: routeRide.current, leg: routeLeg.current, places: virtualPlaces.current }
+        : undefined,
+      overlay: !!pip.pip,
+    };
+    lastCheckpoint.current = samples.current.length;
+    await writeCheckpoint(recording(started), resume);
+    return started;
+  };
+  const keepable = canSave && !onFinished && midRide && !ended;
+  useEffect(() => (keepable ? setRideKeeper(() => keepForRestart.current()) : undefined), [keepable]);
+
+  /** Picked up after an update: its length, for the card that says so, until it's closed or resumed. */
+  const [resumed, setResumed] = useState<number | null>(null);
+  /** Puts a kept ride back exactly as it was, paused: pedaling (or Resume) carries on. */
+  const restore = (c: RideCheckpoint, r: RideResume) => {
+    const n = c.watts.length;
+    setSource(r.source as RideSource);
+    setTodayPick(r.todayPick === "suggested" ? "suggested" : "plan");
+    setBaseWorkout(r.baseWorkout);
+    setCustomId(r.customId);
+    setStarterId(r.starterId);
+    setEdited(r.edited);
+    setFtp(r.ftp);
+    setIntensity(r.intensity);
+    setAdaptOn(r.adaptOn);
+    setFactors(new Map(r.factors));
+    ergOnRef.current = r.ergOn;
+    setErgOn(r.ergOn);
+    ergRef.current = r.ergWatts;
+    setErgWatts(r.ergWatts);
+    gradeRef.current = r.grade;
+    setGrade(r.grade);
+    trainerPicked.current = true;
+    setTrainer(r.trainer === "app" ? "app" : "lactic");
+    if (r.route) {
+      const pick = r.route.pick as PartsPick | null;
+      setRouteTab(r.route.tab);
+      setRouteWorkout(r.route.withWorkout);
+      setRouteId(r.route.id);
+      setRoutePick(pick && typeof pick === "object" && typeof pick.whole === "boolean" ? pick : WHOLE_ROUTE);
+      setRouteFinish(r.route.finish);
+      setFeel(r.route.feel);
+      setRouteDone(r.route.ride.done);
+      routeRide.current = r.route.ride;
+      routeLeg.current = r.route.leg;
+      virtualPlaces.current = r.route.places.slice(0, n);
+    }
+    virtual.current = r.virtual;
+    virtualSpeed.current = c.virtualSpeed ? [...c.virtualSpeed] : [];
+    virtualAltitude.current = c.virtualAltitude ? [...c.virtualAltitude] : [];
+    samples.current = [...c.watts];
+    hrSamples.current = [...c.heartRate];
+    cadenceSamples.current = [...c.cadence];
+    targetSamples.current = [...c.target];
+    intervalSamples.current = [...c.interval];
+    trace.current = r.trace;
+    offset.current = r.offset;
+    ergChanges.current = r.ergChanges.length ? r.ergChanges : [{ at: 0, watts: r.ergOn ? r.ergWatts : null }];
+    intensityChanges.current = r.intensityChanges;
+    adaptLog.current = r.adaptLog;
+    repsRead.current = new Set(r.repsRead);
+    pausedIn.current = new Set(r.pausedIn);
+    resumedDay.current = r.plannedDay;
+    startedAt.current = c.startedAt;
+    lastCheckpoint.current = n;
+    lastSentTarget.current = null;
+    sprinting.current = null;
+    // The clock stands at the ride's length, paused: the restart is a pause like any other.
+    const now = Date.now();
+    clock.current.reset();
+    clock.current.start(now - n * 1000);
+    clock.current.pause(now);
+    elapsedRef.current = n;
+    setElapsed(n);
+    finished.current = r.finished;
+    autoStart.current.reset();
+    setStartIn(null);
+    autoPause.current.reset();
+    // Riding (or auto-paused) when it restarted: pedaling picks it up. Paused by hand: only Resume does.
+    if (!r.pausedByHand && !r.finished) autoPause.current.paused = true;
+    setAutoPaused(autoPause.current.paused);
+    setRunning(false);
+    setSaveState("idle");
+    setResumed(n);
+    if (r.overlay && pip.supported && !pip.needsClick && !pip.pip) openOverlay();
+  };
+  const restoreRef = useRef(restore);
+  restoreRef.current = restore;
+  const restoring = useRef(false);
+  useEffect(() => {
+    if (!resumeFrom || restoring.current) return;
+    restoring.current = true;
+    void checkpointFor(resumeFrom)
+      .then((kept) => {
+        if (kept?.resume) restoreRef.current(kept.checkpoint, kept.resume);
+        else setError("Couldn't pick the ride up after the update. It's offered as an Unfinished ride next time Lactic opens.");
+      })
+      .catch((e: unknown) => setError(`Couldn't pick the ride up after the update: ${String(e)}`));
+  }, [resumeFrom]);
+  // A ride picked up off ERG: the trainer goes back on the road once it's connected (ERG targets go at the first tick).
+  const roadAgain = resumed !== null && !ergOn && !routeActive && !appTrainer && !!state.connected.trainer;
+  useEffect(() => {
+    if (roadAgain) hub.setSimulationGrade(gradeRef.current).catch(() => undefined);
+  }, [roadAgain, hub]);
+  // The card goes once the ride is under way again.
+  useEffect(() => {
+    if (running) setResumed(null);
+  }, [running]);
 
   const save = async () => {
     const started = startedAt.current;
@@ -1520,7 +1673,7 @@ function RideOnThisDevice({
         {error && <Notice tone="negative">{error}</Notice>}
 
         <div data-tour="ride-gear">
-          <SensorPanel hub={hub} state={state} supported={supported} onError={setError} appTrainer={appTrainer} />
+          <SensorPanel hub={hub} state={state} supported={supported} onError={setError} appTrainer={appTrainer} extra={keepable && <UpdatePill />} />
         </div>
         <DemoGear hub={hub} state={state} ftp={ftp} onFtp={setFtp} riding={elapsed > 0 && !ended} />
 
@@ -1938,6 +2091,8 @@ function RideOnThisDevice({
         )}
         {isDesktop && !isPhone() && <RemoteHost data={data} controls={controls} />}
         {isPhone() && <LiveActivityHost ride={data} controls={controls} />}
+        {keepable && <UpdatingRide />}
+        {resumed !== null && !running && <ResumedRide seconds={resumed} state={state} onResume={resume} onClose={() => setResumed(null)} />}
       </Page>
     </div>
   );
