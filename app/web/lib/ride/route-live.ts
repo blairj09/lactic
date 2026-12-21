@@ -5,6 +5,7 @@
 
 import { elevationAt, legAt, metersLeft, pointAt, profileLine, smoothGrade, type RoutePlan, type RouteRide } from "../engine/course/route-plan";
 import { STEP } from "../engine/course/profile";
+import type { VirtualCourse } from "../engine/course/virtual";
 import { distanceIn, distanceUnit, type UnitSystem } from "../units";
 
 export interface RouteLive {
@@ -78,6 +79,17 @@ export function routePath(plan: RoutePlan, count = PATH_POINTS): [number, number
     out.push([Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5]);
   }
   return out;
+}
+
+/** Tells one course from another by what it holds, so data loaded again reads as the same road. */
+export function courseKey(c: VirtualCourse & { hasElevation?: boolean }): string {
+  const n = (c.lat?.length ?? 0) - 1;
+  return [c.meters, c.grade.length, c.hasElevation, c.ele[0], c.ele[c.ele.length - 1], c.lat?.[0], c.lng?.[0], c.lat?.[n], c.lng?.[n]].join(":");
+}
+
+/** The Ride page's routes as one string: the same routes loaded again give the same key. */
+export function routesKey(events: readonly { id: string; name: string; profile: VirtualCourse & { hasElevation?: boolean } }[], saved: readonly { id: string; name: string; drawn: boolean; profile: VirtualCourse & { hasElevation?: boolean } }[]): string {
+  return [...events.map((e) => `e:${e.id}:${e.name}:${courseKey(e.profile)}`), ...saved.map((r) => `s:${r.id}:${r.name}:${r.drawn}:${courseKey(r.profile)}`)].join("|");
 }
 
 /** The road split at `at` (0 to 1 along it), and the rider's place. */

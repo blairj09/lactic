@@ -10,9 +10,14 @@ import type { GeoJSONSource, Map as MapLibre, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { legAt, pointAt, type RoutePlan, type RouteRide } from "@/lib/engine/course/route-plan";
 import type { VirtualCourse } from "@/lib/engine/course/virtual";
+import { courseKey } from "@/lib/ride/route-live";
 
 const STYLE = { light: "https://tiles.openfreemap.org/styles/positron", dark: "https://tiles.openfreemap.org/styles/dark" };
 const ZOOM = 14;
+/** After a drag or Whole route, the map goes back to following the rider this long after the last touch. */
+const FOLLOW_AGAIN_MS = 15_000;
+/** One ride second of travel, eased at an even pace so the map glides instead of lurching each second. */
+const GLIDE = { duration: 1000, easing: (t: number) => t };
 
 function dark() {
   const theme = document.documentElement.dataset.theme;
@@ -53,14 +58,19 @@ export default function RouteMap({ source, plan, ride, onFail, className = "" }:
   const marker = useRef<Marker | null>(null);
   const [ready, setReady] = useState(false);
   const [follow, setFollow] = useState(true);
+  /** Bumped on each look around, so the wait to follow again starts over. */
+  const [looked, setLooked] = useState(0);
   const latest = useRef({ source, plan, ride });
   latest.current = { source, plan, ride };
   const fail = useRef(onFail);
   fail.current = onFail;
+  // The same road loaded again (the page reloads its data when anything changes) keeps its map.
+  const road = courseKey(source);
 
   useEffect(() => {
     let gone = false;
     let loaded = false;
+    setReady(false);
     void import("maplibre-gl")
       .then(({ default: maplibre }) => {
         if (gone || !box.current) return;
@@ -81,7 +91,10 @@ export default function RouteMap({ source, plan, ride, onFail, className = "" }:
         // No tiles in a few seconds (offline): say so, and the card shows the profile.
         const timer = window.setTimeout(() => !loaded && fail.current(), 8000);
         m.on("error", () => !loaded && fail.current());
-        m.on("dragstart", () => setFollow(false));
+        m.on("dragstart", () => {
+          setFollow(false);
+          setLooked((n) => n + 1);
+        });
         m.on("load", () => {
           loaded = true;
           window.clearTimeout(timer);
@@ -107,8 +120,17 @@ export default function RouteMap({ source, plan, ride, onFail, className = "" }:
       gone = true;
       map.current?.remove();
       map.current = null;
+      marker.current = null;
     };
-  }, [source]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [road]);
+
+  // Looking around (a drag, Whole route) pauses following; it picks up again after a while.
+  useEffect(() => {
+    if (follow) return;
+    const id = window.setTimeout(() => setFollow(true), FOLLOW_AGAIN_MS);
+    return () => window.clearTimeout(id);
+  }, [follow, looked]);
 
   useEffect(() => {
     const m = map.current;
@@ -118,7 +140,7 @@ export default function RouteMap({ source, plan, ride, onFail, className = "" }:
     (m.getSource("ridden") as GeoJSONSource | undefined)?.setData(collection(ridden));
     if (here) {
       marker.current?.setLngLat([here[1], here[0]]);
-      if (follow) m.easeTo({ center: [here[1], here[0]], duration: 900 });
+      if (follow) m.easeTo({ center: [here[1], here[0]], ...GLIDE });
     }
   }, [ready, source, plan, ride, follow]);
 
@@ -130,6 +152,7 @@ export default function RouteMap({ source, plan, ride, onFail, className = "" }:
     const m = map.current;
     if (!m) return;
     setFollow(false);
+    setLooked((n) => n + 1);
     const pts = plan.legs.flatMap((l) => line(source, l.from, l.to));
     const lngs = pts.map((p) => p[0]);
     const lats = pts.map((p) => p[1]);
