@@ -83,7 +83,7 @@ function WeekRuns({ state, monday }: { state: TrainingState; monday: string }) {
         {runs.length} {runs.length === 1 ? "run" : "runs"}
       </Link>{" "}
       · {formatDuration(runs.reduce((t, r) => t + r.durationSeconds, 0))}
-      {stress > 0 && ` · ${stress} TSS on top of the plan`}
+      {stress > 0 && ` · ${stress} TSS besides your rides`}
     </p>
   );
 }

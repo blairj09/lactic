@@ -31,8 +31,10 @@ export interface EditableDayInfo {
   why: string | null;
   /** Set when the day can be ridden outside: whether it already is. */
   outside?: boolean | null;
-  /** Lifts, core and yoga beside the ride. */
+  /** Runs, lifts, core and yoga beside the ride. */
   extras?: DayExtra[];
+  /** Running threshold heart rate, for run targets. */
+  runThreshold?: number | null;
 }
 
 /** A workout you can put on a day as it is: a favorite or one of My workouts (`key` is `library:<id>` or `custom:<id>`). */
@@ -321,7 +323,7 @@ function DayDialog({ day, ftp, choices, moveTargets, onClose }: { day: EditableD
           )}
         </div>
         {result && <Result ok={result.ok}>{result.message}</Result>}
-        <ExtrasEditor date={day.date} extras={day.extras ?? []} />
+        <ExtrasEditor date={day.date} extras={day.extras ?? []} runThreshold={day.runThreshold ?? null} />
         <p className="text-xs text-muted">
           Changes stay through plan rebuilds and sync to intervals.icu. You can also drag a day onto another to swap them.
         </p>

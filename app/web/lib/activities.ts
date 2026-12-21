@@ -364,7 +364,7 @@ export async function recomputeStress(supabase: Supabase): Promise<number> {
   if (error) throw error;
   const changed = data.flatMap((row) => {
     // Lifting and the like carry their own stress (from effort), which no threshold changes.
-    if (row.sport !== "ride" && row.sport !== "run") return [];
+    if ((row.sport !== "ride" && row.sport !== "run") || row.stress_method === "effort") return [];
     const columns = stressColumns(athlete, new Date(row.started_at), {
       durationSeconds: row.duration_seconds,
       normalizedPower: row.normalized_power === null ? null : Number(row.normalized_power),

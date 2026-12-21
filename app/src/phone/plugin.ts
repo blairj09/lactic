@@ -6,6 +6,7 @@ import type { HealthWorkout } from "@/lib/engine/health-export";
 import type { EndAlert } from "@/lib/ride/end-alert";
 import type { DailyNotice } from "@/lib/daily-notices";
 import type { AlertMode, IntervalAlert } from "@/lib/ride/interval-alerts";
+import type { WatchRun } from "@/lib/engine/run-workouts";
 import type { LiveActivityState } from "@/lib/ride/live-activity";
 import type { WidgetSnapshot } from "@/lib/widget-snapshot";
 import { invoke } from "~/platform/native";
@@ -77,6 +78,15 @@ export const scheduleDaily = (notices: DailyNotice[]) => call<void>("daily_notic
 export const noticesPermission = () => call<{ allowed: boolean }>("notices_permission");
 /** Whether the app was opened from a morning or evening notification since last asked. */
 export const dailyTapped = () => call<{ tapped: boolean }>("daily_tapped");
+
+export interface WatchRunsStatus {
+  /** "on": the runs are on the Watch. "ask": Apple's permission prompt hasn't been answered. "unsupported": older than iOS 17, or no Watch. */
+  state: "on" | "ask" | "denied" | "unsupported";
+  /** The planned runs the Watch has. */
+  scheduled: string[];
+}
+/** Makes these the only planned runs in Apple Watch's Workout app (iPhone only). */
+export const scheduleRuns = (runs: WatchRun[], ask: boolean) => call<WatchRunsStatus>("schedule_runs", { runs, ask });
 
 /** Starts or updates the ride's Live Activity (lock screen and Dynamic Island). */
 export const rideActivity = (state: LiveActivityState) => call<void>("ride_activity", { json: JSON.stringify(state) });

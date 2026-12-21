@@ -4,6 +4,7 @@
 import { localDate } from "./engine/activity";
 import { extraWarning, matchExtras, readExtra, type ExtraWarning, type PlanExtra } from "./engine/extras";
 import type { Plan } from "./engine/plan";
+import type { RunDetails } from "./engine/runs";
 import type { createClient } from "./supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -14,7 +15,7 @@ export type DayExtra = PlanExtra & { done: boolean; warning: ExtraWarning | null
 export async function loadExtras(supabase: Supabase, from: string, through: string, timeZone: string, plan?: Plan): Promise<DayExtra[]> {
   const { data, error } = await supabase
     .from("plan_extras")
-    .select("id, day, kind, minutes, effort, position, via, note, activity_id")
+    .select("id, day, kind, minutes, effort, position, via, note, activity_id, steps")
     .gte("day", from)
     .lte("day", through)
     .order("created_at");
@@ -26,12 +27,12 @@ export async function loadExtras(supabase: Supabase, from: string, through: stri
   const end = new Date(Date.parse(`${through}T00:00:00Z`) + 2 * 86_400_000).toISOString();
   const { data: rows, error: activityError } = await supabase
     .from("activities")
-    .select("id, sport, started_at")
+    .select("id, sport, started_at, details")
     .is("duplicate_of", null)
     .gte("started_at", start)
     .lt("started_at", end);
   if (activityError) console.error(activityError);
-  const activities = (rows ?? []).map((a) => ({ id: a.id, sport: a.sport, day: localDate(new Date(a.started_at), timeZone) }));
+  const activities = (rows ?? []).map((a) => ({ id: a.id, sport: a.sport, planId: (a.details as RunDetails | null)?.planId ?? null, day: localDate(new Date(a.started_at), timeZone) }));
   const days = plan?.weeks.flatMap((w) => w.days).map((d) => ({ date: d.date, role: d.role, priority: d.goal?.priority ?? null })) ?? [];
   return matchExtras(extras, activities).map((e) => ({ ...e, warning: e.done ? null : extraWarning(e, days) }));
 }

@@ -26,6 +26,8 @@ export interface RunDetails {
   verticalOscillationCm?: number;
   /** The app or watch that recorded it, as Health names it. */
   recordedBy?: string;
+  /** The planned session (plan_extras.id) Apple Watch ran it from. */
+  planId?: string;
 }
 
 export interface HealthRun {
@@ -100,6 +102,7 @@ export function healthRuns(body: Record<string, unknown>): HealthRun[] {
     const details: RunDetails = {};
     if (typeof w.indoor === "boolean") details.indoor = w.indoor;
     if (typeof w.recordedBy === "string" && w.recordedBy) details.recordedBy = w.recordedBy.slice(0, 80);
+    if (typeof w.planId === "string" && w.planId) details.planId = w.planId.toLowerCase().slice(0, 40);
     const steps = number(w.steps, 1, 500_000);
     const cadence = steps === null ? null : number(Math.round(steps / (duration / 60)), 60, 260);
     const power = number(w.power, 20, 1500);

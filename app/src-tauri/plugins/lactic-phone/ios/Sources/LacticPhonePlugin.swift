@@ -522,6 +522,8 @@ enum Health {
       "step": .number(Double(workoutStep)),
       "recordedBy": .string(w.sourceRevision.source.name),
     ]
+    // Set when it was one of Lactic's planned runs (WatchRuns.swift): which one.
+    if let plan = await WatchRuns.planId(of: w) { o["planId"] = .string(plan) }
     if let indoor = w.metadata?[HKMetadataKeyIndoorWorkout] as? Bool { o["indoor"] = .bool(indoor) }
     func average(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ key: String) {
       if let q = w.statistics(for: HKQuantityType(id))?.averageQuantity() { o[key] = .number(q.doubleValue(for: unit)) }

@@ -311,7 +311,7 @@ export const TABLES: Record<string, Table> = {
     columns: { user_id: user, day: { type: "date", notNull: true }, workout: { type: "json" }, created_at: now, updated_at: now },
     primaryKey: ["user_id", "day"],
   },
-  // Sessions beside a day's ride (engine/extras.ts): a lift, core or yoga, in Lactic or Apple Fitness+.
+  // Sessions beside a day's ride (engine/extras.ts): a run, a lift, core or yoga, in Lactic or Apple Fitness+.
   plan_extras: {
     columns: {
       id,
@@ -323,6 +323,8 @@ export const TABLES: Record<string, Table> = {
       position: { type: "text", notNull: true, default: "after" },
       via: { type: "text", notNull: true, default: "lactic" },
       note: { type: "text", notNull: true, default: "" },
+      // A run's steps and heart rate targets (engine/run-workouts.ts).
+      steps: { type: "json" },
       activity_id: { type: "uuid" },
       created_at: now,
       updated_at: now,

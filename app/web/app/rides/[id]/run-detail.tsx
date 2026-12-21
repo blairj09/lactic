@@ -3,20 +3,24 @@ import type { Athlete, StoredRide, StoredStream } from "@/lib/activities";
 import { paceOf, runThresholdHr, timeInHrZones, type RunDetails, type ZoneTime } from "@/lib/engine/runs";
 import { formatDay, formatDuration, sourceLabel } from "@/lib/format";
 import { formatDistance, formatPace, readUnits } from "@/lib/units";
+import { readRun, timeInTarget } from "@/lib/engine/run-workouts";
+import { createClient } from "@/lib/supabase/server";
 import RunChart from "./run-chart";
 
 /** A run's page: load, heart rate zones, the heart rate and pace charts, and what the watch measured of its form. */
-export default function RunDetail({ run, stream, athlete, actions }: { run: StoredRide; stream: StoredStream | null; athlete: Athlete; actions?: React.ReactNode }) {
+export default async function RunDetail({ run, stream, athlete, actions }: { run: StoredRide; stream: StoredStream | null; athlete: Athlete; actions?: React.ReactNode }) {
   const units = readUnits();
   const threshold = runThresholdHr(athlete);
   const pace = paceOf(run.durationSeconds, run.distanceMeters);
   const zones = stream?.heartRate && threshold ? timeInHrZones(stream.heartRate, stream.step, threshold, athlete.maxHr) : null;
+  const planned = await plannedRun(run);
+  const inTarget = planned && stream?.heartRate && threshold ? timeInTarget(planned, stream.heartRate, stream.step, threshold) : null;
   const when = new Intl.DateTimeFormat("en-US", { timeZone: athlete.timezone, hour: "numeric", minute: "2-digit" }).format(run.startedAt);
   const by = run.details?.recordedBy;
   return (
     <>
       <PageHeader
-        title={run.name ?? "Run"}
+        title={planned?.name ?? run.name ?? "Run"}
         line={
           <>
             {formatDay(run.startedAt, athlete.timezone)} at {when} · {sourceLabel(run.source)}
@@ -34,7 +38,7 @@ export default function RunDetail({ run, stream, athlete, actions }: { run: Stor
           value={run.trainingStress === null ? null : Math.round(run.trainingStress)}
           sub={run.trainingStress !== null ? "Estimated from heart rate" : run.averageHr === null ? "No heart rate recorded" : "Add a threshold heart rate in Settings"}
         />
-        <Stat label="Heart rate" value={run.averageHr === null ? null : Math.round(run.averageHr)} unit="bpm" sub="Average" />
+        <Stat label="Heart rate" value={run.averageHr === null ? null : Math.round(run.averageHr)} unit="bpm" sub={inTarget === null ? "Average" : `Average · ${Math.round(inTarget * 100)}% of the time in target`} />
       </StatStrip>
 
       {zones && <ZonesPanel zones={zones} threshold={threshold!} guessed={!athlete.runThresholdHr} />}
@@ -48,6 +52,14 @@ export default function RunDetail({ run, stream, athlete, actions }: { run: Stor
       {run.details && <FormPanel details={run.details} />}
     </>
   );
+}
+
+/** The planned run a watch says this was, with its targets. */
+async function plannedRun(run: StoredRide) {
+  if (!run.details?.planId) return null;
+  const { data, error } = await (await createClient()).from("plan_extras").select("steps").eq("id", run.details.planId).maybeSingle();
+  if (error) console.error(error);
+  return readRun(data?.steps);
 }
 
 function ZonesPanel({ zones, threshold, guessed }: { zones: ZoneTime[]; threshold: number; guessed: boolean }) {

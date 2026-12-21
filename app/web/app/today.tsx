@@ -46,6 +46,7 @@ import { dayRides } from "@/lib/engine/ride-detail";
 import CompletedRide from "./completed-ride";
 import { exertionTodayFor, todayOptions } from "@/lib/today-options";
 import FtpBanner from "./ftp-banner";
+import { runThresholdHr } from "@/lib/engine/runs";
 import { checkFtp } from "@/lib/engine/ftp-check";
 import { ChosenSession, FeelStep, SessionLine } from "./checkin";
 import RideSurvey from "./ride-survey";
@@ -271,6 +272,7 @@ export default function TodayView({
       ),
       extras,
       today,
+      runThresholdHr(athlete),
     ),
     "lactic.brief": <Morning {...morning} part="brief" />,
     "lactic.this-week": <ThisWeek state={state} rideShapes={rideShapes} />,
@@ -531,12 +533,12 @@ function todayChoice(
 
 /** The rides that count for a day (copies left out), with the one to show first; null until a real ride is in. */
 /** The workout card, then today's lifts, core or yoga under it. */
-function withExtras(workout: ReactNode, extras: DayExtra[], today: string): ReactNode {
+function withExtras(workout: ReactNode, extras: DayExtra[], today: string, runThreshold: number | null): ReactNode {
   if (!extras.length) return workout;
   return (
     <div className="space-y-4">
       {workout}
-      <ExtraCards extras={extras} today={today} />
+      <ExtraCards extras={extras} today={today} runThreshold={runThreshold} />
     </div>
   );
 }

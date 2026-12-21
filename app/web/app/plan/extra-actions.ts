@@ -1,6 +1,6 @@
 "use server";
 
-// Adding, removing and logging the sessions beside a day's ride (engine/extras.ts): a lift, core or yoga,
+// Adding, removing and logging the sessions beside a day's ride (engine/extras.ts): a run, a lift, core or yoga,
 // in Lactic or Apple Fitness+.
 
 import { revalidatePath } from "next/cache";
@@ -8,6 +8,7 @@ import { recordChange } from "~/history/changes";
 import { loadAthlete } from "@/lib/activities";
 import { effortStress } from "@/lib/engine/all-training";
 import { EXTRA_KINDS, EXTRA_LABELS, EXTRA_SPORT, type ExtraKind, type ExtraVia } from "@/lib/engine/extras";
+import { runById, runSeconds } from "@/lib/engine/run-workouts";
 import { localDate } from "@/lib/engine/activity";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "../actions";
@@ -30,11 +31,13 @@ const wholeMinutes = (minutes: number) => {
   return m;
 };
 
-/** Adds a lift, core or yoga session to a day, before or after its ride. */
-export async function addExtra(input: { date: string; kind: ExtraKind; minutes: number; via: ExtraVia; position?: "before" | "after" }): Promise<ActionResult> {
+/** Adds a run (`run` is its id in the run library), lift, core or yoga session to a day, before or after its ride. */
+export async function addExtra(input: { date: string; kind: ExtraKind; minutes: number; via: ExtraVia; position?: "before" | "after"; run?: string }): Promise<ActionResult> {
   return attempt(async () => {
     if (!DATE.test(input.date)) throw new Error("Pick a day");
-    if (!(EXTRA_KINDS as readonly string[]).includes(input.kind)) throw new Error("Pick strength, core or yoga");
+    if (!(EXTRA_KINDS as readonly string[]).includes(input.kind)) throw new Error("Pick a run, strength, core or yoga");
+    const run = input.kind === "run" ? runById(input.run ?? "") : null;
+    if (input.kind === "run" && !run) throw new Error("Pick a run");
     const supabase = await createClient();
     const athlete = await loadAthlete(supabase);
     if (input.date < localDate(new Date(), athlete.timezone)) throw new Error("That day has passed");
@@ -42,12 +45,13 @@ export async function addExtra(input: { date: string; kind: ExtraKind; minutes: 
       user_id: athlete.userId,
       day: input.date,
       kind: input.kind,
-      minutes: wholeMinutes(input.minutes),
+      minutes: run ? Math.round(runSeconds(run) / 60) : wholeMinutes(input.minutes),
       position: input.position === "before" ? "before" : "after",
-      via: input.via === "fitness_plus" ? "fitness_plus" : "lactic",
+      via: input.via === "fitness_plus" && !run ? "fitness_plus" : "lactic",
+      ...(run ? { steps: run } : {}),
     });
     if (error) throw error;
-    return `Added ${EXTRA_LABELS[input.kind].toLowerCase()}.`;
+    return `Added ${(run?.name ?? EXTRA_LABELS[input.kind]).toLowerCase()}.`;
   });
 }
 
