@@ -11,7 +11,8 @@ import { BREAK_KIND_LABELS, BREAK_RIDING_LABELS, PHASE_LABELS, PLAN_GOAL_LABELS,
 import { createClient } from "@/lib/supabase/server";
 import { loadExtras, type DayExtra } from "@/lib/extras-data";
 import { ExtraLines } from "@/components/day-extras";
-import { dayExtras } from "@/lib/engine/extras";
+import { dayExtras, forecastWithExtras } from "@/lib/engine/extras";
+import { runThresholdHr } from "@/lib/engine/runs";
 import { complianceDays, loadTrainingState, plannedOn, ridesFor, type TrainingState } from "@/lib/training";
 import { DAY_MARK_LABELS, markDays, weekProgress, type DayMark, type DayResult } from "@/lib/engine/compliance";
 import { templateById } from "@/lib/engine/templates";
@@ -49,22 +50,25 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const state = await loadTrainingState(supabase);
   const { plan, today, goals, athlete, activePlan } = state;
   const shownDays = plan.weeks.slice(0, DETAIL_WEEKS).flatMap((w) => w.days);
-  const extras = shownDays.length ? await loadExtras(supabase, shownDays[0].date, shownDays[shownDays.length - 1].date, athlete.timezone, plan) : [];
+  const lastDay = [shownDays.at(-1)?.date, plan.forecast.at(-1)?.date].filter((d) => d !== undefined).sort().at(-1);
+  const extras = shownDays.length && lastDay ? await loadExtras(supabase, shownDays[0].date, lastDay, athlete.timezone, plan) : [];
+  // The plan forecasts its rides; planned runs, lifts and the like count too.
+  const forecast = forecastWithExtras(plan.forecast, extras);
   const coach = Boolean(process.env.OPENROUTER_API_KEY);
   const weekHours = athlete.availability.reduce((a, b) => a + b, 0) / 60;
   const current = plan.weeks[0];
   const weeksToGo = plan.target ? plan.weeks.length - 1 : null;
 
   const history = state.series.filter((d) => d.date >= addDays(today, -HISTORY_DAYS) && d.date < today);
-  const chartDays = [...history, ...plan.forecast].map(({ date, fitness, fatigue, form }) => ({ date, fitness, fatigue, form }));
+  const chartDays = [...history, ...forecast].map(({ date, fitness, fatigue, form }) => ({ date, fitness, fatigue, form }));
   // Load weeks well short of their target mean the hours, not the plan, are the limit.
   const loadWeeks = plan.weeks.filter((w) => !w.recoveryWeek && (w.phase === "base" || w.phase === "build"));
   const average = (values: number[]) => values.reduce((a, b) => a + b, 0) / Math.max(values.length, 1);
   const shortfall = { planned: average(loadWeeks.map((w) => w.stress)), target: average(loadWeeks.map((w) => w.target)) };
   // Only for riders who picked a faster build than the default: on the default it's noise they never asked about.
   const timeLimited = loadWeeks.length && athlete.rampRate > DEFAULT_RAMP_RATE && shortfall.planned < 0.85 * shortfall.target ? shortfall : null;
-  const raceDay = plan.target ? plan.forecast.find((d) => d.date === plan.target!.date) : null;
-  const planEnd = activePlan && !plan.target ? plan.forecast.find((d) => d.date === activePlan.end) : null;
+  const raceDay = plan.target ? forecast.find((d) => d.date === plan.target!.date) : null;
+  const planEnd = activePlan && !plan.target ? forecast.find((d) => d.date === activePlan.end) : null;
   const planWeeks = activePlan ? Math.floor(daysBetween(weekStart(activePlan.start), weekStart(plan.target?.date ?? activePlan.end)) / 7) + 1 : 0;
   const planWeek = activePlan && today >= activePlan.start ? Math.floor(daysBetween(weekStart(activePlan.start), today) / 7) + 1 : null;
   const nextMonday = addDays(weekStart(today), 7);
@@ -124,7 +128,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             sub={activePlan?.goal === "fitness" && activePlan.target ? `Target ${activePlan.target}` : activePlan?.goal === "ftp" && activePlan.target ? `FTP target ${activePlan.target} W` : "If you ride every session"}
           />
         ) : (
-          <Stat label="Fitness in 4 weeks" value={plan.forecast.length ? Math.round(plan.forecast[Math.min(27, plan.forecast.length - 1)].fitness) : null} sub="If you ride every session" />
+          <Stat label="Fitness in 4 weeks" value={forecast.length ? Math.round(forecast[Math.min(27, forecast.length - 1)].fitness) : null} sub="If you ride every session" />
         )}
         <Stat label="This week" value={current ? (weekSeconds(current) / 3600).toFixed(1) : null} unit="h" sub={current ? `${current.stress} TSS · ${phaseName(current)}` : undefined} />
         <Stat label="Time available" value={weekHours.toFixed(1)} unit="h a week" sub={<Link href="/plan?tab=setup#time" className="hover:text-ink">Change</Link>} />
@@ -324,6 +328,9 @@ function WeekView({
   // A day either side, so a session moved across the week's edge still matches.
   const around = started ? complianceDays(state, addDays(week.start, -1), addDays(week.start, 7)) : [];
   const marks = markDays(around, state.today);
+  const weekExtras = extras.filter((e) => e.date >= week.start && e.date <= addDays(week.start, 6));
+  const extraStress = Math.round(weekExtras.reduce((t, e) => t + e.stress, 0));
+  const runThreshold = runThresholdHr(state.athlete);
   const progress = started ? weekProgress(around.slice(1, 8), state.today) : null;
   return (
     <Panel
@@ -332,6 +339,7 @@ function WeekView({
         <span className="num">
           {phaseName(week)}
           {week.breakNote === "reentry" && " · first week back"} · {(weekSeconds(week) / 3600).toFixed(1)} h · {week.stress} TSS
+          {extraStress > 0 && ` · ${extraLabel(weekExtras)} +${extraStress}`}
         </span>
       }
     >
@@ -359,6 +367,8 @@ function WeekView({
               outdoor={day.date <= addDays(state.today, WORKOUT_DAYS - 1) ? { ride: state.outdoor.find((o) => o.date === day.date) ?? null } : null}
               editable={!(day.role === "event" && day.goal) && moveTargets.some((t) => t.date === day.date)}
               extras={dayExtras(extras, day.date)}
+              runs={day.date <= state.today ? state.runs.filter((r) => localDate(r.startedAt, tz) === day.date) : []}
+              runThreshold={runThreshold}
             />
           );
           if (day.role === "event" && day.goal && !past) {
@@ -380,6 +390,7 @@ function WeekView({
                 why: day.why ?? day.course ?? null,
                 outside: day.date <= addDays(state.today, WORKOUT_DAYS - 1) ? state.outdoor.some((o) => o.date === day.date) : null,
                 extras: dayExtras(extras, day.date),
+                runThreshold,
               }}
               ftp={state.athlete.ftp ?? 0}
               choices={choices}
@@ -446,6 +457,8 @@ function DayCell({
   outdoor,
   editable,
   extras = [],
+  runs = [],
+  runThreshold,
 }: {
   day: PlanDay;
   past: boolean;
@@ -463,8 +476,12 @@ function DayCell({
   /** The day opens in the day editor, which has the Ride outside button. */
   editable: boolean;
   extras?: DayExtra[];
+  /** Runs done that day. */
+  runs?: TrainingState["runs"];
+  runThreshold: number | null;
 }) {
   const outside = outdoor?.ride ?? null;
+  const hasRun = runs.length > 0 || extras.some((e) => e.kind === "run");
   const template = day.role === "key" ? templateById(day.session?.template) : null;
   const structure = template && !template.id.endsWith("-intervals") ? template.name : null;
   return (
@@ -489,7 +506,7 @@ function DayCell({
               Planned {ZONE_LABELS[plannedThen.zone].toLowerCase()}, {Math.round(plannedThen.duration / 60)} min · {Math.round(plannedThen.stress)} TSS
             </div>
           )}
-          {rides.length ? <DayRides rides={rides} day={day.date} timeZone={timeZone} /> : !mark && <div className="text-muted">Rest</div>}
+          {rides.length ? <DayRides rides={rides} day={day.date} timeZone={timeZone} /> : !mark && !hasRun && <div className="text-muted">Rest</div>}
         </>
       ) : day.role === "event" && day.goal ? (
         <div className="font-medium">
@@ -535,11 +552,12 @@ function DayCell({
         </>
       ) : (
         <>
-          <div className="text-muted">Rest</div>
+          {!hasRun && <div className="text-muted">Rest</div>}
           {day.rule && <RuleLine rule={day.rule} />}
         </>
       )}
-      <ExtraLines extras={extras} />
+      <ExtraLines extras={extras} runThreshold={runThreshold} />
+      {runs.length > 0 && <DayRides rides={runs} day={day.date} timeZone={timeZone} />}
       {today && rides.length > 0 && (
         <div className="space-y-1 border-t border-rule pt-2">
           {mark && <MarkPill mark={mark} />}
@@ -556,7 +574,7 @@ function DayRides({ rides, day, timeZone }: { rides: TrainingState["rides"]; day
     const ridden = localDate(r.startedAt, timeZone);
     return (
     <Link key={r.id} href={`/rides/${r.id}`} className="block hover:underline hover:decoration-rule hover:underline-offset-2">
-      <div className="truncate">{r.name ?? "Ride"}</div>
+      <div className="truncate">{r.name ?? (r.sport === "run" ? "Run" : "Ride")}</div>
       <div className="num text-xs text-muted">
         {Math.round(r.durationSeconds / 60)} min{r.trainingStress !== null && ` · ${Math.round(r.trainingStress)} TSS`}
         {ridden !== day && ` · ridden ${formatDate(ridden, true)}`}
@@ -564,6 +582,13 @@ function DayRides({ rides, day, timeZone }: { rides: TrainingState["rides"]; day
     </Link>
     );
   });
+}
+
+/** What a week's extras are: "2 runs", or "3 more sessions" when they mix. */
+function extraLabel(extras: DayExtra[]) {
+  const n = extras.length;
+  if (extras.every((e) => e.kind === "run")) return n === 1 ? "1 run" : `${n} runs`;
+  return n === 1 ? "1 more session" : `${n} more sessions`;
 }
 
 /** The safety rule that eased a day, with what it does on hover. */

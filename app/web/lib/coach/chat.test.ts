@@ -259,6 +259,12 @@ describe("extra session proposals", () => {
     expect(() => resolveChange(state, { kind: "extra", date: addDays(state.today, -1), extra: "core", minutes: 15 })).toThrow(/Pick a day/);
     expect(() => resolveChange(state, { kind: "extra", date: day, extra: "core", minutes: 2 })).toThrow(/Minutes/);
   });
+  it("adds a run from the library, which sets its minutes", () => {
+    const day = addDays(state.today, 2);
+    const effect = resolveChange(state, { kind: "extra", date: day, extra: "run", minutes: 0, run: "easy-40", via: "fitness_plus" });
+    expect(effect).toMatchObject({ extra: "run", minutes: 40, via: "lactic", run: { id: "easy-40" } });
+    expect(() => resolveChange(state, { kind: "extra", date: day, extra: "run", minutes: 30 })).toThrow(/Pick a run/);
+  });
 });
 
 describe("break proposals", () => {

@@ -43,7 +43,7 @@ export async function applyChange(supabase: Awaited<ReturnType<typeof createClie
   } else if (effect.kind === "extra") {
     const { error } = await supabase
       .from("plan_extras")
-      .insert({ user_id: state.athlete.userId, day: effect.date, kind: effect.extra, minutes: effect.minutes, via: effect.via, position: effect.position });
+      .insert({ user_id: state.athlete.userId, day: effect.date, kind: effect.extra, minutes: effect.minutes, via: effect.via, position: effect.position, ...(effect.run ? { steps: effect.run } : {}) });
     if (error) throw error;
   } else if (effect.kind === "settings") {
     const { error } = await supabase

@@ -25,6 +25,7 @@ permissions = [
   "allow-daily-tapped",
   "allow-watch-status",
   "allow-watch-start",
+  "allow-schedule-runs",
   "allow-web-auth",
   "allow-ble-available",
   "allow-ble-scan",

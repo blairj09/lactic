@@ -18,6 +18,7 @@ interface RideRow {
   started_at: string;
   duration_seconds: number;
   source: string;
+  sport?: string;
 }
 
 interface StreamRow {
@@ -125,7 +126,7 @@ const csvCell = (v: unknown) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-const RIDE_COLUMNS = ["started_at", "name", "source", "duration_seconds", "distance_meters", "virtual_distance", "average_power", "normalized_power", "intensity_factor", "training_stress", "average_hr", "ftp_used", "duplicate_of", "id"];
+const RIDE_COLUMNS = ["started_at", "name", "sport", "source", "duration_seconds", "distance_meters", "virtual_distance", "average_power", "normalized_power", "intensity_factor", "training_stress", "average_hr", "ftp_used", "duplicate_of", "id"];
 
 /** Tables left out of the export: a hash of the Apple Health shortcut's token, and the ride under way. */
 const SKIP = new Set(["ingest_tokens", "ride_checkpoints"]);
@@ -156,6 +157,8 @@ export async function exportEverything(): Promise<Uint8Array> {
   const taken = new Set<string>();
   const weightKg = await riderWeight();
   for (const ride of rides) {
+    // The FIT writer is for rides; runs are in the CSV and tables.
+    if ((ride.sport ?? "ride") !== "ride") continue;
     const bytes = fitFor(ride, streams.get(ride.id), weightKg);
     if (!bytes) continue;
     let name = rideFileName(ride);

@@ -2,7 +2,7 @@ import Nav from "@/components/nav";
 import RideCalendar from "@/components/ride-calendar";
 import { Page, PageHeader, Panel } from "@/components/ui";
 import ProgressTabs from "./progress-tabs";
-import { loadAthlete, loadRides, type Athlete } from "@/lib/activities";
+import { loadActivities, loadAthlete, loadRides, type Athlete } from "@/lib/activities";
 import { loadBodyMeasurements } from "@/lib/body-data";
 import { mergeCurves } from "@/lib/engine/power";
 import { fitnessSummary } from "@/lib/health-summary";
@@ -10,6 +10,7 @@ import { loadAnalysis } from "@/lib/analysis-data";
 import { createClient } from "@/lib/supabase/server";
 import LevelsPanel from "@/components/levels-panel";
 import { localDate } from "@/lib/engine/activity";
+import { countLabel } from "@/lib/engine/ride-calendar";
 import { loadCalendarRides } from "@/lib/ride-calendar-data";
 import { loadTrainingState } from "@/lib/training";
 import FitnessPanel, { FITNESS_DAYS } from "./fitness-panel";
@@ -84,15 +85,14 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
 
 /** Every ride as a month calendar or a list, with search and filters. */
 async function RidesTab({ supabase }: { supabase: Awaited<ReturnType<typeof createClient>> }) {
-  const [athlete, rides] = await Promise.all([loadAthlete(supabase), loadRides(supabase, undefined, { includeCopies: true })]);
-  const counted = rides.filter((r) => !r.duplicateOf).length;
+  const [athlete, rides] = await Promise.all([loadAthlete(supabase), loadActivities(supabase, undefined, { includeCopies: true })]);
   const calendar = await loadCalendarRides(supabase, rides, athlete.timezone);
   return (
     <>
       <Nav current="/progress" />
       <Page>
         <div className="space-y-8">
-          <PageHeader title="Progress" line={`${counted} ride${counted === 1 ? "" : "s"}. Open one for its charts and map.`} />
+          <PageHeader title="Progress" line={`${countLabel(rides)}. Open one for its charts.`} />
           <ProgressTabs tab="rides" />
           {rides.length > 0 ? (
             <Panel className="min-w-0">

@@ -51,6 +51,7 @@ import {
 } from "@/lib/training";
 import RideSurvey from "../../ride-survey";
 import CountFor from "./count-for";
+import RunDetail from "./run-detail";
 import RideExplorer from "./ride-explorer";
 import { RidePlugins } from "~/plugins/ride-plugins";
 import { pluginsAllowed } from "~/plugins/use-plugin-tab";
@@ -76,6 +77,7 @@ export default async function RideDetail({
     copyIntervalsId(supabase, id),
   ]);
   if (!ride) notFound();
+  if (ride.sport === "run") return <RunDetail run={ride} stream={stream} athlete={state.athlete} actions={actions} />;
 
   const tz = state.athlete.timezone;
   const day = localDate(ride.startedAt, tz);

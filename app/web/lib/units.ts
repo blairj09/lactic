@@ -91,6 +91,12 @@ export const formatElevation = (meters: number, units: UnitSystem) => `${Math.ro
 export const speedIn = (metersPerSecond: number, units: UnitSystem) => (units === "imperial" ? (metersPerSecond * 3600) / M_PER_MILE : metersPerSecond * 3.6);
 export const speedUnit = (units: UnitSystem) => (units === "imperial" ? "mph" : "km/h");
 
+/** Pace from seconds per kilometer: "5:58 /km", or per mile. */
+export function formatPace(secondsPerKm: number, units: UnitSystem): string {
+  const s = Math.round(units === "imperial" ? (secondsPerKm * M_PER_MILE) / 1000 : secondsPerKm);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} /${distanceUnit(units)}`;
+}
+
 /** A temperature change (not a reading): 0.5 °C is 0.9 °F. */
 export const tempDeltaIn = (celsius: number, units: UnitSystem) => (units === "imperial" ? celsius * 1.8 : celsius);
 export const temperatureUnit = (units: UnitSystem) => (units === "imperial" ? "°F" : "°C");

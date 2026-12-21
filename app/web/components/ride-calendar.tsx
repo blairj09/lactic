@@ -6,8 +6,10 @@ import RideTable from "@/components/ride-table";
 import { button, Dash, input, Segmented } from "@/components/ui";
 import { ZONE_LABELS, ZONES, type Zone } from "@/lib/engine/library";
 import {
+  countLabel,
   filterRides,
   filtering,
+  isRun,
   monthWeeks,
   NO_FILTERS,
   rideTotals,
@@ -24,7 +26,8 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const monthName = (month: string) => new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
 const dayLabel = (date: string) => new Intl.DateTimeFormat("en-US", { weekday: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 const zoneColor = (zone: Zone | null) => (zone ? `var(--zone-${zoneStep(zone)})` : "var(--zone-free)");
-const typeLabel = (r: CalendarRide) => (r.zone ? `${ZONE_LABELS[r.zone]}${r.zoneEstimated ? " (est.)" : ""}` : null);
+const edgeColor = (r: CalendarRide) => (isRun(r) ? "var(--positive)" : zoneColor(r.zone));
+const typeLabel = (r: CalendarRide) => (isRun(r) ? "Run" : r.zone ? `${ZONE_LABELS[r.zone]}${r.zoneEstimated ? " (est.)" : ""}` : null);
 const stress = (r: CalendarRide) => (r.trainingStress !== null ? `${Math.round(r.trainingStress)} TSS` : null);
 
 /** Rides on Progress: a month calendar (a day list on a phone) or the full list, with search and filters. */
@@ -113,7 +116,7 @@ export default function RideCalendar({ rides, timeZone, today }: { rides: Calend
 
       {active && (
         <p className="text-sm text-muted">
-          <span className="num">{rideTotals(shown).count}</span> of <span className="num">{counted}</span> rides match.{" "}
+          <span className="num">{rideTotals(shown).count}</span> of <span className="num">{counted}</span> match.{" "}
           <button type="button" onClick={() => setFilters({ ...NO_FILTERS, copies: filters.copies })} className="text-ink underline underline-offset-4">
             Clear
           </button>
@@ -148,7 +151,7 @@ export default function RideCalendar({ rides, timeZone, today }: { rides: Calend
               </button>
             )}
             <div className="num w-full text-sm text-muted sm:ml-auto sm:w-auto">
-              {totals.count} {totals.count === 1 ? "ride" : "rides"}
+              {countLabel(inMonth)}
               {totals.count > 0 && ` · ${formatDuration(totals.durationSeconds)}`}
               {totals.trainingStress !== null && ` · ${Math.round(totals.trainingStress)} TSS`}
             </div>
@@ -229,7 +232,7 @@ function RideChip({ ride }: { ride: CalendarRide }) {
       href={`/rides/${ride.id}`}
       title={title}
       className={`block rounded-sm border-l-2 bg-raised px-1.5 py-1 transition-colors hover:bg-active ${ride.duplicateOf ? "text-faint" : ""}`}
-      style={{ borderLeftColor: zoneColor(ride.zone) }}
+      style={{ borderLeftColor: edgeColor(ride) }}
     >
       <div className="truncate text-xs font-medium">{ride.name ?? "Ride"}</div>
       <div className="num truncate text-[11px] text-muted">{[formatDuration(ride.durationSeconds), stress(ride)].filter(Boolean).join(" · ")}</div>
@@ -248,7 +251,7 @@ function DayList({ month, today, byDate, empty }: { month: string; today: string
           <div className="num w-14 flex-none pt-0.5 text-sm text-muted">{dayLabel(date)}</div>
           <div className="min-w-0 flex-1 space-y-2">
             {byDate.get(date)!.map((r) => (
-              <Link key={r.id} href={`/rides/${r.id}`} className={`block border-l-2 pl-2 ${r.duplicateOf ? "text-faint" : ""}`} style={{ borderLeftColor: zoneColor(r.zone) }}>
+              <Link key={r.id} href={`/rides/${r.id}`} className={`block border-l-2 pl-2 ${r.duplicateOf ? "text-faint" : ""}`} style={{ borderLeftColor: edgeColor(r) }}>
                 <div className="truncate text-sm font-medium">{r.name ?? "Ride"}</div>
                 <div className="num truncate text-xs text-muted">
                   {[formatDuration(r.durationSeconds), stress(r), typeLabel(r), r.duplicateOf ? "copy" : sourceLabel(r.source)].filter(Boolean).join(" · ")}

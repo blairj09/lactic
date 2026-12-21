@@ -324,7 +324,7 @@ async function describeRide(db: Db, activityId: string) {
 /** Settings' "Try on last ride": the coach's title for the latest ride, beside the one it would replace. */
 export async function previewCoachTitle(names: Pick<CoachNames, "style" | "prompt">): Promise<{ title: string; usual: string; ride: TitledRide }> {
   const db = createClient();
-  const { data, error } = await db.from("activities").select("id").order("started_at", { ascending: false }).limit(1).maybeSingle();
+  const { data, error } = await db.from("activities").select("id").eq("sport", "ride").order("started_at", { ascending: false }).limit(1).maybeSingle();
   if (error) throw error;
   const ride = data ? await postedRide(db, data.id as string) : null;
   if (!ride) throw new Error("Record a ride first, then try again.");

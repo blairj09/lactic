@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { Panel } from "@/components/ui";
+import { localDate } from "@/lib/engine/activity";
 import { DAY_MARK_LABELS } from "@/lib/engine/compliance";
 import { addDays } from "@/lib/engine/pmc";
 import { PHASE_LABELS, weekStart } from "@/lib/engine/plan";
 import { planWeek, weekGlance, type GlanceDay, type Tracking } from "@/lib/engine/week-glance";
+import { formatDuration } from "@/lib/format";
 import WorkoutProfile from "@/components/workout-profile";
 import type { Workout } from "@/lib/engine/workout";
 import { complianceDays, plannedOn, type TrainingState } from "@/lib/training";
@@ -64,8 +66,25 @@ export default function ThisWeek({ state, rideShapes = {}, className }: { state:
             <DayCell key={d.date} day={d} today={today} shape={rideShapes[d.date] ?? null} ftp={state.athlete.ftp} workout={plannedOn(state, d.date)?.session?.workout ?? null} event={state.plan.weeks.flatMap((w) => w.days).find((p) => p.date === d.date)?.goal?.name ?? null} />
           ))}
         </ol>
+        <WeekRuns state={state} monday={monday} />
       </div>
     </Panel>
+  );
+}
+
+/** The week's runs: they count toward fitness, not toward the plan's stress. */
+function WeekRuns({ state, monday }: { state: TrainingState; monday: string }) {
+  const runs = state.runs.filter((r) => localDate(r.startedAt, state.athlete.timezone) >= monday);
+  if (!runs.length) return null;
+  const stress = Math.round(runs.reduce((t, r) => t + (r.trainingStress ?? 0), 0));
+  return (
+    <p className="num text-sm text-muted">
+      <Link href={runs.length === 1 ? `/rides/${runs[0].id}` : "/progress?tab=rides"} className="text-ink hover:underline hover:underline-offset-2">
+        {runs.length} {runs.length === 1 ? "run" : "runs"}
+      </Link>{" "}
+      · {formatDuration(runs.reduce((t, r) => t + r.durationSeconds, 0))}
+      {stress > 0 && ` · ${stress} TSS besides your rides`}
+    </p>
   );
 }
 

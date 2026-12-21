@@ -161,7 +161,7 @@ export function dailyStress(rides: { startedAt: Date; trainingStress: number | n
 }
 
 /** Where a ride came from, most trusted first. A ride recorded by this app wins over Zwift's or Strava's copy. */
-export const SOURCE_PRIORITY = ["app", "karoo_fit", "fit", "zwift_fit", "strava"] as const;
+export const SOURCE_PRIORITY = ["app", "karoo_fit", "fit", "zwift_fit", "strava", "apple_health"] as const;
 export type ActivitySource = (typeof SOURCE_PRIORITY)[number];
 
 export interface RideWindow {
@@ -169,6 +169,9 @@ export interface RideWindow {
   source: ActivitySource;
   startedAt: Date;
   durationSeconds: number;
+  /** Missing means a ride. Different sports are never copies of each other. */
+  sport?: string;
+  hasHeartRate?: boolean;
 }
 
 /** True when two rides overlap for at least `minimumOverlap` of the shorter one. */
@@ -185,14 +188,15 @@ export function sameRide(a: RideWindow, b: RideWindow, minimumOverlap = 0.8): bo
  * Sorts out copies of the same ride. Riding ERG here with Zwift open produces two (this app's and
  * Zwift's Strava upload), as does a Karoo ride that also syncs to Strava. Rides are taken most
  * trusted source first, then earliest; each one is either kept or marked a copy of a kept ride it
- * overlaps. Returns ride id -> id of the kept ride (null when the ride is the one kept).
+ * overlaps. A run that two apps saved to Health is kept with heart rate, which its load comes from.
+ * Returns ride id -> id of the kept ride (null when the ride is the one kept).
  */
 export function assignCopies(rides: RideWindow[]): Map<string, string | null> {
-  const ordered = [...rides].sort((a, b) => rank(a.source) - rank(b.source) || a.startedAt.getTime() - b.startedAt.getTime());
+  const ordered = [...rides].sort((a, b) => rank(a.source) - rank(b.source) || heartFirst(a, b) || a.startedAt.getTime() - b.startedAt.getTime());
   const kept: RideWindow[] = [];
   const result = new Map<string, string | null>();
   for (const ride of ordered) {
-    const original = kept.find((k) => sameRide(k, ride));
+    const original = kept.find((k) => sportOf(k) === sportOf(ride) && sameRide(k, ride));
     if (original) result.set(ride.id, original.id);
     else {
       kept.push(ride);
@@ -202,5 +206,8 @@ export function assignCopies(rides: RideWindow[]): Map<string, string | null> {
   return result;
 }
 
+const sportOf = (r: RideWindow) => r.sport ?? "ride";
+const heartFirst = (a: RideWindow, b: RideWindow) =>
+  sportOf(a) === "ride" || sportOf(b) === "ride" ? 0 : Number(b.hasHeartRate ?? false) - Number(a.hasHeartRate ?? false);
 const rank = (source: ActivitySource) => SOURCE_PRIORITY.indexOf(source);
 const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;

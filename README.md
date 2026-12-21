@@ -57,7 +57,7 @@ Lactic sets the watts for every interval. The workout starts with your first ped
 
 ### Plans that adapt
 
-Pick a goal (an event, a higher FTP, getting fitter or staying consistent) and the time you have each day. Lactic builds the phases and recovery weeks, forecasts your fitness to the end, and adjusts each morning for sleep, HRV and how yesterday felt. Add strength, core or yoga to any day, before or after the ride, in Lactic or Apple Fitness+, or let Coach suggest them. In the three weeks before a key event, Today shows a race readiness checklist.
+Pick a goal (an event, a higher FTP, getting fitter or staying consistent) and the time you have each day. Lactic builds the phases and recovery weeks, forecasts your fitness to the end, and adjusts each morning for sleep, HRV and how yesterday felt. Add a run by heart rate, strength, core or yoga to any day, before or after the ride; strength, core and yoga in Lactic or Apple Fitness+. Coach can suggest them too. In the three weeks before a key event, Today shows a race readiness checklist.
 
 ![A 13-week plan with phases and a fitness forecast](docs/images/plan.png)
 
@@ -104,7 +104,7 @@ The coach reads the engine's numbers through tools and **suggests** changes: a w
 
 ### On your phone
 
-**Lactic for iPhone** ([TestFlight beta](https://testflight.apple.com/join/nDjt8pAG)) reads Apple Health, runs rides on the trainer or acts as the remote for your computer's ride, and adds widgets, a Live Activity, interval alerts that chime over other apps, a floating ride window that stays on top of other apps, a morning notification with recovery and the day's workout plus an evening reminder while it's still to ride, and an Apple Watch app with recovery and exertion on your watch face. The Watch can also be your heart rate during a ride, on the iPhone or on your computer. It pairs with your computer by QR code, during first-time setup or later in Settings, and syncs over your home Wi-Fi, encrypted, with no server in between. Android is on the way.
+**Lactic for iPhone** ([TestFlight beta](https://testflight.apple.com/join/nDjt8pAG)) reads Apple Health (recovery, and your runs, which count toward fitness by heart rate), sends planned runs with heart rate targets to the Workout app on Apple Watch, runs rides on the trainer or acts as the remote for your computer's ride, and adds widgets, a Live Activity, interval alerts that chime over other apps, a floating ride window that stays on top of other apps, a morning notification with recovery and the day's workout plus an evening reminder while it's still to ride, and an Apple Watch app with recovery and exertion on your watch face. The Watch can also be your heart rate during a ride, on the iPhone or on your computer. It pairs with your computer by QR code, during first-time setup or later in Settings, and syncs over your home Wi-Fi, encrypted, with no server in between. Android is on the way.
 
 ![Lactic on iPhone: Today and a ride](docs/images/phone.png)
 

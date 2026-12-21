@@ -1,5 +1,5 @@
 import Nav from "@/components/nav";
-import { loadAthlete, loadRides } from "@/lib/activities";
+import { loadActivities, loadAthlete } from "@/lib/activities";
 import { weeklyBasics } from "@/lib/engine/all-training";
 import { loadDaytime } from "@/lib/daytime-data";
 import { healthSummary } from "@/lib/health-summary";
@@ -31,7 +31,7 @@ export default async function HealthPage() {
     loadRecoveryTrend(supabase, today, athlete.sleepNeedHours, TREND_DAYS, daytimeLoad),
     loadRideRecoveries(supabase, athlete, new Date(Date.now() - USUAL_HRR_DAYS * 86_400_000)).catch((e) => (console.error(e), [])),
     // Eight days back covers this week from Monday in any time zone.
-    loadRides(supabase, new Date(Date.now() - 8 * 86_400_000)).catch((e) => (console.error(e), [])),
+    loadActivities(supabase, new Date(Date.now() - 8 * 86_400_000)).catch((e) => (console.error(e), [])),
   ]);
   const basics = weeklyBasics({
     activities: weekActivities,

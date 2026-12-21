@@ -27,6 +27,7 @@ const COMMANDS: &[&str] = &[
     "daily_tapped",
     "watch_status",
     "watch_start",
+    "schedule_runs",
     "web_auth",
     "ble_available",
     "ble_scan",

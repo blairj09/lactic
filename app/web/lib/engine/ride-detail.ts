@@ -21,6 +21,8 @@ export interface ChartStream {
   virtualSpeed?: number[] | null;
   /** Simulated course coordinates, distinct from an outdoor GPS track. */
   virtualRoute?: Route | null;
+  /** Measured speed, m/s, on runs. */
+  speed?: (number | null)[] | null;
   /** The GPS track, on rides outside. */
   route?: Route | null;
 }

@@ -1,4 +1,4 @@
-import { loadRides, type Athlete } from "./activities";
+import { loadActivities, type Athlete } from "./activities";
 import { localDate } from "./engine/activity";
 import { ageOn } from "./engine/body";
 import {
@@ -47,7 +47,7 @@ export async function loadDaytime(supabase: Supabase, athlete: Athlete, today: s
   const from = addDays(today, -(days - 1));
   const [health, rides, rest] = await Promise.all([
     supabase.from("health_days").select("day, hr_minutes, active_kcal, steps, vo2max").gte("day", from).lte("day", today).order("day"),
-    loadRides(supabase, new Date(`${addDays(from, -1)}T00:00:00Z`)),
+    loadActivities(supabase, new Date(`${addDays(from, -1)}T00:00:00Z`)),
     supabase.from("recovery_days").select("resting_hr").gte("day", addDays(today, -30)).lte("day", today).not("resting_hr", "is", null),
   ]);
   // Before the table exists (or on any read error) the page still works, with rides only.

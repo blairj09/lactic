@@ -52,6 +52,7 @@ export const TABLES: Record<string, Table> = {
       sex: { type: "text" },
       availability: { type: "json", notNull: true, default: [0, 60, 60, 60, 0, 120, 90] },
       ramp_rate: { type: "num", notNull: true, default: 5 },
+      run_threshold_hr: { type: "int" },
     },
     primaryKey: ["user_id"],
   },
@@ -100,6 +101,8 @@ export const TABLES: Record<string, Table> = {
       power_histogram: { type: "array" },
       intervals_id: { type: "text" },
       updated_at: now,
+      /** Running form averages from the watch (web/lib/engine/runs.ts). */
+      details: { type: "json" },
     },
     primaryKey: ["id"],
     unique: [["user_id", "source", "external_id"]],
@@ -125,6 +128,8 @@ export const TABLES: Record<string, Table> = {
       updated_at: now,
       /** Changes adaptive workouts made mid-ride, and how each ended (web/lib/ride/adapt.ts). */
       adaptations: { type: "json" },
+      /** Measured speed, m/s, on runs. */
+      speed: { type: "array" },
     },
     primaryKey: ["activity_id"],
     foreignKeys: { activity_id: activity("cascade") },
@@ -306,7 +311,7 @@ export const TABLES: Record<string, Table> = {
     columns: { user_id: user, day: { type: "date", notNull: true }, workout: { type: "json" }, created_at: now, updated_at: now },
     primaryKey: ["user_id", "day"],
   },
-  // Sessions beside a day's ride (engine/extras.ts): a lift, core or yoga, in Lactic or Apple Fitness+.
+  // Sessions beside a day's ride (engine/extras.ts): a run, a lift, core or yoga, in Lactic or Apple Fitness+.
   plan_extras: {
     columns: {
       id,
@@ -318,6 +323,8 @@ export const TABLES: Record<string, Table> = {
       position: { type: "text", notNull: true, default: "after" },
       via: { type: "text", notNull: true, default: "lactic" },
       note: { type: "text", notNull: true, default: "" },
+      // A run's steps and heart rate targets (engine/run-workouts.ts).
+      steps: { type: "json" },
       activity_id: { type: "uuid" },
       created_at: now,
       updated_at: now,

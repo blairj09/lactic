@@ -4,7 +4,8 @@ import { openSqlJs } from "~/db/sqljs";
 import { setSql } from "~/db/sql";
 import { migrate } from "~/db/migrate";
 import { localClient } from "~/db/supabase-client";
-import { ingestHealth } from "./apple-health";
+import { loadActivities, loadRides, loadStream, recomputeStress } from "@shared/activities";
+import { ingestHealth, ingestRuns } from "./apple-health";
 
 beforeAll(async () => {
   const db = await openSqlJs({ persist: false });
@@ -59,5 +60,31 @@ describe("weigh-ins from Apple Health", () => {
     ]);
     const { data: settings } = await localClient.from("athlete_settings").select("weight_kg").maybeSingle();
     expect((settings as { weight_kg: number }).weight_kg).toBe(75.1);
+  });
+});
+
+describe("runs from Apple Health", () => {
+  const body = {
+    workouts: [
+      { id: "RUN-1", type: "running", start: "2026-11-12T06:30:00-07:00", duration: 3600, distance: 10_000, step: 5, steps: 10_000, heartRate: Array(720).fill(153), speed: Array(720).fill(2.8), recordedBy: "Apple Watch" },
+      { id: "WALK-1", type: "walking", start: "2026-11-12T12:30:00-07:00", duration: 3600 },
+    ],
+  };
+  it("stores a run once, with stress from the running threshold, apart from rides", async () => {
+    await localClient.from("athlete_settings").upsert({ ftp_watts: 250, threshold_hr: 165 });
+    expect(await ingestRuns(body)).toBe(1);
+    expect(await ingestRuns(body)).toBe(0);
+    expect(await loadRides(localClient as never)).toEqual([]);
+    const [run] = await loadActivities(localClient as never);
+    expect(run).toMatchObject({ sport: "run", source: "apple_health", trainingStress: 81, stressMethod: "heartRate", averageHr: 153, details: { cadence: 167, recordedBy: "Apple Watch" } });
+    const stream = await loadStream(localClient as never, run.id);
+    expect(stream?.speed).toHaveLength(720);
+    expect(stream?.heartRate?.[0]).toBe(153);
+  });
+
+  it("follows the running threshold when it's set", async () => {
+    await localClient.from("athlete_settings").upsert({ run_threshold_hr: 153 });
+    expect(await recomputeStress(localClient as never)).toBe(1);
+    expect((await loadActivities(localClient as never))[0].trainingStress).toBe(100);
   });
 });

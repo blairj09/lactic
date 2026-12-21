@@ -62,6 +62,8 @@ export function rideType(plannedZone: Zone | null, intensityFactor: number | nul
 /** One ride as the calendar shows it. Plain data, so it can go from the server to the browser. */
 export interface CalendarRide {
   id: string;
+  /** Missing means a ride. */
+  sport?: string;
   name: string | null;
   /** ISO instant. */
   startedAt: string;
@@ -109,9 +111,23 @@ export function filterRides<R extends CalendarRide>(rides: R[], f: RideFilters, 
     if (f.setting !== "all" && r.setting !== f.setting) return false;
     if (f.zone !== "all" && r.zone !== f.zone) return false;
     if (!words.length) return true;
-    const text = fold([r.name ?? "Ride", r.note, r.zone ? ZONE_LABELS[r.zone] : "", sourceLabel(r.source), r.setting ?? ""].join(" "));
+    const text = fold([r.name ?? "Ride", isRun(r) ? "run" : "", r.note, r.zone ? ZONE_LABELS[r.zone] : "", sourceLabel(r.source), r.setting ?? ""].join(" "));
     return words.every((w) => text.includes(w));
   });
+}
+
+export const isRun = (r: { sport?: string | null }) => r.sport === "run";
+
+/** "3 rides", "3 rides and 2 runs", "1 run"; copies are left out. */
+export function countLabel(rides: { sport?: string | null; duplicateOf: string | null }[]): string {
+  const counted = rides.filter((r) => !r.duplicateOf);
+  const runs = counted.filter(isRun).length;
+  const lifts = counted.filter((r) => r.sport === "strength").length;
+  const others = counted.filter((r) => r.sport && !["ride", "run", "strength"].includes(r.sport)).length;
+  const n = (count: number, word: string) => (count ? [`${count} ${word}${count === 1 ? "" : "s"}`] : []);
+  const parts = [...n(counted.length - runs - lifts - others, "ride"), ...n(runs, "run"), ...n(lifts, "lift"), ...n(others, "other workout")];
+  if (!parts.length) return "0 rides";
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 }
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();

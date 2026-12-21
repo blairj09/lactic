@@ -1,29 +1,44 @@
 "use client";
 
-// The sessions beside a day's ride (engine/extras.ts): a short list in a Plan day, cards on Today with
+// The sessions beside a day's ride (engine/extras.ts), runs among them: a short list in a Plan day, cards on Today with
 // Log it and Do it in Fitness+, and the form that adds one. Numbers come from the engine.
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { EXTRA_KINDS, EXTRA_LABELS, EXTRA_WARNINGS, DEFAULT_EFFORT, type ExtraKind, type ExtraVia } from "@/lib/engine/extras";
+import { RUN_LIBRARY, runSeconds, runTargetLabel } from "@/lib/engine/run-workouts";
 import type { DayExtra } from "@/lib/extras-data";
 import { addExtra, logExtra, removeExtra } from "@/app/plan/extra-actions";
 import type { ActionResult } from "@/app/actions";
 import { Result, Segmented, button, input } from "./ui";
 import Select from "./select";
+import RunProfile from "./run-profile";
+import WatchRunNote from "~/phone/watch-run-note";
 
-const title = (e: Pick<DayExtra, "kind" | "minutes" | "via">) => `${e.via === "fitness_plus" ? "Fitness+ " : ""}${EXTRA_LABELS[e.kind]} ${e.minutes} min`;
+const title = (e: Pick<DayExtra, "kind" | "minutes" | "via" | "run">) => e.run ? `${e.run.name} ${e.minutes} min` : `${e.via === "fitness_plus" ? "Fitness+ " : ""}${EXTRA_LABELS[e.kind]} ${e.minutes} min`;
 
 /** The Fitness app on an iPhone; elsewhere there's nothing to open. */
 const FITNESS_URL = "fitnessapp://";
 const onIphone = () => typeof navigator !== "undefined" && /iPhone|iPad/.test(navigator.userAgent);
 
 /** A Plan day's extras, one line each under its ride. */
-export function ExtraLines({ extras }: { extras: DayExtra[] }) {
+export function ExtraLines({ extras, runThreshold }: { extras: DayExtra[]; runThreshold: number | null }) {
   if (!extras.length) return null;
   return (
     <div className="space-y-0.5 text-xs">
-      {extras.map((e) => (
+      {extras.map((e) => e.kind === "run" ? (
+        <div key={e.id} className="rounded-md bg-pill-positive px-2 py-1.5" title={e.warning ? EXTRA_WARNINGS[e.warning] : undefined}>
+          <div className="font-medium">
+            {e.run?.name ?? "Run"}
+            {e.warning && <span className="text-warning"> · !</span>}
+          </div>
+          <div className="num text-muted">
+            {e.minutes} min{e.run && ` · ${runTargetLabel(e.run, runThreshold)}`}
+          </div>
+          {e.done && <div className="font-medium text-positive">✓ Done</div>}
+        </div>
+      ) : (
         <div key={e.id} className={e.done ? "text-muted line-through decoration-1" : ""} title={e.warning ? EXTRA_WARNINGS[e.warning] : undefined}>
           <span className="text-faint">{e.position === "before" ? "first " : "then "}</span>
           <span className="font-medium">{title(e)}</span>
@@ -35,17 +50,17 @@ export function ExtraLines({ extras }: { extras: DayExtra[] }) {
 }
 
 /** Today's extras as cards: what to do, and Log it or Do it in Fitness+. */
-export function ExtraCards({ extras, today }: { extras: DayExtra[]; today: string }) {
+export function ExtraCards({ extras, today, runThreshold }: { extras: DayExtra[]; today: string; runThreshold: number | null }) {
   return (
     <>
       {extras.map((e) => (
-        <ExtraCard key={e.id} extra={e} today={today} />
+        <ExtraCard key={e.id} extra={e} today={today} runThreshold={runThreshold} />
       ))}
     </>
   );
 }
 
-function ExtraCard({ extra, today }: { extra: DayExtra; today: string }) {
+function ExtraCard({ extra, today, runThreshold }: { extra: DayExtra; today: string; runThreshold: number | null }) {
   const router = useRouter();
   const [logging, setLogging] = useState(false);
   const [minutes, setMinutes] = useState(extra.minutes);
@@ -68,14 +83,31 @@ function ExtraCard({ extra, today }: { extra: DayExtra; today: string }) {
           {title(extra)}
         </h2>
         <span className="num text-sm text-muted">
-          effort {extra.effort} · ~{Math.round(extra.stress)} TSS
+          {extra.run ? runTargetLabel(extra.run, runThreshold) : `effort ${extra.effort}`} · ~{Math.round(extra.stress)} TSS
         </span>
       </div>
+      {extra.run && (
+        <>
+          <p className="text-sm text-muted">{extra.run.about}</p>
+          <RunProfile run={extra.run} thresholdHr={runThreshold} />
+        </>
+      )}
       {extra.done ? (
-        <p className="text-sm text-positive">Done</p>
+        <p className="text-sm text-positive">
+          Done
+          {extra.run && extra.activityId && (
+            <>
+              {" · "}
+              <Link href={`/rides/${extra.activityId}`} className="text-ink underline underline-offset-4">
+                See the run
+              </Link>
+            </>
+          )}
+        </p>
       ) : (
         <>
           {extra.warning && <p className="text-sm text-warning">{EXTRA_WARNINGS[extra.warning]}</p>}
+          {extra.run && <WatchRunNote id={extra.id} hasThreshold={runThreshold !== null} />}
           {logging ? (
             <div className="space-y-3">
               <label className="flex items-center gap-2 text-sm">
@@ -133,10 +165,12 @@ function ExtraCard({ extra, today }: { extra: DayExtra; today: string }) {
 }
 
 /** The day editor's list of extras with Remove, and the form to add one. */
-export function ExtrasEditor({ date, extras }: { date: string; extras: DayExtra[] }) {
+export function ExtrasEditor({ date, extras, runThreshold }: { date: string; extras: DayExtra[]; runThreshold: number | null }) {
   const router = useRouter();
   const [kind, setKind] = useState<ExtraKind>("strength");
   const [minutes, setMinutes] = useState(40);
+  const [runId, setRunId] = useState("easy-40");
+  const selected = kind === "run" ? RUN_LIBRARY.find((r) => r.id === runId) : undefined;
   const [via, setVia] = useState<ExtraVia>("lactic");
   const [position, setPosition] = useState<"before" | "after">("after");
   const [pending, start] = useTransition();
@@ -175,17 +209,38 @@ export function ExtrasEditor({ date, extras }: { date: string; extras: DayExtra[
             </option>
           ))}
         </Select>
+        {kind === "run" ? (
+          <Select aria-label="Run" value={runId} onChange={setRunId} className={`${input} h-8 px-2`}>
+            {RUN_LIBRARY.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} ({Math.round(runSeconds(r) / 60)} min)
+              </option>
+            ))}
+          </Select>
+        ) : (
+        <>
         <label className="flex items-center gap-1.5 text-sm">
           <input type="number" min={5} max={240} value={minutes} onChange={(ev) => setMinutes(Number(ev.target.value))} className={`${input} h-8 w-16 px-2`} aria-label="Minutes" />
           min
         </label>
         <Segmented label="Where" value={via} onChange={setVia} options={[{ value: "lactic", label: "Lactic" }, { value: "fitness_plus", label: "Fitness+" }]} />
+        </>
+        )}
         <Segmented label="When" value={position} onChange={setPosition} options={[{ value: "before", label: "Before ride" }, { value: "after", label: "After ride" }]} />
-        <button type="button" className={button.small} disabled={pending} onClick={() => run(() => addExtra({ date, kind, minutes, via, position }))}>
+        <button type="button" className={button.small} disabled={pending} onClick={() => run(() => addExtra({ date, kind, minutes, via, position, run: kind === "run" ? runId : undefined }))}>
           Add
         </button>
       </div>
-      <p className="text-xs text-muted">Planned at effort {DEFAULT_EFFORT[kind]} of 10. Strength before a key ride or an A race gets a warning.</p>
+      {selected ? (
+        <div className="space-y-2">
+          <p className="text-sm text-muted">
+            {selected.about} <span className="num">{runTargetLabel(selected, runThreshold)}</span>
+          </p>
+          <RunProfile run={selected} thresholdHr={runThreshold} />
+        </div>
+      ) : (
+        <p className="text-xs text-muted">Planned at effort {DEFAULT_EFFORT[kind]} of 10. Strength before a key ride or an A race gets a warning.</p>
+      )}
       {result && <Result ok={result.ok}>{result.message}</Result>}
     </div>
   );

@@ -47,6 +47,7 @@ export const COACH_MODE_LABELS: Record<CoachMode, string> = { builtin: "the buil
 export const PROFILE_NUMBERS = {
   ftp_watts: { label: "FTP", unit: "W", min: 50, max: 700, step: 1 },
   threshold_hr: { label: "Threshold heart rate", unit: "bpm", min: 80, max: 230, step: 1 },
+  run_threshold_hr: { label: "Running threshold heart rate", unit: "bpm", min: 80, max: 230, step: 1 },
   max_hr: { label: "Max heart rate", unit: "bpm", min: 100, max: 240, step: 1 },
   weight_kg: { label: "Weight", unit: "kg", min: 30, max: 200, step: 0.1 },
   height_cm: { label: "Height", unit: "cm", min: 100, max: 250, step: 0.5 },

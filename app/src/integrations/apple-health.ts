@@ -6,6 +6,8 @@
 // by the same engine code.
 
 import { autoExportSamples, columnDaySamples, columnSamples, cutShortNight, healthDays, healthNights, healthWeighIns } from "@/lib/engine/health-import";
+import { storeRides } from "@/lib/activities";
+import { healthRuns } from "@/lib/engine/runs";
 import { createClient } from "~/db/supabase-client";
 import { invoke, isDesktop, isPhone, os } from "~/platform/native";
 import { getSetting, setSetting } from "~/settings/store";
@@ -13,7 +15,7 @@ import { revalidatePath } from "~/shims/next-cache";
 import { provideRecoverySetup } from "@/lib/recovery-source";
 import { registerJob } from "./background";
 
-export const SOURCE = "apple_health";
+export const SOURCE = "apple_health" as const;
 const FOLDER_SETTING = "health.folder";
 /** The source picked in Sleep and recovery setup: "apple", or "watch" / "android" (both through intervals.icu). */
 export const SOURCE_SETTING = "health.source";
@@ -95,6 +97,8 @@ export interface IngestResult {
   latest: string | null;
   /** Weigh-ins from other scales and apps in Health, newly added. */
   weighIns?: number;
+  /** Runs newly added or changed. */
+  runs?: number;
 }
 
 const num = (v: unknown, lo: number, hi: number) => {
@@ -189,7 +193,45 @@ export async function ingestHealth(body: Record<string, unknown>): Promise<Inges
   }
 
   out.weighIns = await ingestWeighIns(body);
+  // Only where Health was read: the computer gets the phone's runs as rows in the sync, and saving
+  // them here too would give each run two ids.
+  if (isPhone()) out.runs = await ingestRuns(body);
   return out;
+}
+
+/** Runs from the phone's workouts. One already stored the same is left alone, so a read every few minutes doesn't re-sync it. */
+export async function ingestRuns(body: Record<string, unknown>): Promise<number> {
+  const runs = healthRuns(body);
+  if (!runs.length) return 0;
+  const supabase = createClient();
+  const { data: existing, error } = await supabase
+    .from("activities")
+    .select("external_id, duration_seconds, distance_meters, average_hr")
+    .eq("source", SOURCE)
+    .in("external_id", runs.map((r) => r.id));
+  if (error) throw new Error(error.message);
+  const stored = new Map(((existing ?? []) as { external_id: string; duration_seconds: number; distance_meters: number | null; average_hr: number | null }[]).map((r) => [r.external_id, r]));
+  const near = (a: number | null, b: number | null, by: number) => (a === null || b === null ? a === b : Math.abs(Number(a) - Number(b)) <= by);
+  const fresh = runs.filter((r) => {
+    const was = stored.get(r.id);
+    return !was || was.duration_seconds !== r.summary.durationSeconds || !near(was.distance_meters, r.distanceMeters, 1) || !near(was.average_hr, r.summary.averageHeartRate, 0.5);
+  });
+  if (!fresh.length) return 0;
+  const { saved } = await storeRides(
+    supabase,
+    fresh.map((r) => ({
+      source: SOURCE,
+      externalId: r.id,
+      sport: "run",
+      name: r.name,
+      startedAt: r.startedAt,
+      distanceMeters: r.distanceMeters,
+      summary: r.summary,
+      details: r.details,
+      ...(r.stream ? { stream: { step: r.stream.step, watts: null, cadence: null, target: null, heartRate: r.stream.heartRate, speed: r.stream.speed } } : {}),
+    })),
+  );
+  return saved;
 }
 
 /** A weigh-in already in Lactic this close to one from Health is the same one (a scale that writes to both). */

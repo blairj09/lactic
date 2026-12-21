@@ -6,7 +6,7 @@ import { courseProfile } from "./engine/course/profile";
 import { targetPlan } from "./engine/course/target";
 import { courseDemands } from "./engine/course/shape";
 import { experiments } from "./experiments";
-import { loadAthlete, loadRides, type Athlete, type StoredRide } from "./activities";
+import { loadActivities, loadAthlete, onlyRides, onlyRuns, type Athlete, type StoredRide } from "./activities";
 import { dailyStress, localDate } from "./engine/activity";
 import { DIFFICULTIES, type Difficulty } from "./engine/feedback";
 import { loadFavorites } from "./favorites";
@@ -80,6 +80,8 @@ export interface TrainingState {
   athlete: Athlete;
   today: string;
   rides: StoredRide[];
+  /** Runs, newest first. They count toward fitness and fatigue, not toward the plan's rides. */
+  runs: StoredRide[];
   /** Fitness series through today. */
   series: FitnessDay[];
   /** Coming into today. */
@@ -229,13 +231,13 @@ function validSession(value: unknown): StoredFeedback["session"] {
 export async function loadTrainingState(supabase: Supabase): Promise<TrainingState> {
   // Every query is one round trip to the database, so they all go out together: those that don't need the athlete's
   // time zone start before it's known, and recovery reads its rows while the day's exertion loads.
-  const early = Promise.all([loadRides(supabase), loadGoals(supabase), loadPlans(supabase), loadBreaks(supabase), loadFeedbackRows(supabase), experiments().course_prep ? loadCourseSummaries(supabase) : null]);
+  const early = Promise.all([loadActivities(supabase), loadGoals(supabase), loadPlans(supabase), loadBreaks(supabase), loadFeedbackRows(supabase), experiments().course_prep ? loadCourseSummaries(supabase) : null]);
   early.catch(() => {}); // Reported by the await below; this keeps a failure while the athlete loads from going unhandled.
   const athlete = await loadAthlete(supabase);
   const tz = athlete.timezone;
   const today = localDate(new Date(), tz);
   const daytime = loadDaytime(supabase, athlete, today).catch((e) => (console.error(e), null));
-  const [[rides, eventGoals, plans, breaks, feedbackRows, courses], recovery, daytimeData, allDays, picks, outdoor, keptRow, favorites, customWorkouts] = await Promise.all([
+  const [[activities, eventGoals, plans, breaks, feedbackRows, courses], recovery, daytimeData, allDays, picks, outdoor, keptRow, favorites, customWorkouts] = await Promise.all([
     early,
     // Riders who don't track recovery get none, even if some sleep data arrived (intervals.icu wellness), so neither
     // Today's options nor the coach go by a score they never see.
@@ -249,6 +251,7 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
     loadFavorites(supabase).catch((e) => (console.error(e), [] as string[])),
     loadCustomWorkouts(supabase).catch((e) => (console.error(e), [] as CustomWorkout[])),
   ]);
+  const rides = onlyRides(activities);
   const favoriteWorkouts = resolveFavorites(favorites, customWorkouts);
   // Events with a course file carry what the course asks of you, so the plan can train for it (course/shape.ts).
   // A target finish time carries the FTP it takes on the course, so the plan can build toward it (course/target.ts).
@@ -276,8 +279,9 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
   const rideLinks = linksFrom(storedDays);
   const countsOn = (r: StoredRide) => rideLinks.get(r.id) ?? localDate(r.startedAt, tz);
 
-  const firstDay = rides.length ? localDate(rides[rides.length - 1].startedAt, tz) : today;
-  const series = fitnessSeries(dailyStress(rides, tz), firstDay < today ? firstDay : addDays(today, -1), today);
+  // Every sport counts toward fitness and fatigue; levels, days ridden and the rest are about rides.
+  const firstDay = activities.length ? localDate(activities[activities.length - 1].startedAt, tz) : today;
+  const series = fitnessSeries(dailyStress(activities, tz), firstDay < today ? firstDay : addDays(today, -1), today);
   const yesterday = series.find((d) => d.date === addDays(today, -1)) ?? { fitness: 0, fatigue: 0 };
   const form = yesterday.fitness - yesterday.fatigue;
 
@@ -368,6 +372,7 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
     athlete,
     today,
     rides,
+    runs: onlyRuns(activities),
     series,
     fitness: yesterday.fitness,
     fatigue: yesterday.fatigue,

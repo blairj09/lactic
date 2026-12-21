@@ -20,6 +20,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   karoo_fit: "Karoo file",
   fit: "FIT file",
   health: "Health",
+  apple_health: "Apple Health",
   intervals: "intervals.icu",
 };
 

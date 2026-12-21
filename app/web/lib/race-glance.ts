@@ -102,6 +102,7 @@ async function loadHistory(supabase: Supabase, ride: StoredRide, athlete: Athlet
     supabase
       .from("activities")
       .select("id, name, started_at, duration_seconds, distance_meters, average_power, normalized_power, average_hr, power_curve")
+      .eq("sport", "ride")
       .lt("started_at", ride.startedAt.toISOString())
       .gte("distance_meters", ride.distanceMeters * (1 - LENGTH_SLACK))
       .lte("distance_meters", ride.distanceMeters * (1 + LENGTH_SLACK))
