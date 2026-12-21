@@ -7,7 +7,8 @@ import { layoutDevice, loadLayout, saveLayout } from "@/lib/layout-data";
 import { parseLayout } from "@/lib/sdk/layout";
 import { createClient } from "@/lib/supabase/server";
 import { recordChange } from "~/history/changes";
-import { addRoute, readRouteFile, removeRoute } from "@/lib/routes";
+import { addRoute, readRouteFile, removeRoute, saveDrawnRoute } from "@/lib/routes";
+import { drawingTrack, readDrawing } from "@/lib/engine/course/draw";
 
 export type SaveWorkoutResult = { ok: true; id: string; message: string } | { ok: false; message: string };
 
@@ -133,5 +134,27 @@ export async function deleteRoute(id: string, name?: string): Promise<{ ok: bool
     return { ok: true, message: "Route removed." };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * Keeps a route drawn in Lactic (or saves changes to one, with its id) as one of the rider's routes,
+ * on this device and every paired one. Heights are by point of the drawing's line, when known.
+ */
+export async function saveDrawing(input: { id?: string; name: string; drawing: unknown; heights?: number[] | null }): Promise<AddRouteResult> {
+  try {
+    const drawing = readDrawing(input.drawing);
+    if (!drawing || drawing.points.length < 2) throw new Error("A route needs a start and a finish.");
+    if (input.id && !UUID.test(input.id)) throw new Error("Which route?");
+    const name = input.name.trim().slice(0, 120) || "My route";
+    const track = drawingTrack(drawing, name, input.heights ?? undefined);
+    if (input.heights && input.heights.length !== track.points.length) track.points.forEach((p) => (p.ele = null));
+    const id = await recordChange({ toast: true, title: input.id ? `Saved ${name}` : `Added ${name} to your routes` }, async () =>
+      saveDrawnRoute(await createClient(), { id: input.id, name, drawing, track }),
+    );
+    revalidatePath("/ride");
+    return { ok: true, id, name };
+  } catch (e) {
+    return { ok: false, message: `Couldn't save that route: ${e instanceof Error ? e.message : String(e)}` };
   }
 }

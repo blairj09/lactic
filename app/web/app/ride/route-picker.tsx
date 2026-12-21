@@ -17,6 +17,8 @@ export interface RouteChoice {
   name: string;
   /** Event course, one of the rider's own routes (a course file they added) or a made-up road. */
   kind: "event" | "saved" | "made-up";
+  /** One of the rider's own routes drawn in Lactic, so it can be edited. */
+  drawn?: boolean;
   course: RouteCourse;
 }
 
@@ -141,7 +143,7 @@ export default function RoutePicker({
                 <input type="radio" name="route" className={tick} checked={r.id === route.id} onChange={() => onRoute(r.id)} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px]">{r.name}</span>
-                  <span className="block text-xs text-muted">{r.kind === "event" ? "Event course" : r.kind === "saved" ? "Your route" : "Made up · no map"}</span>
+                  <span className="block text-xs text-muted">{r.kind === "event" ? "Event course" : r.drawn ? "Drawn route" : r.kind === "saved" ? "Your route" : "Made up · no map"}</span>
                 </span>
                 <Sparkline course={r.course} className="hidden h-7 w-40 sm:block" />
                 <span className="num text-right text-sm text-muted sm:w-32">
@@ -155,7 +157,7 @@ export default function RoutePicker({
             return (
               <li key={r.id}>
                 {saved ? (
-                  <SwipeToRemove name={r.name} onRemove={saved}>
+                  <SwipeToRemove name={r.name} onRemove={saved} edit={r.drawn ? `/ride/draw?id=${r.id.slice("saved:".length)}` : undefined}>
                     {label}
                   </SwipeToRemove>
                 ) : (
@@ -165,6 +167,10 @@ export default function RoutePicker({
             );
           })}
         </ul>
+        <div className="flex flex-wrap items-center gap-x-6">
+        <Link href="/ride/draw" className="inline-flex h-9 items-center text-sm text-accent underline-offset-4 hover:underline">
+          Draw a route
+        </Link>
         <label className={`inline-flex h-9 items-center text-sm text-accent underline-offset-4 ${adding ? "opacity-60" : "cursor-pointer hover:underline"}`}>
           {adding ? "Adding route…" : "Add a GPX, TCX or FIT file"}
           <input
@@ -180,7 +186,8 @@ export default function RoutePicker({
             }}
           />
         </label>
-        {routes.some((r) => r.kind === "saved") && <p className="text-xs text-muted">{isPhone() ? "Swipe a route left to remove it." : "Routes you add are kept here and on your phone."}</p>}
+        </div>
+        {routes.some((r) => r.kind === "saved") && <p className="text-xs text-muted">{isPhone() ? "Swipe a route left to edit or remove it." : "Routes you add are kept on this computer and your phone."}</p>}
       </div>
 
       <div className="space-y-2">
@@ -384,14 +391,19 @@ function PartsProfile({ course, parts, climbs, units, onDrag }: { course: RouteC
  * One of the rider's own routes: on a phone a swipe left shows Remove; elsewhere a remove button
  * shows on the row.
  */
-function SwipeToRemove({ name, onRemove, children }: { name: string; onRemove: () => void; children: ReactNode }) {
-  const OPEN = 88;
+function SwipeToRemove({ name, onRemove, edit, children }: { name: string; onRemove: () => void; /** Where Edit goes, for a drawn route. */ edit?: string; children: ReactNode }) {
+  const OPEN = edit ? 176 : 88;
   const [x, setX] = useState(0);
   const start = useRef<{ x: number; y: number; from: number; sideways: boolean | null } | null>(null);
   if (!isPhone()) {
     return (
       <div className="group flex items-stretch">
         <div className="min-w-0 flex-1">{children}</div>
+        {edit && (
+          <Link href={edit} aria-label={`Edit ${name}`} className="flex shrink-0 items-center px-2 text-sm text-accent underline-offset-4 hover:underline">
+            Edit
+          </Link>
+        )}
         <button
           type="button"
           aria-label={`Remove ${name}`}
@@ -424,19 +436,25 @@ function SwipeToRemove({ name, onRemove, children }: { name: string; onRemove: (
         start.current = null;
       }}
     >
-      <button
-        type="button"
-        aria-label={`Remove ${name}`}
-        tabIndex={x === 0 ? -1 : 0}
-        onClick={() => {
-          setX(0);
-          onRemove();
-        }}
-        className="absolute inset-y-0 right-0 flex items-center justify-center bg-negative text-sm font-medium text-white"
-        style={{ width: OPEN }}
-      >
-        Remove
-      </button>
+      <div className="absolute inset-y-0 right-0 flex" style={{ width: OPEN }}>
+        {edit && (
+          <Link href={edit} tabIndex={x === 0 ? -1 : 0} aria-label={`Edit ${name}`} className="flex flex-1 items-center justify-center bg-accent text-sm font-medium text-white">
+            Edit
+          </Link>
+        )}
+        <button
+          type="button"
+          aria-label={`Remove ${name}`}
+          tabIndex={x === 0 ? -1 : 0}
+          onClick={() => {
+            setX(0);
+            onRemove();
+          }}
+          className="flex flex-1 items-center justify-center bg-negative text-sm font-medium text-white"
+        >
+          Remove
+        </button>
+      </div>
       <div className="relative bg-surface transition-transform duration-150" style={{ transform: `translateX(${x}px)` }}>
         {children}
       </div>
