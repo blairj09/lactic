@@ -59,7 +59,7 @@ function Proposal({ card, host }: { card: ProposalCard; host: Host }) {
     setBusy(action);
     setMessage(null);
     try {
-      const r = await host.callTool(CARD_ACTION_TOOL, { action, proposal_id: card.id });
+      const r = await host.callTool(CARD_ACTION_TOOL, { action, proposal_id: card.id, code: card.code });
       const s = r.structuredContent?.status;
       if (s === "applied" || s === "dismissed" || s === "pending") setStatus(s);
       setMessage({ ok: !r.isError, text: textOf(r) || (r.isError ? "Lactic couldn't do that." : "Done.") });

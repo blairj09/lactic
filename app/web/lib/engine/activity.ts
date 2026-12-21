@@ -143,10 +143,18 @@ export function ftpOn(date: string, history: FtpChange[], fallback: number | nul
   return current ?? sorted[0]?.watts ?? fallback;
 }
 
+/** One date formatter per time zone: making one costs far more than using it, and every ride's date needs one. */
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+
 /** Calendar day (YYYY-MM-DD) of an instant in the given IANA time zone. */
 export function localDate(instant: Date, timeZone: string): string {
-  // en-CA formats as YYYY-MM-DD.
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(instant);
+  let format = dayFormats.get(timeZone);
+  if (!format) {
+    // en-CA formats as YYYY-MM-DD.
+    format = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    dayFormats.set(timeZone, format);
+  }
+  return format.format(instant);
 }
 
 /** Sums each day's training stress, by local calendar day, for the fitness chart. */

@@ -34,6 +34,8 @@ const STAMPS: &str = "~at";
 /// Inside the bundle: the site the AI key was saved for, when it isn't one of the built-in
 /// providers (a custom provider), so net.rs only ever sends the key there. See `authorize`.
 const HOSTS: &str = "~host";
+/// Inside the bundle: an earlier bundle that couldn't be read, kept so saving a key never throws it away.
+const ASIDE: &str = "~unreadable";
 /// The key names the web layer may save, and the ones it may delete or ask about. Everything
 /// else in the bundle (a phone's pairing key, bookkeeping) is Rust's alone.
 const WEB_SAVES: &[&str] = &["ai", "intervals"];
@@ -52,6 +54,26 @@ enum Loaded {
     /// The keychain refused (locked, or the rider chose Deny). Not asked again this run unless a
     /// key is saved, so a "Deny" doesn't turn into a stream of prompts.
     Refused,
+    /// The keychain answered, but with something that isn't Lactic's keys (this text). Left as it
+    /// is until the rider saves a key, which starts a new bundle with the old text kept inside.
+    Unreadable(String),
+}
+
+/// Why the keychain gave no keys.
+enum Unopened {
+    Refused,
+    Unreadable(String),
+}
+
+/// How hard to try for the keys: see `Secrets::with_all`.
+#[derive(Clone, Copy, PartialEq)]
+enum Ask {
+    /// Only what's already known, or a first read.
+    Quiet,
+    /// Ask a keychain that refused earlier again.
+    Again,
+    /// The same, and if what's saved can't be read, start again (keeping it aside).
+    ToSave,
 }
 
 pub struct Secrets {
@@ -77,10 +99,12 @@ impl Secrets {
     }
 
     fn read_fallback(&self) -> HashMap<String, String> {
-        std::fs::read_to_string(&self.fallback)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+        let Ok(text) = std::fs::read_to_string(&self.fallback) else { return HashMap::new() };
+        serde_json::from_str(&text).unwrap_or_else(|_| {
+            // Not something Lactic can read: move it aside, so the next save doesn't replace it.
+            let _ = std::fs::rename(&self.fallback, self.fallback.with_extension("json.unreadable"));
+            HashMap::new()
+        })
     }
 
     fn write_fallback(&self, all: &HashMap<String, String>) -> Result<(), String> {
@@ -98,25 +122,29 @@ impl Secrets {
         Ok(())
     }
 
+    fn parse(text: String) -> Result<Option<HashMap<String, String>>, Unopened> {
+        serde_json::from_str(&text).map(Some).map_err(|_| Unopened::Unreadable(text))
+    }
+
     /// Reads the one keychain item. Ok(None) when there is no keychain or no item yet.
     #[cfg(target_os = "android")]
-    fn read_keychain() -> Result<Option<HashMap<String, String>>, ()> {
+    fn read_keychain() -> Result<Option<HashMap<String, String>>, Unopened> {
         match tauri_plugin_lactic_phone::keys_read() {
-            Ok(Some(text)) => Ok(Some(serde_json::from_str(&text).unwrap_or_default())),
+            Ok(Some(text)) => Self::parse(text),
             Ok(None) => Ok(None),
             // The Keystore couldn't answer: like a locked Mac keychain, say so rather than lose the keys.
-            Err(_) => Err(()),
+            Err(_) => Err(Unopened::Refused),
         }
     }
 
     #[cfg(not(target_os = "android"))]
-    fn read_keychain() -> Result<Option<HashMap<String, String>>, ()> {
+    fn read_keychain() -> Result<Option<HashMap<String, String>>, Unopened> {
         let Some(e) = entry(BUNDLE) else { return Ok(None) };
         match e.get_password() {
-            Ok(text) => Ok(Some(serde_json::from_str(&text).unwrap_or_default())),
+            Ok(text) => Self::parse(text),
             Err(keyring::Error::NoEntry) => Ok(None),
             // A Mac keychain that is locked or was refused: say so rather than lose the keys.
-            Err(_) if cfg!(target_os = "macos") => Err(()),
+            Err(_) if cfg!(target_os = "macos") => Err(Unopened::Refused),
             // No usable keychain (some Linux setups): the file stands in.
             Err(_) => Ok(None),
         }
@@ -156,12 +184,12 @@ impl Secrets {
     }
 
     /// Every saved key, reading the keychain the first time only. The lock is held while reading
-    /// so two requests at once can't each raise a prompt.
-    fn with_all<T>(&self, retry_refused: bool, f: impl FnOnce(&mut HashMap<String, String>) -> T) -> Option<T> {
+    /// so two requests at once can't each raise a prompt. None when they couldn't be read.
+    fn with_all<T>(&self, ask: Ask, f: impl FnOnce(&mut HashMap<String, String>) -> T) -> Option<T> {
         let mut state = self.state.lock().ok()?;
         let reload = match &*state {
             Loaded::No => true,
-            Loaded::Refused => retry_refused,
+            Loaded::Refused | Loaded::Unreadable(_) => ask != Ask::Quiet,
             Loaded::Yes(_) => false,
         };
         if reload {
@@ -186,8 +214,14 @@ impl Secrets {
                     }
                     Loaded::Yes(all)
                 }
-                Err(()) => Loaded::Refused,
+                Err(Unopened::Refused) => Loaded::Refused,
+                Err(Unopened::Unreadable(text)) => Loaded::Unreadable(text),
             };
+        }
+        if ask == Ask::ToSave {
+            if let Loaded::Unreadable(text) = &*state {
+                *state = Loaded::Yes(HashMap::from([(ASIDE.to_string(), text.clone())]));
+            }
         }
         match &mut *state {
             Loaded::Yes(all) => Some(f(all)),
@@ -196,7 +230,7 @@ impl Secrets {
     }
 
     pub fn get(&self, name: &str) -> Option<String> {
-        self.with_all(false, |all| all.get(name).cloned()).flatten()
+        self.with_all(Ask::Quiet, |all| all.get(name).cloned()).flatten()
     }
 
     fn save(&self, all: &HashMap<String, String>) -> Result<(), String> {
@@ -208,7 +242,7 @@ impl Secrets {
     }
 
     pub fn set(&self, name: &str, value: &str) -> Result<(), String> {
-        self.with_all(true, |all| {
+        self.with_all(Ask::ToSave, |all| {
             all.insert(name.to_string(), value.to_string());
             stamp(all, name, now_ms());
             self.save(all)
@@ -218,7 +252,7 @@ impl Secrets {
 
     /// Saves the AI key together with the site it's for (None: one of the built-in providers).
     pub fn set_for_host(&self, name: &str, value: &str, host: Option<&str>) -> Result<(), String> {
-        self.with_all(true, |all| {
+        self.with_all(Ask::ToSave, |all| {
             all.insert(name.to_string(), value.to_string());
             stamp(all, name, now_ms());
             bind(all, name, Some(host.unwrap_or("")));
@@ -249,7 +283,7 @@ impl Secrets {
                 if local || AI_HOSTS.contains(&host.as_str()) {
                     return Ok(());
                 }
-                self.with_all(false, |all| match bound(all, name) {
+                self.with_all(Ask::Quiet, |all| match bound(all, name) {
                     Some(saved) if saved == host => Ok(()),
                     Some(_) => Err(refused()),
                     // A key saved before keys were tied to a site: the first site it's used with is it.
@@ -266,7 +300,7 @@ impl Secrets {
     }
 
     pub fn delete(&self, name: &str) -> Result<(), String> {
-        self.with_all(true, |all| {
+        self.with_all(Ask::Again, |all| {
             let had = all.remove(name).is_some();
             bind(all, name, None);
             if SYNCED.contains(&name) {
@@ -284,13 +318,13 @@ impl Secrets {
 
     /// Each synced key's stamp and whether it's saved here. None when the keychain refused.
     pub fn states(&self) -> Option<HashMap<String, KeyState>> {
-        self.with_all(false, |all| states_of(all))
+        self.with_all(Ask::Quiet, |all| states_of(all))
     }
 
     /// The computer, before answering a phone: keys saved before stamps existed get one now, so
     /// the phone takes the computer's copy (the computer is the source of truth).
     pub fn stamp_unstamped(&self) -> Result<(), String> {
-        self.with_all(false, |all| {
+        self.with_all(Ask::Quiet, |all| {
             let now = now_ms();
             let mut changed = false;
             for name in SYNCED {
@@ -306,7 +340,7 @@ impl Secrets {
 
     /// The saved value (or its deletion) of these synced keys, with their stamps.
     pub fn values(&self, names: &[String]) -> Option<HashMap<String, KeyValue>> {
-        self.with_all(false, |all| {
+        self.with_all(Ask::Quiet, |all| {
             names
                 .iter()
                 .filter(|n| SYNCED.contains(&n.as_str()))
@@ -321,7 +355,7 @@ impl Secrets {
         if incoming.is_empty() {
             return Ok(0);
         }
-        self.with_all(true, |all| {
+        self.with_all(Ask::Again, |all| {
             let mut n = 0;
             for (name, kv) in incoming {
                 if !SYNCED.contains(&name.as_str()) {
@@ -346,7 +380,7 @@ impl Secrets {
     }
 }
 
-const REFUSED: &str = "Couldn't open the keychain. Unlock it, choose Allow, and try again.";
+const REFUSED: &str = "Couldn't open the saved keys. Unlock the keychain, choose Allow, and try again.";
 
 fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
@@ -465,7 +499,7 @@ pub fn secret_rebind(app: tauri::AppHandle, secrets: State<Secrets>, name: Strin
     if name != "ai" {
         return Err("Not a key name".into());
     }
-    let current = secrets.with_all(false, |all| all.contains_key("ai").then(|| bound(all, "ai"))).flatten();
+    let current = secrets.with_all(Ask::Quiet, |all| all.contains_key("ai").then(|| bound(all, "ai"))).flatten();
     let Some(current) = current else { return Ok(true) }; // No key saved: nothing to send anywhere.
     if host.is_empty() || is_local_host(&host) || AI_HOSTS.contains(&host.as_str()) || current.as_deref() == Some(host.as_str()) {
         return Ok(true);
@@ -480,7 +514,7 @@ pub fn secret_rebind(app: tauri::AppHandle, secrets: State<Secrets>, name: Strin
         return Ok(false);
     }
     secrets
-        .with_all(true, |all| {
+        .with_all(Ask::Again, |all| {
             bind(all, "ai", Some(&host));
             secrets.save(all)
         })
@@ -583,6 +617,32 @@ mod tests {
         assert!(s.authorize("phone:abc", "https://intervals.icu/").is_err());
         assert!(s.authorize("strava.refresh", "https://www.strava.com/").is_err());
         assert!(s.authorize(HOSTS, "https://intervals.icu/").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn keys_that_cant_be_read_are_never_taken_for_none() {
+        assert!(matches!(Secrets::parse("{\"ai\":\"sk-1\"}".into()), Ok(Some(all)) if all["ai"] == "sk-1"));
+        for bad in ["", "{\"ai\":\"sk-1", "{\"ai\":1}"] {
+            assert!(matches!(Secrets::parse(bad.into()), Err(Unopened::Unreadable(text)) if text == bad));
+        }
+
+        // Reading says it couldn't, rather than that no key is saved, and changes nothing.
+        let s = Secrets::new(std::env::temp_dir().join(format!("lactic-unreadable-{}", std::process::id())));
+        *s.state.lock().unwrap() = Loaded::Unreadable("{\"ai\":\"sk-1".into());
+        assert!(s.get("ai").is_none());
+        assert!(s.states().is_none());
+        assert!(matches!(&*s.state.lock().unwrap(), Loaded::Unreadable(_)));
+    }
+
+    #[test]
+    fn a_broken_key_file_is_moved_aside() {
+        let dir = std::env::temp_dir().join(format!("lactic-broken-file-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("secrets.json"), "{\"ai\":\"sk-1").unwrap();
+        assert!(Secrets::new(dir.clone()).read_fallback().is_empty());
+        assert!(!dir.join("secrets.json").exists());
+        assert_eq!(std::fs::read_to_string(dir.join("secrets.json.unreadable")).unwrap(), "{\"ai\":\"sk-1");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

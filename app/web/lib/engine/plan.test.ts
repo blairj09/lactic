@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkin } from "./checkin";
+import { localDate } from "./activity";
 import { applyOutcomes, bestPowerAt, seedLevels } from "./levels";
 import { buildSession, openers, STARTING_LEVELS, type Session } from "./library";
 import { buildPlan, eventStress, phaseLengths, specialtyZones, weekStart, type Availability, type Break, type Goal, type PlanFrame } from "./plan";
@@ -178,6 +179,9 @@ describe("progression levels", () => {
     const strong = seedLevels(curve(1.05), ftp, 3 * 3600);
     expect(strong.threshold).toBeGreaterThan(weak.threshold);
     expect(strong.endurance).toBeGreaterThan(weak.endurance);
+    // Asked again, with the work intervals remembered, the answer is the same.
+    expect(seedLevels(curve(0.9), ftp, 3600)).toEqual(weak);
+    expect(seedLevels(curve(1.05), ftp, 3 * 3600)).toEqual(strong);
   });
 
   it("finishing raises the level, bailing lowers it", () => {
@@ -430,5 +434,17 @@ describe("event details", () => {
     const longest = (g: Goal) =>
       Math.max(...plan({ ...long, goals: [g] }).weeks.filter((w) => w.phase === "specialty").flatMap((w) => w.days.map((d) => d.session?.duration ?? 0)));
     expect(longest(goal({ kind: "gravel", minutes: 360, intensity: "moderate" }))).toBeGreaterThan(longest(goal({ kind: "criterium", minutes: 60, intensity: "max" })));
+  });
+});
+
+describe("localDate", () => {
+  it("gives each time zone its own day, in any order", () => {
+    const instant = new Date("2026-03-01T03:30:00Z");
+    for (let i = 0; i < 2; i++) {
+      expect(localDate(instant, "UTC")).toBe("2026-03-01");
+      expect(localDate(instant, "America/Denver")).toBe("2026-02-28");
+      expect(localDate(instant, "Asia/Tokyo")).toBe("2026-03-01");
+    }
+    expect(() => localDate(instant, "Not/AZone")).toThrow();
   });
 });

@@ -45,8 +45,18 @@ export function seedLevels(curve: PowerCurve | null, ftp: number | null, longest
   return levels;
 }
 
+/** Each zone and level's work interval, once worked out: seeding levels asks for every one of them each time. */
+const mainIntervals = new Map<string, { work: number; target: number }>();
+
 /** The first work interval of a workout at this level (from a long slot, so the level isn't cut down). */
 function mainInterval(zone: Zone, level: number): { work: number; target: number } {
+  const key = `${zone}:${level}`;
+  let interval = mainIntervals.get(key);
+  if (!interval) mainIntervals.set(key, (interval = findMainInterval(zone, level)));
+  return interval;
+}
+
+function findMainInterval(zone: Zone, level: number): { work: number; target: number } {
   const steps = buildSession(zone, level, 3 * 3600).workout.segments;
   const work = steps.find((s, i) => i > 0 && s.kind === "steady" && !s.opener && s.target >= 0.75);
   return work && work.kind === "steady" ? { work: work.duration, target: work.target } : { work: 0, target: 0 };

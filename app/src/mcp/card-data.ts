@@ -17,6 +17,8 @@ export interface ProposalCard {
   id: string;
   proposal: Proposal;
   status: Proposal["status"];
+  /** Sent back with Apply and Dismiss: only the card has it, so only its buttons can decide. */
+  code: string;
 }
 
 export interface RideCardBlock {
@@ -51,7 +53,7 @@ export interface FitnessCard {
 export type Card = ProposalCard | RideCard | FitnessCard;
 
 /** What a card's button asks for. */
-export type CardAction = { action: "status" | "apply" | "dismiss"; proposal_id: string } | { action: "open"; path: string };
+export type CardAction = { action: "status"; proposal_id: string } | { action: "apply" | "dismiss"; proposal_id: string; code?: string } | { action: "open"; path: string };
 
 /** At most `max` points per channel, by averaging neighbours, so a long ride stays small to send. */
 export function thinStream(stream: ChartStream, max = 400): ChartStream {

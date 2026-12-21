@@ -96,7 +96,7 @@ export default function SettingsForm({ values, ftpSource = null }: { values: Val
         </div>
         <div className="space-y-4">
           <h3 className="text-xs font-medium uppercase tracking-wide text-faint">Heart rate</h3>
-          <div className="flex gap-5">
+          <div className="flex flex-wrap gap-x-5 gap-y-4">
             {numberField("threshold_hr", setThresholdHr, "w-20")}
             {numberField("max_hr", setMaxHr, "w-20")}
           </div>

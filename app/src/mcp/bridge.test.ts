@@ -1,6 +1,6 @@
 // The MCP tools against a real (in-memory) database: reads come from the engine, and proposals
 // are saved for the rider instead of changing the plan.
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { openSqlJs } from "~/db/sqljs";
 import { setSql } from "~/db/sql";
 import { migrate } from "~/db/migrate";
@@ -12,6 +12,7 @@ import { CARD_ACTION_TOOL, CARD_URI, safePath, thinStream } from "./card-data";
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 beforeAll(async () => {
+  vi.stubGlobal("window", new EventTarget()); // Saving a setting tells the window.
   const db = await openSqlJs({ persist: false });
   await migrate(db);
   setSql(db);
@@ -84,14 +85,21 @@ describe("MCP tools", () => {
 
   it("applies a proposal from its card", async () => {
     const tomorrow = iso(new Date(Date.now() + 86_400_000));
-    const r = (await callTool("propose_reset_day", { date: tomorrow, reason: "Back to plan" }, true)) as { structuredContent?: { view: string; id: string } };
+    const r = (await callTool("propose_reset_day", { date: tomorrow, reason: "Back to plan" }, true)) as { structuredContent?: { view: string; id: string; code: string } };
     expect(r.structuredContent?.view).toBe("proposal");
-    const id = r.structuredContent!.id;
+    const { id, code } = r.structuredContent!;
+    // The code is the card's alone: the AI's text never has it, and nothing is decided without it.
+    expect(JSON.stringify((r as unknown as { content: unknown }).content)).not.toContain(code);
+    for (const wrong of [undefined, "", "0".repeat(64)]) {
+      for (const action of ["apply", "dismiss"]) {
+        expect((await callTool(CARD_ACTION_TOOL, { action, proposal_id: id, code: wrong }, true)).isError).toBe(true);
+      }
+    }
     const status = (await callTool(CARD_ACTION_TOOL, { action: "status", proposal_id: id }, true)) as { structuredContent?: { status: string } };
     expect(status.structuredContent?.status).toBe("pending");
-    const applied = (await callTool(CARD_ACTION_TOOL, { action: "apply", proposal_id: id }, true)) as { structuredContent?: { status: string } };
+    const applied = (await callTool(CARD_ACTION_TOOL, { action: "apply", proposal_id: id, code }, true)) as { structuredContent?: { status: string } };
     expect(applied.structuredContent?.status).toBe("applied");
-    const again = await callTool(CARD_ACTION_TOOL, { action: "apply", proposal_id: id }, true);
+    const again = await callTool(CARD_ACTION_TOOL, { action: "apply", proposal_id: id, code }, true);
     expect(textOf(again)).toBe("Already applied.");
   });
 
