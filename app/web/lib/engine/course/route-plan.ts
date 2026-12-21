@@ -96,7 +96,9 @@ export function planRoute(course: VirtualCourse, picked: readonly RoutePart[]): 
   const ele: number[] = [];
   const lat: number[] = [];
   const lng: number[] = [];
-  const map = !!course.lat && !!course.lng && course.lat.length === course.ele.length;
+  // A course from a file usually carries one more position than elevations (its true last point,
+  // past the last 100 m sample), so a map needs at least one position per elevation, not exactly one.
+  const map = !!course.lat && !!course.lng && course.lat.length >= course.ele.length && course.lng.length >= course.ele.length;
   const legs: RouteLeg[] = [];
   let at = 0;
   let gain = 0;

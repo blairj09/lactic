@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { generatedCourse } from "./virtual";
+import { generatedCourse, virtualCourseFromTrack } from "./virtual";
+import type { Track } from "../race/track";
 import { STEP } from "./profile";
 import {
   CLIMB_LEAD,
@@ -12,6 +13,7 @@ import {
   ownPart,
   parseRouteBike,
   planRoute,
+  pointAt,
   rideOn,
   routeCourse,
   routeSettings,
@@ -34,6 +36,16 @@ function hills() {
 }
 
 describe("route parts", () => {
+  it("keeps the map on a part of a course file that ends between samples", () => {
+    // 5,050 m north at 5% (about 9 m apart), so the course carries its true last point too.
+    const points: Track["points"] = Array.from({ length: 562 }, (_, i) => ({ t: null, lat: 41.7 + i * 0.00009, lng: -111.8, ele: 1400 + i * 0.45, hr: null, watts: null, cadence: null }));
+    const course = virtualCourseFromTrack({ name: "Climb", points });
+    expect(course.lat.length).toBe(course.ele.length + 1);
+    const plan = planRoute(course, [ownPart(course, 1000, 3000)]);
+    expect(plan.course.lat).toHaveLength(plan.course.ele.length);
+    expect(pointAt(plan.course, 0)?.[0]).toBeCloseTo(course.lat[10], 5);
+  });
+
   it("finds a course's climbs and starts each one early", () => {
     const course = hills();
     const climbs = climbParts(course);
