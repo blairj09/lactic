@@ -444,7 +444,7 @@ function RideOnThisDevice({
   const routes = useMemo<RouteChoice[]>(
     () => [
       ...eventCourses.map((c) => ({ id: `event:${c.id}`, name: c.name, kind: "event" as const, course: routeCourse(c.profile.hasElevation ? c.profile : { ...c.profile, grade: c.profile.grade.map(() => 0) }) })),
-      ...savedRoutes.map((r) => ({ id: `saved:${r.id}`, name: r.name, kind: "saved" as const, course: routeCourse(r.profile.hasElevation ? r.profile : { ...r.profile, grade: r.profile.grade.map(() => 0) }) })),
+      ...savedRoutes.map((r) => ({ id: `saved:${r.id}`, name: r.name, kind: "saved" as const, drawn: r.drawn, course: routeCourse(r.profile.hasElevation ? r.profile : { ...r.profile, grade: r.profile.grade.map(() => 0) }) })),
       { id: "made-up:flat", name: "Flat", kind: "made-up" as const, course: routeCourse(generatedCourse("flat", 20000)) },
       { id: "made-up:rolling", name: "Rolling hills", kind: "made-up" as const, course: routeCourse(generatedCourse("rolling", 20000)) },
       { id: "made-up:climbing", name: "Steady climb", kind: "made-up" as const, course: routeCourse(generatedCourse("climbing", 10000)) },
