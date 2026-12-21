@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Start stays on screen on Ride: a bar shows the workout you've picked and starts it, without scrolling. You can still just pedal.
 - Today, Plan, Progress and Ride open faster, most of all with years of rides.
 - Plan runs by heart rate: pick one of 12 run workouts for any day on Plan (easy, long, strides, hills, tempo, threshold, run and walk), with targets from your running threshold. Your iPhone sends the coming week's runs to the Workout app on Apple Watch, which taps your wrist when heart rate leaves the target, and the finished run comes back with its time in target.
 - Runs from Apple Health now show in Lactic, with training stress from heart rate, time in each zone, pace and running form. They count toward your fitness and fatigue, and Coach can see them. Set your running threshold heart rate in Settings.

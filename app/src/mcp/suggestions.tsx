@@ -60,7 +60,7 @@ export function ExternalSuggestions() {
 
   if (!rows.length && !result) return null;
   return (
-    <aside className="fixed right-4 bottom-4 z-30 max-h-[calc(100vh-2rem)] w-[min(24rem,calc(100vw-2rem))] space-y-3 overflow-y-auto rounded-lg border border-line bg-surface p-4 shadow-xl" aria-label="Suggestions from your AI coach">
+    <aside className="fixed right-4 bottom-[calc(1rem+var(--start-bar,0px))] z-30 max-h-[calc(100vh-2rem-var(--start-bar,0px))] w-[min(24rem,calc(100vw-2rem))] space-y-3 overflow-y-auto rounded-lg border border-line bg-surface p-4 shadow-xl" aria-label="Suggestions from your AI coach">
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold">From your AI coach</p>
         {rows.length > 1 && (

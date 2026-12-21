@@ -54,6 +54,7 @@ import { holdCoachShortcut } from "../coach/open";
 import { holdNewDayRefresh } from "@/lib/new-day";
 import RideSurvey, { type SurveyAnswers } from "../ride-survey";
 import { saveRideFeedback } from "../ride-feedback";
+import { StartBar } from "./start-bar";
 import { OVERLAY_SIZES, PlayerView, formatTime, pausedMidRide, type AdaptNotice, type PlayerControls, type PlayerData } from "./player";
 import RideNow, { DEFAULT_LIBRARY, librarySession, type LibraryChoice, type RideSource, type SuggestedRide, type TodayPick, type Trainer } from "./ride-now";
 import SensorPanel from "./sensor-panel";
@@ -408,6 +409,7 @@ function RideOnThisDevice({
   const resumeAfterExtend = useRef(false);
   /** End was pressed: the ride is over, saved (when it can be) and the survey shows. */
   const [ended, setEnded] = useState(false);
+  const playerBox = useRef<HTMLDivElement>(null);
   const endPanel = useRef<HTMLDivElement>(null);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
 
@@ -1836,7 +1838,7 @@ function RideOnThisDevice({
           </div>
         )}
 
-        <div data-tour="ride-player">
+        <div data-tour="ride-player" ref={playerBox}>
           {editingFields && elapsed === 0 ? (
             <FieldEditor
               initial={fieldSets}
@@ -1925,6 +1927,8 @@ function RideOnThisDevice({
           />
           )}
         </div>
+
+        {elapsed === 0 && !running && !trial && !ended && !editingFields && <StartBar data={data} controls={controls} player={playerBox} />}
 
         {!open && !trial && (
           <div data-tour="ride-editor">
