@@ -63,7 +63,8 @@ export function remoteRide(): OverlayPayload | null {
   // never by index, so the same points go every poll and the chart holds still.
   const recent = data.position - 600;
   const trace = thinTrace(data.trace, traceStep(Math.max(data.duration, 1)), ([t]) => t >= recent);
-  return { data: { ...data, trace }, canPlay: controls.canPlay };
+  // The overlay's map points: the remote has no map, so they stay home.
+  return { data: { ...data, trace, routePath: null }, canPlay: controls.canPlay };
 }
 
 const ALLOWED = new Set<Exclude<ControlName, "resize">>(["onPlayPause", "onSkip", "onBack", "onIntensity", "onErg", "onErgMode", "onGrade", "onExtend", "onEnd", "onSave", "onDiscard", "onExtendMinutes", "onExtendWatts", "onExtendKind", "onExtendBlock", "onHold", "onAdaptUndo", "onAdaptYes", "onAdaptNo", "onAdaptive", "onPage"]);

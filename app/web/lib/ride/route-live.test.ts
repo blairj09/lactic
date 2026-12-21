@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STEP } from "../engine/course/profile";
 import { ROUTE_START, climbParts, lastPart, planRoute, routeCourse, type RouteRide } from "../engine/course/route-plan";
-import { partDone, routeLive } from "./route-live";
+import { partDone, routeLive, routePath, splitPath } from "./route-live";
 
 function hills() {
   const grade = [...Array(20).fill(0), ...Array(30).fill(0.06), ...Array(20).fill(0), ...Array(20).fill(0.05), ...Array(10).fill(0), 0];
@@ -32,5 +32,27 @@ describe("route live", () => {
     expect(live.title).toBe("Hills");
     expect(live.then).toBeNull();
     expect(live.ahead).toMatch(/mi to the finish$/);
+  });
+
+  it("joins the picked parts into an even path for the overlay's map", () => {
+    const course = hills();
+    const lat = course.ele.map((_, i) => 40 + i * 0.001);
+    const lng = course.ele.map(() => -111);
+    const mapped = { ...course, lat, lng };
+    const plan = planRoute(mapped, [climbParts(mapped)[0]]);
+    const path = routePath(plan, 10)!;
+    expect(path).toHaveLength(10);
+    expect(path[0][0]).toBeLessThan(path[9][0]);
+    expect(path.every(([, g]) => g === -111)).toBe(true);
+    expect(routePath(planRoute(course, [climbParts(course)[0]]))).toBeNull();
+  });
+
+  it("splits the map's road at the rider", () => {
+    const path: [number, number][] = [[0, 0], [1, 0], [2, 0], [3, 0]];
+    const { ridden, ahead, here } = splitPath(path, 0.5);
+    expect(here).toEqual([1.5, 0]);
+    expect(ridden).toEqual([[0, 0], [1, 0], [1.5, 0]]);
+    expect(ahead).toEqual([[1.5, 0], [2, 0], [3, 0]]);
+    expect(splitPath(path, 1).here).toEqual([3, 0]);
   });
 });
