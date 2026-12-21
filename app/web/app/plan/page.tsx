@@ -9,6 +9,9 @@ import { addDays } from "@/lib/engine/pmc";
 import { signed } from "@/lib/format";
 import { BREAK_KIND_LABELS, BREAK_RIDING_LABELS, PHASE_LABELS, PLAN_GOAL_LABELS, SAFETY_RULE_LABELS, SAFETY_RULE_NOTES, weekStart, DEFAULT_RAMP_RATE, type Break, type PlanDay, type PlanWeek } from "@/lib/engine/plan";
 import { createClient } from "@/lib/supabase/server";
+import { loadExtras, type DayExtra } from "@/lib/extras-data";
+import { ExtraLines } from "@/components/day-extras";
+import { dayExtras } from "@/lib/engine/extras";
 import { complianceDays, loadTrainingState, plannedOn, ridesFor, type TrainingState } from "@/lib/training";
 import { DAY_MARK_LABELS, markDays, weekProgress, type DayMark, type DayResult } from "@/lib/engine/compliance";
 import { templateById } from "@/lib/engine/templates";
@@ -42,8 +45,11 @@ const TABS = [
 export default async function PlanPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const asked = (await searchParams).tab;
   const tab = asked === "setup" || asked === "workouts" ? asked : "calendar";
-  const state = await loadTrainingState(await createClient());
+  const supabase = await createClient();
+  const state = await loadTrainingState(supabase);
   const { plan, today, goals, athlete, activePlan } = state;
+  const shownDays = plan.weeks.slice(0, DETAIL_WEEKS).flatMap((w) => w.days);
+  const extras = shownDays.length ? await loadExtras(supabase, shownDays[0].date, shownDays[shownDays.length - 1].date, athlete.timezone, plan) : [];
   const coach = Boolean(process.env.OPENROUTER_API_KEY);
   const weekHours = athlete.availability.reduce((a, b) => a + b, 0) / 60;
   const current = plan.weeks[0];
@@ -158,7 +164,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 
       <section className="space-y-4">
         {plan.weeks.slice(0, DETAIL_WEEKS).map((week) => (
-          <WeekView key={week.start} week={week} state={state} moveTargets={moveTargets} choices={choices} />
+          <WeekView key={week.start} week={week} state={state} moveTargets={moveTargets} choices={choices} extras={extras} />
         ))}
         {plan.weeks.length > DETAIL_WEEKS && (
           <details className="rounded-lg border border-line bg-surface">
@@ -299,7 +305,20 @@ function workoutChoices(state: TrainingState): WorkoutChoices {
   };
 }
 
-function WeekView({ week, state, moveTargets, choices }: { week: PlanWeek; state: TrainingState; moveTargets: { date: string; label: string }[]; choices: WorkoutChoices }) {
+function WeekView({
+  week,
+  state,
+  moveTargets,
+  choices,
+  extras = [],
+}: {
+  week: PlanWeek;
+  state: TrainingState;
+  moveTargets: { date: string; label: string }[];
+  choices: WorkoutChoices;
+  /** Lifts, core and yoga beside the rides (engine/extras.ts). */
+  extras?: DayExtra[];
+}) {
   const tz = state.athlete.timezone;
   const started = week.start <= state.today;
   // A day either side, so a session moved across the week's edge still matches.
@@ -339,6 +358,7 @@ function WeekView({ week, state, moveTargets, choices }: { week: PlanWeek; state
               plannedThen={past ? (plannedOn(state, day.date)?.session ?? day.movedTo?.session ?? null) : null}
               outdoor={day.date <= addDays(state.today, WORKOUT_DAYS - 1) ? { ride: state.outdoor.find((o) => o.date === day.date) ?? null } : null}
               editable={!(day.role === "event" && day.goal) && moveTargets.some((t) => t.date === day.date)}
+              extras={dayExtras(extras, day.date)}
             />
           );
           if (day.role === "event" && day.goal && !past) {
@@ -359,6 +379,7 @@ function WeekView({ week, state, moveTargets, choices }: { week: PlanWeek; state
                 changed: state.changedDays.includes(day.date),
                 why: day.why ?? day.course ?? null,
                 outside: day.date <= addDays(state.today, WORKOUT_DAYS - 1) ? state.outdoor.some((o) => o.date === day.date) : null,
+                extras: dayExtras(extras, day.date),
               }}
               ftp={state.athlete.ftp ?? 0}
               choices={choices}
@@ -424,6 +445,7 @@ function DayCell({
   plannedThen,
   outdoor,
   editable,
+  extras = [],
 }: {
   day: PlanDay;
   past: boolean;
@@ -440,6 +462,7 @@ function DayCell({
   outdoor: { ride: OutdoorRide | null } | null;
   /** The day opens in the day editor, which has the Ride outside button. */
   editable: boolean;
+  extras?: DayExtra[];
 }) {
   const outside = outdoor?.ride ?? null;
   const template = day.role === "key" ? templateById(day.session?.template) : null;
@@ -516,6 +539,7 @@ function DayCell({
           {day.rule && <RuleLine rule={day.rule} />}
         </>
       )}
+      <ExtraLines extras={extras} />
       {today && rides.length > 0 && (
         <div className="space-y-1 border-t border-rule pt-2">
           {mark && <MarkPill mark={mark} />}

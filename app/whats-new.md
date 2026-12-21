@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- A day can hold more than a ride: add strength, core or yoga before or after it from the day on Plan, in Lactic or Apple Fitness+. Today lists them after the ride, Log it records how long and how hard, and each counts toward your load. Strength the day before a key ride or within a week of an A race gets a warning.
 - Health has This week's basics: cardio minutes and strength days against the WHO weekly guideline, and your last week's sleep. Once you log runs or lifts, Progress shows load by sport and lets fitness count all training or riding alone.
 - New riders get a one-minute tour of each screen after setup, on the computer and on the phone. It's shorter now, and Settings → Getting started still has it.
 - When Coach (or Claude) suggests several changes at once, like a week of races, Apply all adds them in one go, and one Undo takes them all back.

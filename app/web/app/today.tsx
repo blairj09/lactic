@@ -1,4 +1,6 @@
 import { formatDistance, formatElevation, readUnits } from "@/lib/units";
+import { ExtraCards } from "@/components/day-extras";
+import type { DayExtra } from "@/lib/extras-data";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { cardRows, defaultLayout, type Layout } from "@/lib/sdk/layout";
@@ -99,6 +101,7 @@ export default function TodayView({
   layout = DEFAULT_LAYOUT,
   customize = false,
   history = null,
+  extras = [],
 }: {
   state: TrainingState;
   /** Null when weigh-ins failed to load. */
@@ -136,6 +139,8 @@ export default function TodayView({
   customize?: boolean;
   /** Past rides: how many are in while intervals.icu's history is still arriving, and whether to offer bringing them in. */
   history?: { importing: number | null; offer: boolean } | null;
+  /** Lifts, core and yoga beside today's ride, in order (engine/extras.ts). */
+  extras?: DayExtra[];
 }) {
   if (customize) {
     return (
@@ -208,7 +213,7 @@ export default function TodayView({
         }
       />
     ) : null,
-    "lactic.workout":
+    "lactic.workout": withExtras(
       "settled" in choice ? (
         <TodayWorkout
           state={state}
@@ -264,6 +269,9 @@ export default function TodayView({
           </div>
         </div>
       ),
+      extras,
+      today,
+    ),
     "lactic.brief": <Morning {...morning} part="brief" />,
     "lactic.this-week": <ThisWeek state={state} rideShapes={rideShapes} />,
     // Today's form, with the fitness and fatigue it comes from. On a phone, form takes the top row.
@@ -522,6 +530,17 @@ function todayChoice(
 }
 
 /** The rides that count for a day (copies left out), with the one to show first; null until a real ride is in. */
+/** The workout card, then today's lifts, core or yoga under it. */
+function withExtras(workout: ReactNode, extras: DayExtra[], today: string): ReactNode {
+  if (!extras.length) return workout;
+  return (
+    <div className="space-y-4">
+      {workout}
+      <ExtraCards extras={extras} today={today} />
+    </div>
+  );
+}
+
 export function ridesOn(state: TrainingState, day: string) {
   return dayRides(
     ridesFor(state, day),
