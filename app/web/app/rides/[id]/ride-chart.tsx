@@ -93,7 +93,7 @@ export default function RideChart({
 
   return (
     <div ref={ref} className="space-y-2">
-      <dl className="num grid grid-cols-1 gap-px overflow-hidden rounded-md border border-line bg-line text-sm sm:grid-cols-3">
+      <dl className={`num grid grid-cols-1 gap-px overflow-hidden rounded-md border border-line bg-line text-sm ${stats.length === 2 ? "sm:grid-cols-2" : stats.length > 2 ? "sm:grid-cols-3" : ""}`}>
         {stats.map((s) => (
           <div key={s.key} className="bg-surface px-3 py-2">
             <dt className="text-muted">
