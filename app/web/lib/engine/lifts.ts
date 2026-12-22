@@ -279,12 +279,14 @@ export interface WatchLiftKit {
   /** Every exercise the Watch can add: the rider's own, most recent first, then Lactic's list. */
   exercises: WatchLiftExercise[];
   rest: number;
+  /** What the Watch shows and steps weights in; sets stay in kg. */
+  units: "kg" | "lb";
 }
 
 /** Enough for the whole list plus the rider's own names; about 25 KB in the Watch's app context. */
 const KIT_MAX = 150;
 
-export function watchLiftKit(history: PastLift[], planned: WatchLiftKit["planned"], day: string): WatchLiftKit {
+export function watchLiftKit(history: PastLift[], planned: WatchLiftKit["planned"], day: string, units: WatchLiftKit["units"] = "kg"): WatchLiftKit {
   const sessions = [...history].sort((a, b) => b.at.localeCompare(a.at));
   const before = bests(history);
   const names: string[] = [];
@@ -304,6 +306,7 @@ export function watchLiftKit(history: PastLift[], planned: WatchLiftKit["planned
     planned,
     start,
     rest: DEFAULT_REST_SECONDS,
+    units,
     exercises: names.map((name) => {
       const best = before.get(name.toLowerCase()) ?? null;
       return { name, last: previousSets(history, name).map(({ kg, reps }) => ({ kg, reps })), best, pr: prWeights(best) };

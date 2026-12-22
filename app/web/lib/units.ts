@@ -100,3 +100,17 @@ export function formatPace(secondsPerKm: number, units: UnitSystem): string {
 /** A temperature change (not a reading): 0.5 °C is 0.9 °F. */
 export const tempDeltaIn = (celsius: number, units: UnitSystem) => (units === "imperial" ? celsius * 1.8 : celsius);
 export const temperatureUnit = (units: UnitSystem) => (units === "imperial" ? "°F" : "°C");
+
+/** A lift's weight as typed and shown: kg, or lb, to 0.1 with no trailing zeros (61.23 kg → "135"). */
+export function liftWeightText(kg: number, units: UnitSystem): string {
+  const v = Math.round(weightIn(kg, units) * 10) / 10;
+  return String(v);
+}
+
+/** What was typed in the rider's units, as the kg string a lift draft keeps ("" stays ""). */
+export function liftKgFromText(text: string, units: UnitSystem): string {
+  const t = text.trim().replace(",", ".");
+  if (!t || units === "metric") return t;
+  const n = Number(t);
+  return Number.isFinite(n) ? String(Math.round(weightToKg(n, units) * 1000) / 1000) : t;
+}

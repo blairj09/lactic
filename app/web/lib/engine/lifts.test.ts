@@ -108,3 +108,10 @@ describe("EXERCISES", () => {
     expect(watchLiftKit([], null, "2026-12-22").exercises).toHaveLength(EXERCISES.length);
   });
 });
+
+describe("watchLiftKit units", () => {
+  it("tells the Watch which unit to show, kg by default", () => {
+    expect(watchLiftKit([], null, "2026-12-22").units).toBe("kg");
+    expect(watchLiftKit([], null, "2026-12-22", "lb").units).toBe("lb");
+  });
+});
