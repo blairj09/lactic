@@ -7,6 +7,7 @@ Write for riders: what they can now do or what works better, one short line each
 ## Next
 
 - Holds and carries log what matters: planks, wall sits and dead hangs log a time, with a timer that counts down to last time's hold, and carries and sled pushes log kg × metres. A lift you add yourself can switch between reps, time and distance. Works on Apple Watch too.
+- Virtual routes read like a head unit in the overlay: big Grade and To the top (or To the finish) up front, a Climb view that colors the climb you're on by how steep each stretch is, a profile colored the same way, and a brighter map at night. Grade, To go and Climbing left are also fields you can put on any page.
 - A finished lift shows the muscles you worked on a front and back body map, darker for more sets, with a count for each. Apple Watch shows a small one when you save a lift there.
 - Lifts follow your Units setting: with Imperial, the logger, a lift's page and Apple Watch show and step weights in pounds.
 - The lift list grows to 104 exercises, with many more for arms (curls, triceps extensions, close-grip bench) plus shoulders, back, legs, core and grip. Forearms now counts as its own muscle.

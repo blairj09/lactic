@@ -15,6 +15,7 @@ import type { FieldLook, FieldValue, RideChart } from "@/lib/sdk/plugin-fields";
 import { zoneStyle } from "./blocks";
 import WorkoutChart, { type TracePoint } from "./workout-chart";
 import { PartsLine } from "./route-card";
+import ClimbView from "./climb-view";
 
 const OverlayRouteMap = lazy(() => import("./overlay-route-map"));
 
@@ -353,7 +354,7 @@ export function shownField(ref: FieldRef, data: PlayerData, short = false): Show
   }
   const f = data.fields.values[fieldKey(ref)];
   if (!f) return { label: "metric" in ref ? ref.metric : ref.custom.label, value: undefined, unit: "" };
-  return { label: f.label, value: f.value ?? undefined, unit: f.unit, reason: f.reason, ...(f.sub ? { sub: f.sub } : {}), ...(f.tone ? { tone: f.tone } : {}), ...(f.plugin ? { plugin: true } : {}), ...(f.chart ? { chart: f.chart } : {}), ...(f.values ? { values: f.values } : {}), ...(f.look ? { look: f.look } : {}) };
+  return { label: f.label, value: f.value ?? undefined, unit: f.unit, reason: f.reason, ...(f.sub ? { sub: f.sub } : {}), ...(f.tone ? { tone: f.tone } : {}), ...(f.plugin ? { plugin: true } : {}), ...(f.chart ? { chart: f.chart } : {}), ...(f.values ? { values: f.values } : {}), ...(f.look ? { look: f.look } : {}), ...(f.showUnit ? { showUnit: true } : {}) };
 }
 
 /**
@@ -919,18 +920,18 @@ const MINI_ICON = "size-[clamp(14px,7vh,28px)]";
 const MINI_TEXT = "text-[clamp(12px,6vh,22px)]";
 
 /** What the overlay's middle shows on a virtual route. A workout on a route can show its chart too. */
-type OverlayRouteView = "workout" | "map" | "profile";
+type OverlayRouteView = "workout" | "map" | "climb" | "profile";
 const routeViewKey = (workout: boolean) => (workout ? "overlay.routeWorkoutView" : "overlay.routeView");
 
 function readOverlayRouteView(workout: boolean): OverlayRouteView {
   try {
     const v = localStorage.getItem(routeViewKey(workout));
-    if (v === "map" || v === "profile" || (v === "workout" && workout)) return v;
+    if (v === "map" || v === "climb" || v === "profile" || (v === "workout" && workout)) return v;
   } catch {}
   return workout ? "workout" : "map";
 }
 
-const ROUTE_VIEW_LABEL: Record<OverlayRouteView, string> = { workout: "Workout", map: "Map", profile: "Profile" };
+const ROUTE_VIEW_LABEL: Record<OverlayRouteView, string> = { workout: "Workout", map: "Map", climb: "Climb", profile: "Profile" };
 const gradeTone = (g: number) => (g >= 1 ? "text-warning" : g <= -1 ? "text-accent" : "text-muted");
 
 /**
@@ -981,7 +982,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
     const tone = isInterval ? (data.autoPaused || data.startIn !== null ? "warning" : undefined) : f.tone;
     // On the standard page heart rate and cadence are smaller, as they were before layouts.
     const small = twoRows || (page.template === "standard" ? i >= 3 : shown.length > 4 && i >= 3);
-    return <Mini key={i} label={label} value={f.value} tone={tone} sub={sub} small={small} plugin={f.plugin} chart={f.chart} values={f.values} unit={f.unit} look={f.look} />;
+    return <Mini key={i} label={label} value={f.value} tone={tone} sub={sub} small={small} plugin={f.plugin} chart={f.chart} values={f.values} unit={f.unit} look={f.look} showUnit={f.showUnit} />;
   };
   const [drawer, setDrawer] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -996,7 +997,9 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
   const [routeViews, setRouteViews] = useState(() => ({ route: readOverlayRouteView(false), workout: readOverlayRouteView(true) }));
   const [mapFailed, setMapFailed] = useState(false);
   const canMap = !!route && !!data.routePath && data.routePath.length > 1 && !mapFailed && win === (typeof window === "undefined" ? null : window);
-  const views: OverlayRouteView[] = route ? [...(routeWorkout ? (["workout"] as const) : []), ...(canMap ? (["map"] as const) : []), "profile"] : [];
+  const views: OverlayRouteView[] = route ? [...(routeWorkout ? (["workout"] as const) : []), ...(canMap ? (["map"] as const) : []), ...(route.climb ? (["climb"] as const) : []), "profile"] : [];
+  // With Grade on the page itself, the line under the road says what's further on instead.
+  const gradeShown = page.fields.some((f) => "metric" in f && f.metric === "route.grade");
   const picked = routeWorkout ? routeViews.workout : routeViews.route;
   const routeView: OverlayRouteView | null = !route ? null : views.includes(picked) ? picked : views[0];
   const pickRouteView = (v: OverlayRouteView) => {
@@ -1024,7 +1027,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
       </section>
 
       {middle ? (
-      <div className="flex min-w-[20vw] flex-1 flex-col [container:end/size]">
+      <div className={`flex ${route ? "min-w-[30vw]" : "min-w-[20vw]"} flex-1 flex-col [container:end/size]`}>
         {data.finished ? (
           <MiniExtendOrEnd data={data} controls={controls} />
         ) : paused ? (
@@ -1035,8 +1038,10 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
               <Suspense fallback={<div className="min-h-0 w-full flex-1 rounded-[1vh] bg-raised" />}>
                 <OverlayRouteMap path={data.routePath} at={route.at} onFail={() => setMapFailed(true)} className="min-h-0 w-full flex-1" />
               </Suspense>
+            ) : route && routeView === "climb" && route.climb ? (
+              <ClimbView climb={route.climb} className="min-h-0 w-full flex-1" />
             ) : route && routeView === "profile" ? (
-              <PartsLine live={route} labels={false} className="min-h-0 w-full flex-1" />
+              <PartsLine live={route} labels={false} colored className="min-h-0 w-full flex-1" />
             ) : (
               <WorkoutChart workout={data.workout} profile={data.profile} ftp={ftp} position={data.position} trace={data.trace} from={from} to={from + MINI_BEHIND + MINI_AHEAD} className="min-h-0 w-full flex-1 text-ink" />
             )}
@@ -1045,7 +1050,13 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
             ) : (
             <div className={`flex items-center justify-between gap-[2vh] pt-[1.5vh] text-muted ${MINI_LABEL}`}>
             <div className="num min-w-0 truncate">
-              {route && routeView !== "workout" ? (
+              {route && routeView === "climb" && route.climb ? (
+                route.climb.title
+              ) : route && routeView === "profile" && gradeShown ? (
+                route.left
+              ) : route && routeView === "map" && gradeShown ? (
+                [route.then, route.left].filter(Boolean).join(" · ")
+              ) : route && routeView !== "workout" ? (
                 <>
                   <span className={gradeTone(route.grade)}>{route.grade.toFixed(1)}%</span> · {route.ahead}
                 </>
@@ -1493,7 +1504,7 @@ function MiniAdapt({ data, controls }: { data: PlayerData; controls: PlayerContr
   );
 }
 
-function Mini({ label, value, tone, sub, small, plugin, chart, values, unit, look }: { label: string; value: number | string | undefined; tone?: Tone; sub?: string | null; small?: boolean; plugin?: boolean; chart?: RideChart; values?: FieldValue[]; unit?: string; look?: FieldLook }) {
+function Mini({ label, value, tone, sub, small, plugin, chart, values, unit, look, showUnit }: { label: string; value: number | string | undefined; tone?: Tone; sub?: string | null; small?: boolean; plugin?: boolean; chart?: RideChart; values?: FieldValue[]; unit?: string; look?: FieldLook; showUnit?: boolean }) {
   if (values)
     // A few numbers in a compact block, so the strip stays the height it is.
     return (
@@ -1518,6 +1529,7 @@ function Mini({ label, value, tone, sub, small, plugin, chart, values, unit, loo
         <div className={`num font-medium tracking-tight ${small ? MINI_VALUE_SMALL : MINI_VALUE} ${tone && !look?.zone ? TONE[tone] : ""}`} style={zoneStyle(look?.zone)}>
           {value ?? <span className="text-faint">–</span>}
           {look?.change && value !== undefined && <ChangeArrow change={look.change} />}
+          {showUnit && unit && value !== undefined && <span className="ml-[0.12em] text-[0.4em] font-normal tracking-normal text-muted">{unit}</span>}
         </div>
       )}
       {chart && <FieldChart chart={chart} small valueSize={owns ? (small ? MINI_VALUE_SMALL : MINI_VALUE) : undefined} />}

@@ -141,14 +141,18 @@ export function allFields(ride: RideSets): FieldRef[] {
 /** Fields a virtual route ride shows; the ride's totals that make room for them, in order. */
 const ROUTE_FIELDS = ["virtual.speed", "virtual.distance"];
 const ROUTE_ROOM = ["so_far.np", "so_far.kj", "so_far.cadence", "so_far.heart_rate"];
+/** What a head unit leads with on a route: the grade and how far to the top (or the finish). */
+export const HEAD_UNIT_FIELDS = ["route.grade", "route.to_go"];
+const HEAD_UNIT_DROPS = ["power.3s", "so_far.power", "so_far.np", "so_far.kj"];
+
+const hasMetric = (pages: RidePage[], id: string) => pages.some((p) => p.fields.some((f) => "metric" in f && f.metric === id));
 
 /**
  * A route ride's pages: unless the rider already has Speed and Distance on a page, the first page
  * swaps ride totals for them (and adds them where the page has room).
  */
-export function withRouteFields(pages: RidePage[]): RidePage[] {
-  const has = (id: string) => pages.some((p) => p.fields.some((f) => "metric" in f && f.metric === id));
-  const missing = ROUTE_FIELDS.filter((id) => !has(id));
+export function withRouteFields(pages: RidePage[], ids: readonly string[] = ROUTE_FIELDS): RidePage[] {
+  const missing = ids.filter((id) => !hasMetric(pages, id));
   if (!missing.length || !pages.length) return pages;
   const first = structuredClone(pages[0]);
   for (const id of missing) {
@@ -156,5 +160,31 @@ export function withRouteFields(pages: RidePage[]): RidePage[] {
     if (at >= 0) first.fields[at] = { metric: id };
     else if (slotsUsed(first.fields) < PAGE_TEMPLATES[first.template]) first.fields.push({ metric: id });
   }
+  return [first, ...pages.slice(1)];
+}
+
+/**
+ * The overlay on a route the trainer follows, like a head unit: Grade, To the top and Power lead the
+ * first page (3s power and the ride's averages make room), unless the rider has put Grade and To the top on
+ * a page themselves (then Speed and Distance join as on the Ride page). Six numbers leave the road
+ * in the middle room to read.
+ */
+export function withHeadUnitFields(pages: RidePage[]): RidePage[] {
+  const missing = HEAD_UNIT_FIELDS.filter((id) => !hasMetric(pages, id));
+  if (!missing.length || !pages.length) return withRouteFields(pages);
+  const first = structuredClone(pages[0]);
+  const room = PAGE_TEMPLATES[first.template];
+  // Power right after them. 3s power and the ride's averages go: Power already says the first, and
+  // the strip needs the room for the road more than the others.
+  const rest = first.fields.filter((f) => !("metric" in f && HEAD_UNIT_DROPS.includes(f.metric)));
+  const power = rest.findIndex((f) => "metric" in f && f.metric === "power");
+  const lead = power >= 0 ? rest.splice(power, 1) : [];
+  const fields = [...missing.map((metric) => ({ metric }) as FieldRef), ...lead, ...rest];
+  // Make room by dropping ride totals first, then whatever falls off the end.
+  while (slotsUsed(fields) > room) {
+    const at = fields.findIndex((f) => "metric" in f && ROUTE_ROOM.includes(f.metric));
+    fields.splice(at >= 0 ? at : fields.length - 1, 1);
+  }
+  first.fields = fields;
   return [first, ...pages.slice(1)];
 }

@@ -6,7 +6,9 @@
 import { elevationAt, legAt, metersLeft, pointAt, profileLine, smoothGrade, type RoutePlan, type RouteRide } from "../engine/course/route-plan";
 import { STEP } from "../engine/course/profile";
 import type { VirtualCourse } from "../engine/course/virtual";
-import { distanceIn, distanceUnit, type UnitSystem } from "../units";
+import { climbAhead, gainToFinish, type ClimbView } from "../engine/course/climb-ahead";
+import type { RouteNumbers } from "./fields";
+import { distanceIn, distanceUnit, elevationIn, elevationUnit, type UnitSystem } from "../units";
 
 export interface RouteLive {
   /** The route, and the part when there are several (LoToJa · Climb 3). */
@@ -21,20 +23,27 @@ export interface RouteLive {
   then: string | null;
   /** 99.7 mi left */
   left: string;
-  /** The picked parts' heights, each with its name and share of the road. */
-  legs: { name: string; share: number; pts: number[] }[];
+  /** The picked parts' heights, each with its name and share of the road, and the grade (percent) between each two heights. */
+  legs: { name: string; share: number; pts: number[]; grades: number[] }[];
   low: number;
   high: number;
   /** Where the rider is along the joined road, 0 to 1. */
   at: number;
   /** Stopped at the end, waiting on the finish card. */
   complete: boolean;
+  /** Meters to the top of the climb under way, or to the finish off a climb. */
+  toGo: number;
+  toTop: boolean;
+  /** Climbing left to the finish, meters. */
+  gainLeft: number;
+  /** The climb view: the climb you're on, the next one, or the road ahead. */
+  climb: (ClimbView & { title: string; line: string; topText: string }) | null;
 }
 
 const dist = (m: number, units: UnitSystem) => `${distanceIn(m, units).toFixed(1)} ${distanceUnit(units)}`;
 
 /** Points per profile, split over the parts by length. */
-const POINTS = 120;
+const POINTS = 240;
 
 export function routeLive(name: string, plan: RoutePlan, ride: RouteRide, units: UnitSystem): RouteLive {
   const { index, leg, left } = legAt(plan, ride.position);
@@ -42,11 +51,17 @@ export function routeLive(name: string, plan: RoutePlan, ride: RouteRide, units:
   const forward = ride.direction === 1;
   const nextLeg = forward ? plan.legs[index + 1] : plan.legs[index - 1];
   const inLeg = forward ? left : leg.meters - left;
-  const legs = plan.legs.map((l, i) => ({
-    name: l.name,
-    share: l.meters / plan.meters,
-    pts: profileLine(plan.course, Math.max(4, Math.round((POINTS * l.meters) / plan.meters)), l.at, l.at + l.meters - (i < plan.legs.length - 1 ? STEP : 0)).map((e) => Math.round(e)),
-  }));
+  const legs = plan.legs.map((l, i) => {
+    const end = l.at + l.meters - (i < plan.legs.length - 1 ? STEP : 0);
+    const raw = profileLine(plan.course, Math.max(4, Math.round((POINTS * l.meters) / plan.meters)), l.at, end);
+    const step = (end - l.at) / (raw.length - 1);
+    return {
+      name: l.name,
+      share: l.meters / plan.meters,
+      pts: raw.map((e) => Math.round(e)),
+      grades: raw.slice(1).map((e, k) => (step > 0 ? Math.round(((e - raw[k]) / step) * 1000) / 10 : 0)),
+    };
+  });
   const all = legs.flatMap((l) => l.pts);
   const done = forward ? ride.position : plan.meters - ride.position;
   return {
@@ -61,8 +76,30 @@ export function routeLive(name: string, plan: RoutePlan, ride: RouteRide, units:
     high: Math.max(...all),
     at: plan.meters > 0 ? ride.position / plan.meters : 0,
     complete: ride.done,
+    ...toGoOf(plan, ride, units),
   };
 }
+
+const height = (m: number, units: UnitSystem) => `${Math.round(elevationIn(m, units)).toLocaleString("en-US")} ${elevationUnit(units)}`;
+
+/** Distance and climbing left, and the climb view with its words. */
+function toGoOf(plan: RoutePlan, ride: RouteRide, units: UnitSystem): Pick<RouteLive, "toGo" | "toTop" | "gainLeft" | "climb"> {
+  const view = ride.done ? null : climbAhead(plan, ride);
+  const on = view?.kind === "on";
+  const climb = view && {
+    ...view,
+    title: view.kind === "road" ? "No more climbs" : view.kind === "next" ? `Climb ${view.n} in ${dist(view.until, units)}` : `Climb ${view.n}`,
+    line:
+      view.kind === "road"
+        ? `Next ${dist(view.to - view.from, units)}`
+        : `${dist(view.to - view.from, units)} · ${view.grade.toFixed(1)}% avg · max ${Math.round(view.maxGrade)}%`,
+    topText: view.kind === "road" ? "" : `Top · ${height(view.top, units)}`,
+  };
+  return { toGo: on ? view.until : metersLeft(ride, plan.course), toTop: on, gainLeft: gainToFinish(plan, ride), climb };
+}
+
+/** "820 ft" of climbing. */
+export const climbingText = (meters: number, units: UnitSystem) => height(meters, units);
 
 /** Points on the overlay's map, spread evenly along the joined road. */
 const PATH_POINTS = 300;
@@ -118,3 +155,9 @@ export function partDone(plan: RoutePlan, finished: number, seconds: number, uni
 
 /** Height at the rider's place, for the file. */
 export const routeElevation = (plan: RoutePlan, ride: RouteRide) => elevationAt(plan.course, ride.position);
+
+/** The route's numbers for ride fields (Grade, To the top, Climbing left). */
+export function routeNumbers(live: RouteLive): RouteNumbers {
+  const on = live.climb?.kind === "on" ? live.climb : null;
+  return { grade: live.grade, toGo: live.toGo, toTop: live.toTop, climb: on?.n ?? null, climbGainLeft: on?.gainLeft ?? null, gainLeft: live.gainLeft };
+}
