@@ -15,6 +15,7 @@ import type { FieldLook, FieldValue, RideChart } from "@/lib/sdk/plugin-fields";
 import { zoneStyle } from "./blocks";
 import WorkoutChart, { type TracePoint } from "./workout-chart";
 import { PartsLine } from "./route-card";
+import { feelLabel } from "./route-bike";
 import ClimbView from "./climb-view";
 
 const OverlayRouteMap = lazy(() => import("./overlay-route-map"));
@@ -46,6 +47,12 @@ export interface PlayerData {
   appTrainer: boolean;
   /** The trainer follows a virtual route's grade (no workout). */
   virtualRoute?: boolean;
+  /** A virtual route ran out of road (finish set to ask): its name and distance, for End, Ride again, Turn around or Free ride. */
+  routeEnd?: { name: string; distance: string } | null;
+  /** Trainer feel on a virtual route (0.05 to 1), while the trainer follows the road. */
+  feel?: number | null;
+  /** Free ride after a virtual route's finish: the trainer rides like a road at `grade`. */
+  afterRoute?: boolean;
   /** On a virtual route: the part, grade and profile to show. */
   route?: RouteLive;
   /** On a virtual route with a map: the picked parts as [lat, lng] points, for the overlay's map. */
@@ -149,6 +156,12 @@ export interface PlayerControls {
   onAdaptive: (on: boolean) => void;
   /** Next or previous ride page. */
   onPage: (step: 1 | -1) => void;
+  /** At a virtual route's finish: ride the road again, turn around and ride it back, or carry on as a free ride. */
+  onRouteAgain: () => void;
+  onRouteTurn: () => void;
+  onRouteFree: () => void;
+  /** Trainer feel on a virtual route, by `delta` (0.05 steps). */
+  onFeel: (delta: number) => void;
   canPlay: boolean;
   /** Why play is off, for its tooltip. */
   playNeeds?: string;
@@ -953,7 +966,8 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
   const route = data.route ?? null;
   const chart = hasChart(page.template) || !!route;
   const paused = pausedMidRide(data);
-  const middle = chart || data.finished || !!data.adapt || paused;
+  const keep = data.ended && (data.keep === "ask" || data.keep === "saving");
+  const middle = chart || data.finished || !!data.adapt || paused || !!data.routeEnd || keep;
   const split = page.template === "standard" ? 5 : chart ? Math.ceil(shown.length / 2) : shown.length;
   const left = slots.slice(0, split).filter((i) => shown[i]);
   const right = slots.slice(split).filter((i) => shown[i]);
@@ -1027,9 +1041,13 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
       </section>
 
       {middle ? (
-      <div className={`flex ${route ? "min-w-[30vw]" : "min-w-[20vw]"} flex-1 flex-col [container:end/size]`}>
-        {data.finished ? (
+      <div className={`flex ${data.routeEnd || keep || route ? "min-w-[30vw]" : "min-w-[20vw]"} flex-1 flex-col [container:end/size]`}>
+        {keep ? (
+          <MiniKeep data={data} controls={controls} />
+        ) : data.finished ? (
           <MiniExtendOrEnd data={data} controls={controls} />
+        ) : data.routeEnd ? (
+          <MiniRouteEnd data={data} controls={controls} />
         ) : paused ? (
           <MiniPaused data={data} controls={controls} />
         ) : (
@@ -1050,7 +1068,11 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
             ) : (
             <div className={`flex items-center justify-between gap-[2vh] pt-[1.5vh] text-muted ${MINI_LABEL}`}>
             <div className="num min-w-0 truncate">
-              {route && routeView === "climb" && route.climb ? (
+              {data.afterRoute ? (
+                <>
+                  Free ride · <span className={gradeTone(data.grade)}>{data.grade}%</span> grade · shift to set your effort
+                </>
+              ) : route && routeView === "climb" && route.climb ? (
                 route.climb.title
               ) : route && routeView === "profile" && gradeShown ? (
                 route.left
@@ -1275,7 +1297,20 @@ function DrawerControls({ data, controls, onResize }: { data: PlayerData; contro
         </div>
       </Group>
 
-      {data.appTrainer || data.virtualRoute ? (
+      {data.virtualRoute && (data.afterRoute || data.feel != null) ? (
+        // On a route the trainer follows the road at Trainer feel; on a free ride past its finish, at the grade you set.
+        <Group label={data.afterRoute ? "Grade" : "Trainer feel"}>
+          <div className="flex items-center gap-1.5">
+            <button className={button} onClick={() => (data.afterRoute ? controls.onGrade(-1) : controls.onFeel(-FEEL_STEP))} aria-label={data.afterRoute ? "Grade down 1%" : "Easier"} title={data.afterRoute ? "Less resistance" : "Trainer feel easier"}>
+              <Icon d={ICON_MINUS} className={D_ICON} />
+            </button>
+            <span className={value}>{data.afterRoute ? `${data.grade}%` : feelLabel(data.feel!)}</span>
+            <button className={button} onClick={() => (data.afterRoute ? controls.onGrade(1) : controls.onFeel(FEEL_STEP))} aria-label={data.afterRoute ? "Grade up 1%" : "Harder"} title={data.afterRoute ? "More resistance" : "Trainer feel harder"}>
+              <Icon d={ICON_PLUS} className={D_ICON} />
+            </button>
+          </div>
+        </Group>
+      ) : data.appTrainer || data.virtualRoute ? (
         <Group label="Trainer">
           <span className={`inline-flex ${D_H} ${D_TEXT} items-center rounded-md bg-raised px-[0.7em] text-muted`}>{data.virtualRoute ? "Route" : data.trainerApp ?? "Other app"}</span>
         </Group>
@@ -1447,6 +1482,82 @@ function MiniExtendOrEnd({ data, controls }: { data: PlayerData; controls: Playe
           title="End the ride"
         >
           End
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Trainer feel moves in 5% steps, as on the Ride page. */
+const FEEL_STEP = 0.05;
+
+/** The overlay's middle when a virtual route runs out of road: what the Ride page's finish card offers, plus Free ride. */
+function MiniRouteEnd({ data, controls }: { data: PlayerData; controls: PlayerControls }) {
+  const end = data.routeEnd!;
+  const h = `${MINI_H} end-wide:h-[clamp(28px,34vh,72px)]`;
+  const text = `${MINI_TEXT} end-wide:text-[clamp(13px,11vh,26px)]`;
+  const base = `inline-flex ${h} flex-1 items-center justify-center whitespace-nowrap rounded-md px-[0.8em] ${text} font-medium transition-colors`;
+  const other = `${base} bg-raised text-ink hover:bg-active`;
+  return (
+    <div className="flex h-full min-w-0 flex-col justify-center gap-[2vh] end-wide:flex-row end-wide:items-center end-wide:gap-x-[4vh]">
+      <div className="min-w-0 end-wide:flex-1">
+        <div className={`truncate font-semibold ${MINI_LABEL} text-ink`}>Virtual route complete</div>
+        <div className={`num truncate text-muted ${MINI_LABEL}`}>
+          {end.name} · {end.distance} · {formatTime(data.elapsed)}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5 end-wide:shrink-0 end-wide:basis-[66%] end-wide:grid-cols-4">
+        <button className={`${base} bg-primary text-on-primary hover:opacity-85`} onClick={() => controls.onEnd()} title="End the ride">
+          End ride
+        </button>
+        <button className={other} onClick={() => controls.onRouteAgain()} title="Ride the road again from its start">
+          Ride again
+        </button>
+        <button className={other} onClick={() => controls.onRouteTurn()} title="Turn around and ride it back">
+          Turn around
+        </button>
+        <button className={other} onClick={() => controls.onRouteFree()} title="Keep riding on a flat road, grade − and + in the controls">
+          Free ride
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The overlay's middle after End: Save or Discard (a second tap), so the ride's kept or not without going back to Lactic. */
+function MiniKeep({ data, controls }: { data: PlayerData; controls: PlayerControls }) {
+  const h = `${MINI_H} end-wide:h-[clamp(28px,34vh,72px)]`;
+  const text = `${MINI_TEXT} end-wide:text-[clamp(13px,11vh,26px)]`;
+  const base = `inline-flex ${h} flex-1 items-center justify-center whitespace-nowrap rounded-md px-[0.8em] ${text} font-medium transition-colors disabled:opacity-40`;
+  const saving = data.keep === "saving";
+  const [confirm, setConfirm] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const win = ref.current?.ownerDocument.defaultView;
+    if (!confirm || !win) return;
+    const id = win.setTimeout(() => setConfirm(false), 4000);
+    return () => win.clearTimeout(id);
+  }, [confirm]);
+  const { power, tss } = data.totals;
+  return (
+    <div ref={ref} className="flex h-full min-w-0 flex-col justify-center gap-[2vh] end-wide:flex-row end-wide:items-center end-wide:gap-x-[4vh]">
+      <div className="min-w-0 end-wide:flex-1">
+        <div className={`truncate font-semibold ${MINI_LABEL} text-ink`}>Ride ended</div>
+        <div className={`num truncate text-muted ${MINI_LABEL}`}>
+          {[formatTime(data.elapsed), power !== null && `${power} W avg`, tss !== null && `Stress ${tss}`].filter(Boolean).join(" · ")}
+        </div>
+      </div>
+      <div className="flex gap-1.5 end-wide:shrink-0 end-wide:basis-[60%]">
+        <button className={`${base} bg-primary text-on-primary hover:opacity-85`} disabled={saving} onClick={() => controls.onSave()}>
+          {saving ? "Saving…" : "Save"}
+        </button>
+        <button
+          className={`${base} ${confirm ? "bg-negative text-on-primary hover:opacity-85" : "bg-raised text-ink hover:bg-active"}`}
+          disabled={saving}
+          onClick={() => (confirm ? controls.onDiscard() : setConfirm(true))}
+          title="Throw this ride away"
+        >
+          {confirm ? "Tap to discard" : "Discard"}
         </button>
       </div>
     </div>

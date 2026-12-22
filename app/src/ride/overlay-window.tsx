@@ -36,7 +36,7 @@ export default function OverlayWindow() {
   }, []);
 
   const controls = useMemo(() => {
-    const names: ControlName[] = ["onPlayPause", "onSkip", "onBack", "onIntensity", "onErg", "onErgMode", "onGrade", "onExtend", "onEnd", "onSave", "onDiscard", "onExtendMinutes", "onExtendWatts", "onExtendKind", "onExtendBlock", "onHold", "onAdaptUndo", "onAdaptYes", "onAdaptNo", "onAdaptive", "onPage"];
+    const names: ControlName[] = ["onPlayPause", "onSkip", "onBack", "onIntensity", "onErg", "onErgMode", "onGrade", "onExtend", "onEnd", "onSave", "onDiscard", "onExtendMinutes", "onExtendWatts", "onExtendKind", "onExtendBlock", "onHold", "onAdaptUndo", "onAdaptYes", "onAdaptNo", "onAdaptive", "onPage", "onRouteAgain", "onRouteTurn", "onRouteFree", "onFeel"];
     return Object.fromEntries(names.map((n) => [n, (...args: unknown[]) => void control(n, args)])) as unknown as Omit<PlayerControls, "canPlay">;
   }, []);
 
