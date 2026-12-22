@@ -7,6 +7,7 @@ Write for riders: what they can now do or what works better, one short line each
 ## Next
 
 - The overlay now has everything for the ride you're on. At the end of a virtual route it offers End ride, Ride again, Turn around or the new Free ride, which keeps the same ride going on a road whose grade you set (also on the Ride page). Trainer feel changes from the overlay's controls, and after End the overlay asks Save or Discard.
+- Virtual routes read like a head unit in the overlay: big Grade and To the top (or To the finish) up front, a Climb view that colors the climb you're on by how steep each stretch is, a profile colored the same way, and a brighter map at night. Grade, To go and Climbing left are also fields you can put on any page.
 - A finished lift shows the muscles you worked on a front and back body map, darker for more sets, with a count for each. Apple Watch shows a small one when you save a lift there.
 - Lifts follow your Units setting: with Imperial, the logger, a lift's page and Apple Watch show and step weights in pounds.
 - The lift list grows to 104 exercises, with many more for arms (curls, triceps extensions, close-grip bench) plus shoulders, back, legs, core and grip. Forearms now counts as its own muscle.

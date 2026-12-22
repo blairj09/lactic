@@ -17,11 +17,11 @@ import FavoriteButton from "@/components/favorite-button";
 import { ROAD_BIKE, virtualStep } from "@/lib/engine/virtual-speed";
 import { freshVirtualPower, generatedCourse, type VirtualCourse } from "@/lib/engine/course/virtual";
 import { ROUTE_START, advanceRoute, legAt, planRoute, pointAt, rideOn, routeCourse, routeSettings, smoothGrade, trainerGrade, FEEL_MAX, FEEL_MIN, type RouteFinish, type RouteRide } from "@/lib/engine/course/route-plan";
-import { partDone, routeElevation, routeLive, routePath, routesKey } from "@/lib/ride/route-live";
+import { partDone, routeElevation, routeLive, routeNumbers, routePath, routesKey } from "@/lib/ride/route-live";
 import RoutePicker, { WHOLE_ROUTE, miles, pickedParts, type PartsPick, type RouteChoice } from "./route-picker";
 import RouteCard from "./route-card";
 import { useRouteBike } from "./route-bike";
-import { withRouteFields } from "@/lib/ride/field-pages";
+import { HEAD_UNIT_FIELDS, withHeadUnitFields, withRouteFields } from "@/lib/ride/field-pages";
 import { readUnits } from "@/lib/units";
 import { RideClock } from "@/lib/ride/clock";
 import { thinRoute } from "@/lib/engine/ride-detail";
@@ -1474,9 +1474,17 @@ function RideOnThisDevice({
   // A route ride adds its speed and distance unless a page already has them.
   const ridePages = routeOn ? withRouteFields(shownPages) : shownPages;
   // A free ride shows its own pages on the overlay too: there, the overlay is what you ride by.
-  const overlayPages = free ? ridePages : routeOn ? withRouteFields(pagesOf(fieldSets, "overlay")) : pagesOf(fieldSets, "overlay");
+  // On a route the overlay reads like a head unit: Grade and To the top up front when the trainer
+  // follows the road, in place of ride totals during a workout on a route.
+  const overlayPages = routeActive
+    ? withHeadUnitFields(shownPages)
+    : free
+      ? ridePages
+      : routeOn
+        ? withRouteFields(withRouteFields(pagesOf(fieldSets, "overlay"), HEAD_UNIT_FIELDS))
+        : pagesOf(fieldSets, "overlay");
   const baseRefs = phoneSets ? [...allFields(fieldSets), ...allFields(phoneSets)] : allFields(fieldSets);
-  const fieldRefs = routeOn ? [...baseRefs, { metric: "virtual.speed" }, { metric: "virtual.distance" }] : baseRefs;
+  const fieldRefs = routeOn ? [...baseRefs, { metric: "virtual.speed" }, { metric: "virtual.distance" }, ...HEAD_UNIT_FIELDS.map((metric) => ({ metric }))] : baseRefs;
   const fieldInputs: FieldInputs = {
     streams: { power: samples.current, heartRate: hrSamples.current, cadence: cadenceSamples.current, interval: intervalSamples.current },
     ftp,
@@ -1491,6 +1499,7 @@ function RideOnThisDevice({
     units: readUnits(),
     virtualSpeed: virtual.current.speed,
     virtualDistance: virtual.current.distance,
+    route: routeShown ? routeNumbers(routeShown) : null,
   };
   // Plugin fields run in their sandbox once a ride second; the ride never waits on them.
   const pluginValues = usePluginFields(

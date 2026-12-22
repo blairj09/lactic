@@ -11,6 +11,7 @@ import { MoreMenu } from "@/components/more-menu";
 import { Segmented, button, input } from "@/components/ui";
 import { remembered } from "@/lib/ble/devices";
 import { addPage, canWiden, deletePage, follow, follows, movePage, pagesOf, renamePage, setOption, setSlot, setTemplate, setWide, splitOff, standardSets, swapSlots, type RideSets } from "@/lib/ride/field-pages";
+import { readUnits } from "@/lib/units";
 import { customLabel, fieldKey, fieldNeeds, showField, unavailableReason, type FieldInputs, type RiderHas } from "@/lib/ride/fields";
 import { canBeWide, pageSlots, type CustomAgg, type FieldRef, type PageTemplate } from "@/lib/sdk/layout";
 import type { FieldSetId } from "@/lib/sdk/layout-edit";
@@ -27,6 +28,7 @@ const GROUPS: { name: string; ids: string[] }[] = [
   { name: "Cadence", ids: ["cadence"] },
   { name: "Workout", ids: ["interval.left", "power.target", "workout.to_go", "ride.elapsed"] },
   { name: "Ride so far", ids: ["so_far.power", "so_far.heart_rate", "so_far.cadence", "so_far.np", "so_far.tss", "so_far.kj", "ride.intensity"] },
+  { name: "Virtual route", ids: ["route.grade", "route.to_go", "route.gain_left", "virtual.speed", "virtual.distance"] },
 ];
 
 const TEMPLATES: { id: PageTemplate; name: string; cells: string }[] = [
@@ -52,7 +54,7 @@ function sampleInputs(ftp: number, weightKg: number | null, thresholdHr: number 
   const heartRate = Array.from({ length: n }, (_, i) => (i < 600 ? 128 : 150 + Math.round((i - 600) / 120)));
   const cadence = Array.from({ length: n }, () => 90);
   const interval = Array.from({ length: n }, (_, i) => (i < 600 ? 0 : 1));
-  return { streams: { power, heartRate, cadence, interval }, ftp, weightKg, thresholdHr: thresholdHr ?? 170, power: Math.round(ftp), heartRate: 152, cadence: 91, interval: 1, toGo: 1690, elapsed: n };
+  return { streams: { power, heartRate, cadence, interval }, ftp, weightKg, thresholdHr: thresholdHr ?? 170, power: Math.round(ftp), heartRate: 152, cadence: 91, interval: 1, toGo: 1690, elapsed: n, units: readUnits(), virtualSpeed: 8.3, virtualDistance: 14800, route: { grade: 7.5, toGo: 3380, toTop: true, climb: 3, climbGainLeft: 250, gainLeft: 1150 } };
 }
 
 /** What a field shows in the editor. Interval, power and target read like the ride does. */

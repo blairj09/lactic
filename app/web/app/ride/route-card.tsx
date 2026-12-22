@@ -4,7 +4,8 @@
 // to the top and what's next, Trainer feel, a short message as one part ends and the next begins,
 // and the Virtual route complete card when the finish asks.
 
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
+import { gradeColor } from "./climb-view";
 import { Segmented, button } from "@/components/ui";
 import type { RoutePlan, RouteRide } from "@/lib/engine/course/route-plan";
 import type { VirtualCourse } from "@/lib/engine/course/virtual";
@@ -27,8 +28,12 @@ export function readRouteView(): RouteView {
 
 const gradeTone = (g: number) => (g >= 1 ? "text-warning" : g <= -1 ? "text-accent" : "text-muted");
 
-/** The picked parts end to end, each a filled shape, ridden road in the accent, and the rider's place. */
-export function PartsLine({ live, className = "", labels = true, thin = false }: { live: RouteLive; className?: string; labels?: boolean; thin?: boolean }) {
+/**
+ * The picked parts end to end, each a filled shape, ridden road in the accent, and the rider's place.
+ * `colored`: each stretch in its grade's color instead (as on a head unit), the ridden road dimmed.
+ */
+export function PartsLine({ live, className = "", labels = true, thin = false, colored = false }: { live: RouteLive; className?: string; labels?: boolean; thin?: boolean; colored?: boolean }) {
+  const clip = useId();
   const W = 1000;
   const H = 100;
   const gap = live.legs.length > 1 ? 12 : 0;
@@ -39,7 +44,14 @@ export function PartsLine({ live, className = "", labels = true, thin = false }:
   const shapes = live.legs.map((l) => {
     const w = usable * l.share;
     const d = l.pts.map((e, i) => `${i === 0 ? "M" : "L"}${(x0 + (w * i) / (l.pts.length - 1)).toFixed(1)},${y(e).toFixed(1)}`).join(" ");
-    const shape = { x: x0, w, area: `${d} L${(x0 + w).toFixed(1)},${H} L${x0.toFixed(1)},${H} Z`, name: l.name, share: l.share };
+    const xs = l.pts.map((_, i) => x0 + (w * i) / (l.pts.length - 1));
+    const bits = colored
+      ? l.pts.slice(1).map((e, i) => ({
+          d: `M${xs[i].toFixed(1)},${y(l.pts[i]).toFixed(1)} L${xs[i + 1].toFixed(1)},${y(e).toFixed(1)} L${xs[i + 1].toFixed(1)},${H} L${xs[i].toFixed(1)},${H} Z`,
+          color: gradeColor(l.grades?.[i] ?? 0),
+        }))
+      : [];
+    const shape = { x: x0, w, area: `${d} L${(x0 + w).toFixed(1)},${H} L${x0.toFixed(1)},${H} Z`, name: l.name, share: l.share, bits };
     x0 += w + gap;
     return shape;
   });
@@ -64,18 +76,34 @@ export function PartsLine({ live, className = "", labels = true, thin = false }:
       <div className="relative h-full min-h-0">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
           <defs>
-            <clipPath id="ridden-road">
+            <clipPath id={`${clip}-ridden`}>
               <rect x="0" y="0" width={px} height={H} />
             </clipPath>
+            <clipPath id={`${clip}-ahead`}>
+              <rect x={px} y="0" width={W} height={H} />
+            </clipPath>
           </defs>
-          {shapes.map((s, i) => (
-            <path key={i} d={s.area} fill="var(--raised)" />
-          ))}
-          <g clipPath="url(#ridden-road)">
-            {shapes.map((s, i) => (
-              <path key={i} d={s.area} fill="var(--accent)" opacity="0.55" />
-            ))}
-          </g>
+          {colored ? (
+            <>
+              <g clipPath={`url(#${clip}-ahead)`}>
+                {shapes.flatMap((s, i) => s.bits.map((b, k) => <path key={`${i}-${k}`} d={b.d} fill={b.color} stroke={b.color} strokeWidth="0.5" />))}
+              </g>
+              <g clipPath={`url(#${clip}-ridden)`} opacity="0.35">
+                {shapes.flatMap((s, i) => s.bits.map((b, k) => <path key={`${i}-${k}`} d={b.d} fill={b.color} stroke={b.color} strokeWidth="0.5" />))}
+              </g>
+            </>
+          ) : (
+            <>
+              {shapes.map((s, i) => (
+                <path key={i} d={s.area} fill="var(--raised)" />
+              ))}
+              <g clipPath={`url(#${clip}-ridden)`}>
+                {shapes.map((s, i) => (
+                  <path key={i} d={s.area} fill="var(--accent)" opacity="0.55" />
+                ))}
+              </g>
+            </>
+          )}
           <line x1={px} x2={px} y1={0} y2={H} stroke="var(--ink)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" opacity="0.6" />
         </svg>
         <span className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-accent" style={{ left: `${(px / W) * 100}%`, top: `${(py / H) * 100}%` }} />
@@ -176,7 +204,7 @@ export default function RouteCard({
         ) : (
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-6 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
             <GradeBig grade={live.grade} />
-            <PartsLine live={live} className="h-28" />
+            <PartsLine live={live} colored className="h-28" />
             <div className="col-span-2 space-y-1 text-sm sm:col-span-1 sm:text-right">
               <p className="num">{live.ahead}</p>
               {live.then && <p className="text-muted">{live.then}</p>}

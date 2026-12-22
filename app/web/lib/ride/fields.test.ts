@@ -103,3 +103,19 @@ it("shows virtual fields in the rider's distance units", () => {
   expect(showField({ metric: "virtual.distance" }, input, metrics)).toMatchObject({ value: "1.0", unit: "mi" });
   expect(showField({ metric: "virtual.speed" }, input, metrics)).toMatchObject({ value: "22.4", unit: "mph" });
 });
+
+describe("route fields", () => {
+  const route = { grade: 7.46, toGo: 3380, toTop: true, climb: 3, climbGainLeft: 250, gainLeft: 900 };
+  it("shows the grade, the distance to the top and the climbing left", () => {
+    expect(showField({ metric: "route.grade" }, ride({ route, units: "imperial" }), metrics)).toEqual({ label: "Grade", value: "7.5", unit: "%", showUnit: true, tone: "warning", sub: "Climb 3" });
+    expect(showField({ metric: "route.to_go" }, ride({ route, units: "imperial" }), metrics)).toEqual({ label: "To the top", value: "2.1", unit: "mi", showUnit: true, sub: "↑ 820 ft left" });
+    expect(showField({ metric: "route.gain_left" }, ride({ route, units: "metric" }), metrics)).toEqual({ label: "Climbing left", value: "900", unit: "m", showUnit: true });
+  });
+
+  it("says To the finish off a climb, and explains itself off a route", () => {
+    const flat = { ...route, grade: -0.4, toTop: false, climb: null, climbGainLeft: null, toGo: 12000 };
+    expect(showField({ metric: "route.to_go" }, ride({ route: flat }), metrics)).toEqual({ label: "To the finish", value: "12.0", unit: "km", showUnit: true });
+    expect(showField({ metric: "route.grade" }, ride({ route: flat }), metrics)).toEqual({ label: "Grade", value: "-0.4", unit: "%", showUnit: true });
+    expect(showField({ metric: "route.grade" }, ride(), metrics).reason).toBe("Only on a virtual route");
+  });
+});
