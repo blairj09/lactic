@@ -23,3 +23,19 @@ describe("readDraft", () => {
     expect(readDraft(null)).toBeNull();
   });
 });
+
+describe("readDraft timed sets", () => {
+  it("keeps how each exercise is logged and its seconds or metres", () => {
+    const d = readDraft({
+      startedAt: "2026-12-22T18:00:00Z",
+      exercises: [
+        { name: "Plank", measure: "time", sets: [{ kg: "0", reps: "", seconds: 60, done: true }] },
+        { name: "Farmer's carry", measure: "distance", sets: [{ kg: "32", reps: "", metres: "40", done: false }] },
+        { name: "Odd", measure: "laps", sets: [] },
+      ],
+    });
+    expect(d?.exercises[0]).toEqual({ name: "Plank", measure: "time", sets: [{ kg: "0", reps: "", seconds: "60", done: true }] });
+    expect(d?.exercises[1].sets[0].metres).toBe("40");
+    expect(d?.exercises[2].measure).toBeUndefined();
+  });
+});

@@ -88,7 +88,7 @@ export async function finishLift(input: {
     }
     const { error: setsError } = await supabase
       .from("lift_sets")
-      .insert(sets.map((s, i) => ({ user_id: athlete.userId, activity_id: activity.id, exercise: s.exercise, position: i, kg: s.kg, reps: s.reps })));
+      .insert(sets.map((s, i) => ({ user_id: athlete.userId, activity_id: activity.id, exercise: s.exercise, position: i, kg: s.kg, reps: s.reps, seconds: s.seconds ?? null, metres: s.metres ?? null })));
     if (setsError) throw setsError;
     if (input.extraId) {
       const { error: linkError } = await supabase

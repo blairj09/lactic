@@ -11,6 +11,8 @@ interface SetRow {
   position: number;
   kg: number | string;
   reps: number;
+  seconds: number | null;
+  metres: number | string | null;
 }
 
 /** Logged sessions, oldest first, from `since` on; `before` leaves out one session and anything after it. */
@@ -33,11 +35,11 @@ export async function loadLiftHistory(supabase: Supabase, options: { since?: Dat
 export async function loadSets(supabase: Supabase, activityIds: string[]): Promise<Map<string, LiftSet[]>> {
   const out = new Map<string, LiftSet[]>();
   for (let i = 0; i < activityIds.length; i += 200) {
-    const { data, error } = await supabase.from("lift_sets").select("activity_id, exercise, position, kg, reps").in("activity_id", activityIds.slice(i, i + 200));
+    const { data, error } = await supabase.from("lift_sets").select("activity_id, exercise, position, kg, reps, seconds, metres").in("activity_id", activityIds.slice(i, i + 200));
     if (error) throw error;
     for (const r of ((data ?? []) as SetRow[]).sort((a, b) => a.position - b.position)) {
       const list = out.get(r.activity_id) ?? [];
-      list.push({ exercise: r.exercise, kg: Number(r.kg), reps: r.reps });
+      list.push({ exercise: r.exercise, kg: Number(r.kg), reps: r.reps, ...(r.seconds ? { seconds: Number(r.seconds) } : {}), ...(r.metres ? { metres: Number(r.metres) } : {}) });
       out.set(r.activity_id, list);
     }
   }

@@ -1,7 +1,7 @@
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui";
 import type { Athlete, StoredRide, StoredStream } from "@/lib/activities";
 import { sessionEffort } from "@/lib/engine/sessions";
-import { bests, newBests, setsByMuscle, volume, type LiftSet } from "@/lib/engine/lifts";
+import { bests, newBests, newHoldBests, setsByMuscle, volume, type LiftSet, type PastLift } from "@/lib/engine/lifts";
 import { loadLiftHistory, loadSets } from "@/lib/lifts-data";
 import { createClient } from "@/lib/supabase/server";
 import { formatDay, formatDuration, sourceLabel } from "@/lib/format";
@@ -38,7 +38,7 @@ export default async function SessionDetail({ session, stream, athlete, actions 
         <Stat label="Heart rate" value={session.averageHr === null ? null : Math.round(session.averageHr)} unit="bpm" sub="Average" />
       </StatStrip>
 
-      {sets.length > 0 && <SetsPanel sets={sets} before={bests(before)} />}
+      {sets.length > 0 && <SetsPanel sets={sets} history={before} />}
 
       {stream?.heartRate && (
         <Panel title="Heart rate">
@@ -50,12 +50,12 @@ export default async function SessionDetail({ session, stream, athlete, actions 
 }
 
 /** What was lifted: each exercise's sets, volume, new bests and sets per muscle. Shown in the rider's units on the device. */
-function SetsPanel({ sets, before }: { sets: LiftSet[]; before: Map<string, number> }) {
+function SetsPanel({ sets, history }: { sets: LiftSet[]; history: PastLift[] }) {
   const exercises: { name: string; sets: LiftSet[] }[] = [];
   for (const s of sets) {
     const e = exercises.find((x) => x.name.toLowerCase() === s.exercise.toLowerCase());
     if (e) e.sets.push(s);
     else exercises.push({ name: s.exercise, sets: [s] });
   }
-  return <LiftSets exercises={exercises} count={sets.length} volumeKg={volume(sets)} won={newBests(sets, before)} muscles={setsByMuscle(sets)} />;
+  return <LiftSets exercises={exercises} count={sets.length} volumeKg={volume(sets)} won={newBests(sets, bests(history))} holds={newHoldBests(sets, history)} muscles={setsByMuscle(sets)} />;
 }

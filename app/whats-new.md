@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Holds and carries log what matters: planks, wall sits and dead hangs log a time, with a timer that counts down to last time's hold, and carries and sled pushes log kg × metres. A lift you add yourself can switch between reps, time and distance. Works on Apple Watch too.
 - Lifts follow your Units setting: with Imperial, the logger, a lift's page and Apple Watch show and step weights in pounds.
 - The lift list grows to 104 exercises, with many more for arms (curls, triceps extensions, close-grip bench) plus shoulders, back, legs, core and grip. Forearms now counts as its own muscle.
 - Start stays on screen on Ride: a bar shows the workout you've picked and starts it, without scrolling. You can still just pedal.
