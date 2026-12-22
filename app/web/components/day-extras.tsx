@@ -141,6 +141,11 @@ function ExtraCard({ extra, today, runThreshold }: { extra: DayExtra; today: str
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
+              {extra.date === today && extra.via === "lactic" && (extra.kind === "strength" || extra.kind === "core") && (
+                <Link href={`/lift?extra=${extra.id}`} className={button.primary}>
+                  Start
+                </Link>
+              )}
               {extra.date <= today && (
                 <button type="button" className={button.secondary} onClick={() => setLogging(true)}>
                   Log it

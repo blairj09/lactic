@@ -332,6 +332,23 @@ export const TABLES: Record<string, Table> = {
     primaryKey: ["id"],
     foreignKeys: { activity_id: activity("set null") },
   },
+  // A strength session's sets, logged in Lactic (engine/lifts.ts). Kg 0 is bodyweight.
+  lift_sets: {
+    columns: {
+      id,
+      user_id: user,
+      activity_id: { type: "uuid", notNull: true },
+      exercise: { type: "text", notNull: true },
+      position: { type: "int", notNull: true },
+      kg: { type: "num", notNull: true, default: 0 },
+      reps: { type: "int", notNull: true },
+      created_at: now,
+      updated_at: now,
+    },
+    primaryKey: ["id"],
+    indexes: [["activity_id"]],
+    foreignKeys: { activity_id: activity("cascade") },
+  },
   plan_breaks: {
     columns: {
       id,
