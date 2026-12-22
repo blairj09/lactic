@@ -10,6 +10,8 @@ import { EXERCISES, bestSetIndexes, bests, previousSets, readSet, type LiftSet, 
 import { LIFT_DRAFT_EVENT, newDraft, storeDraft, storedDraft, type DraftSet, type LiftDraft as Draft } from "@/lib/lift-draft";
 import { PageHeader, Result, button, input } from "@/components/ui";
 import { endLiftOnWatch, pushDraftToWatch, startLiftOnWatch } from "~/phone/watch-lift";
+import { useUnits } from "@/lib/use-units";
+import { liftKgFromText, liftWeightText, weightUnit, type UnitSystem } from "@/lib/units";
 import { finishLift } from "./actions";
 
 /** The draft to carry on with, or a new one (`fresh`) when there's none for this planned session. */
@@ -27,10 +29,33 @@ const clock = (seconds: number) => {
   return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
 };
 
-const fmtKg = (kg: number) => (kg === 0 ? "BW" : String(kg));
+const fmtWeight = (kg: number, units: UnitSystem) => (kg === 0 ? "BW" : liftWeightText(kg, units));
+
+/** A set's weight in the rider's units. The draft keeps kg, so while typing, what was typed shows as is. */
+function WeightInput({ kg, units, label, onKg }: { kg: string; units: UnitSystem; label: string; onKg: (kg: string) => void }) {
+  const shown = kg.trim() === "" || units === "metric" ? kg : Number.isFinite(Number(kg)) ? liftWeightText(Number(kg), units) : kg;
+  const [typing, setTyping] = useState<string | null>(null);
+  return (
+    <input
+      inputMode="decimal"
+      aria-label={label}
+      value={typing ?? shown}
+      placeholder="0"
+      onFocus={() => setTyping(shown)}
+      onBlur={() => setTyping(null)}
+      onChange={(e) => {
+        const text = e.target.value.replace(",", ".");
+        setTyping(text);
+        onKg(liftKgFromText(text, units));
+      }}
+      className={`${input} num w-full text-center`}
+    />
+  );
+}
 
 export default function Logger({ history, planned }: { history: PastLift[]; planned: { id: string; name: string; minutes: number } | null }) {
   const router = useRouter();
+  const units = useUnits();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [adding, setAdding] = useState("");
@@ -166,16 +191,16 @@ export default function Logger({ history, planned }: { history: PastLift[]; plan
             <div className="grid grid-cols-[2rem_1fr_5rem_4rem_2.5rem] items-center gap-2 text-xs text-muted">
               <span>Set</span>
               <span>Last time</span>
-              <span>kg</span>
+              <span>{weightUnit(units)}</span>
               <span>Reps</span>
               <span />
             </div>
             {ex.sets.map((s, si) => (
               <div key={si} className={`grid grid-cols-[2rem_1fr_5rem_4rem_2.5rem] items-center gap-2 rounded-md ${s.done ? "bg-accent/10" : ""}`}>
                 <span className="num pl-1 text-sm">{si + 1}</span>
-                <span className="num text-sm text-muted">{last[si] ? `${fmtKg(last[si].kg)} × ${last[si].reps}` : "–"}</span>
+                <span className="num text-sm text-muted">{last[si] ? `${fmtWeight(last[si].kg, units)} × ${last[si].reps}` : "–"}</span>
                 <span className="relative">
-                  <input inputMode="decimal" aria-label={`Set ${si + 1} kg`} value={s.kg} placeholder="0" onChange={(e) => setSet(ei, si, { kg: e.target.value.replace(",", ".") })} className={`${input} num w-full text-center`} />
+                  <WeightInput kg={s.kg} units={units} label={`Set ${si + 1} ${weightUnit(units)}`} onKg={(kg) => setSet(ei, si, { kg })} />
                   {isPr(ei, si) && <span className="absolute -top-2 right-0 rounded bg-accent px-1 text-[10px] font-medium text-white">PR</span>}
                 </span>
                 <input inputMode="numeric" aria-label={`Set ${si + 1} reps`} value={s.reps} onChange={(e) => setSet(ei, si, { reps: e.target.value.replace(/\D/g, "") })} className={`${input} num w-full text-center`} />

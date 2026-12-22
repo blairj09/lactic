@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestSetIndexes, bests, e1rm, musclesOf, newBests, prWeights, previousSets, readSet, setsByMuscle, volume, watchLiftKit, type PastLift } from "./lifts";
+import { EXERCISES, bestSetIndexes, bests, e1rm, musclesOf, newBests, prWeights, previousSets, readSet, setsByMuscle, volume, watchLiftKit, type PastLift } from "./lifts";
 
 const history = [
   { at: "2026-12-10T18:00:00Z", sets: [{ exercise: "Back squat", kg: 85, reps: 5 }, { exercise: "Romanian deadlift", kg: 70, reps: 8 }] },
@@ -87,5 +87,31 @@ describe("watchLiftKit", () => {
     expect(squat.best).toBe(e1rm(92.5, 5));
     expect(kit.exercises.filter((e) => e.name.toLowerCase() === "back squat")).toHaveLength(1);
     expect(kit.exercises.find((e) => e.name === "Plank")?.best).toBeNull();
+  });
+});
+
+describe("EXERCISES", () => {
+  it("has about 100 lifts with unique names, each working a muscle", () => {
+    expect(EXERCISES.length).toBeGreaterThanOrEqual(100);
+    expect(new Set(EXERCISES.map((e) => e.name.toLowerCase())).size).toBe(EXERCISES.length);
+    for (const e of EXERCISES) expect(e.muscles.length).toBeGreaterThan(0);
+  });
+
+  it("covers arms and grip", () => {
+    const working = (m: string) => EXERCISES.filter((e) => e.muscles[0] === m).length;
+    expect(working("Biceps")).toBeGreaterThanOrEqual(10);
+    expect(working("Triceps")).toBeGreaterThanOrEqual(8);
+    expect(musclesOf("Hammer curl")).toEqual(["Biceps", "Forearms"]);
+  });
+
+  it("lets the Watch have the whole list", () => {
+    expect(watchLiftKit([], null, "2026-12-22").exercises).toHaveLength(EXERCISES.length);
+  });
+});
+
+describe("watchLiftKit units", () => {
+  it("tells the Watch which unit to show, kg by default", () => {
+    expect(watchLiftKit([], null, "2026-12-22").units).toBe("kg");
+    expect(watchLiftKit([], null, "2026-12-22", "lb").units).toBe("lb");
   });
 });
