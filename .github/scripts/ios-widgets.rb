@@ -1,7 +1,7 @@
 # Adds Lactic's widgets and Watch app to the Xcode project that `tauri ios init` generated:
 # - LacticWidgets: the iPhone's home and lock screen widgets (app/src-tauri/ios/widgets), embedded
 #   in the app.
-# - LacticWatch: the Apple Watch app (app/src-tauri/ios/watch/App.swift and Ride.swift), embedded in
+# - LacticWatch: the Apple Watch app (app/src-tauri/ios/watch/App.swift, Ride.swift and Lift.swift), embedded in
 #   the app, with Apple Health for the heart rate during a ride, and
 # - LacticWatchWidgets: its Smart Stack widget and complications (app/src-tauri/ios/watch/Widgets.swift).
 # All share the App Group the snapshot goes through: group.<the app's bundle id>, so
@@ -97,10 +97,10 @@ targets["LacticWatch"] = target.call("LacticWatch",
   info: {
     "WKApplication" => true,
     "WKCompanionAppBundleIdentifier" => bundle_id,
-    # A ride with the Watch's heart rate runs as a workout (Ride.swift), which keeps it going wrist down.
+    # A ride with the Watch's heart rate (Ride.swift) and a lift (Lift.swift) run as workouts, which keep them going wrist down.
     "WKBackgroundModes" => ["workout-processing"],
-    "NSHealthShareUsageDescription" => "Lactic reads your heart rate during a ride and sends it to the ride on your iPhone or computer.",
-    "NSHealthUpdateUsageDescription" => "Lactic runs a cycling workout on your Watch during a ride to measure your heart rate. Lactic on your iPhone saves the ride to Health.",
+    "NSHealthShareUsageDescription" => "Lactic reads your heart rate during a ride and sends it to the ride on your iPhone or computer, and during a lift.",
+    "NSHealthUpdateUsageDescription" => "Lactic runs a workout on your Watch during a ride or lift to measure your heart rate. Lifts are saved to Health with your effort; Lactic on your iPhone saves rides.",
   },
   entitlements: { "com.apple.developer.healthkit" => true, "com.apple.developer.healthkit.access" => [] },
   settings: {

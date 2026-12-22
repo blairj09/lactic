@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestSetIndexes, bests, e1rm, musclesOf, newBests, previousSets, readSet, setsByMuscle, volume } from "./lifts";
+import { bestSetIndexes, bests, e1rm, musclesOf, newBests, prWeights, previousSets, readSet, setsByMuscle, volume, watchLiftKit, type PastLift } from "./lifts";
 
 const history = [
   { at: "2026-12-10T18:00:00Z", sets: [{ exercise: "Back squat", kg: 85, reps: 5 }, { exercise: "Romanian deadlift", kg: 70, reps: 8 }] },
@@ -53,5 +53,39 @@ describe("lifts", () => {
     expect(readSet({ exercise: " Back squat ", kg: "92.5", reps: 5 })).toEqual({ exercise: "Back squat", kg: 92.5, reps: 5 });
     expect(readSet({ exercise: "Back squat", kg: 50, reps: 0 })).toBeNull();
     expect(readSet({ exercise: "", kg: 50, reps: 5 })).toBeNull();
+  });
+});
+
+describe("prWeights", () => {
+  it("is the lightest weight that beats the best, for each rep count", () => {
+    const pr = prWeights(110);
+    expect(pr).toHaveLength(12);
+    pr.forEach((kg, i) => {
+      expect(e1rm(kg!, i + 1)!).toBeGreaterThan(110);
+      expect(e1rm(kg! - 0.25, i + 1) ?? 0).toBeLessThanOrEqual(110);
+    });
+    expect(pr[0]).toBe(110.25);
+  });
+
+  it("has nothing to beat without a best", () => {
+    expect(prWeights(null).every((v) => v === null)).toBe(true);
+  });
+});
+
+describe("watchLiftKit", () => {
+  const history: PastLift[] = [
+    { at: "2026-12-01T17:00:00Z", sets: [{ exercise: "Deadlift", kg: 120, reps: 5 }] },
+    { at: "2026-12-15T17:00:00Z", sets: [{ exercise: "Back squat", kg: 90, reps: 5 }, { exercise: "Back squat", kg: 92.5, reps: 5 }, { exercise: "Romanian deadlift", kg: 70, reps: 8 }] },
+  ];
+
+  it("starts from the last session and lists the rider's exercises first", () => {
+    const kit = watchLiftKit(history, null, "2026-12-22");
+    expect(kit.start).toEqual(["Back squat", "Romanian deadlift"]);
+    expect(kit.exercises.slice(0, 3).map((e) => e.name)).toEqual(["Back squat", "Romanian deadlift", "Deadlift"]);
+    const squat = kit.exercises[0];
+    expect(squat.last).toEqual([{ kg: 90, reps: 5 }, { kg: 92.5, reps: 5 }]);
+    expect(squat.best).toBe(e1rm(92.5, 5));
+    expect(kit.exercises.filter((e) => e.name.toLowerCase() === "back squat")).toHaveLength(1);
+    expect(kit.exercises.find((e) => e.name === "Plank")?.best).toBeNull();
   });
 });

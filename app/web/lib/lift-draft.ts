@@ -1,0 +1,73 @@
+// The strength session being logged, kept on the device until Finish. The same draft goes between the
+// phone and Apple Watch (src/phone/watch-lift.ts, ios/watch/Lift.swift) as JSON, so either can carry
+// on where the other left off: the one changed last wins.
+
+import { DEFAULT_REST_SECONDS } from "./engine/lifts";
+
+export interface DraftSet {
+  kg: string;
+  reps: string;
+  done: boolean;
+}
+export interface DraftExercise {
+  name: string;
+  sets: DraftSet[];
+}
+export interface LiftDraft {
+  /** The same on the phone and the Watch. */
+  id: string;
+  startedAt: string;
+  name: string;
+  extraId: string | null;
+  exercises: DraftExercise[];
+  rest: number;
+  /** When the running rest ends (ms), if one is running. */
+  restEnds: number | null;
+  /** When it last changed (ms), on whichever device changed it. */
+  updatedAt: number;
+}
+
+export const LIFT_DRAFT_KEY = "lactic.lift.draft";
+/** Window event when the draft changed on the Watch, or the Watch finished it ({ savedId }) or threw it away ({ discarded }). */
+export const LIFT_DRAFT_EVENT = "lactic:lift-draft";
+
+const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+export function newDraft(planned: { id: string; name: string } | null): LiftDraft {
+  return { id: newId(), startedAt: new Date().toISOString(), name: planned?.name ?? "Strength", extraId: planned?.id ?? null, exercises: [], rest: DEFAULT_REST_SECONDS, restEnds: null, updatedAt: Date.now() };
+}
+
+/** A draft from storage or the Watch, or null when it isn't one. Older drafts get an id. */
+export function readDraft(raw: unknown): LiftDraft | null {
+  if (!raw || typeof raw !== "object") return null;
+  const d = raw as Partial<LiftDraft>;
+  if (!Array.isArray(d.exercises) || typeof d.startedAt !== "string" || !Number.isFinite(Date.parse(d.startedAt))) return null;
+  const exercises = d.exercises.flatMap((e): DraftExercise[] =>
+    e && typeof e.name === "string" && Array.isArray(e.sets)
+      ? [{ name: e.name.slice(0, 60), sets: e.sets.map((s) => ({ kg: String(s?.kg ?? ""), reps: String(s?.reps ?? ""), done: s?.done === true })) }]
+      : [],
+  );
+  return {
+    id: typeof d.id === "string" && d.id ? d.id : newId(),
+    startedAt: d.startedAt,
+    name: typeof d.name === "string" ? d.name.slice(0, 80) : "Strength",
+    extraId: typeof d.extraId === "string" ? d.extraId : null,
+    exercises,
+    rest: typeof d.rest === "number" && d.rest >= 15 && d.rest <= 900 ? d.rest : DEFAULT_REST_SECONDS,
+    restEnds: typeof d.restEnds === "number" ? d.restEnds : null,
+    updatedAt: typeof d.updatedAt === "number" ? d.updatedAt : 0,
+  };
+}
+
+export function storedDraft(): LiftDraft | null {
+  try {
+    return readDraft(JSON.parse(localStorage.getItem(LIFT_DRAFT_KEY) ?? "null"));
+  } catch {
+    return null;
+  }
+}
+
+export function storeDraft(draft: LiftDraft | null) {
+  if (draft) localStorage.setItem(LIFT_DRAFT_KEY, JSON.stringify(draft));
+  else localStorage.removeItem(LIFT_DRAFT_KEY);
+}

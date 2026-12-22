@@ -4,41 +4,19 @@
 // ticked set, a PR mark on a new best, then how hard it was. Kept on the device until Finish, so
 // leaving the screen loses nothing.
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { DEFAULT_REST_SECONDS, EXERCISES, bestSetIndexes, bests, previousSets, readSet, type LiftSet, type PastLift } from "@/lib/engine/lifts";
+import { EXERCISES, bestSetIndexes, bests, previousSets, readSet, type LiftSet, type PastLift } from "@/lib/engine/lifts";
+import { LIFT_DRAFT_EVENT, newDraft, storeDraft, storedDraft, type DraftSet, type LiftDraft as Draft } from "@/lib/lift-draft";
 import { PageHeader, Result, button, input } from "@/components/ui";
+import { endLiftOnWatch, pushDraftToWatch, startLiftOnWatch } from "~/phone/watch-lift";
 import { finishLift } from "./actions";
 
-interface DraftSet {
-  kg: string;
-  reps: string;
-  done: boolean;
-}
-interface DraftExercise {
-  name: string;
-  sets: DraftSet[];
-}
-interface Draft {
-  startedAt: string;
-  name: string;
-  extraId: string | null;
-  exercises: DraftExercise[];
-  rest: number;
-  /** When the running rest ends (ms), if one is running. */
-  restEnds: number | null;
-}
-
-const KEY = "lactic.lift.draft";
-
-function loadDraft(planned: { id: string; name: string } | null): Draft {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Draft | null;
-    if (saved && Array.isArray(saved.exercises) && (!planned || saved.extraId === planned.id)) return saved;
-  } catch {
-    // A draft that can't be read starts over.
-  }
-  return { startedAt: new Date().toISOString(), name: planned?.name ?? "Strength", extraId: planned?.id ?? null, exercises: [], rest: DEFAULT_REST_SECONDS, restEnds: null };
+/** The draft to carry on with, or a new one (`fresh`) when there's none for this planned session. */
+function loadDraft(planned: { id: string; name: string } | null): { draft: Draft; fresh: boolean } {
+  const saved = storedDraft();
+  if (saved && (!planned || saved.extraId === planned.id)) return { draft: saved, fresh: false };
+  return { draft: newDraft(planned), fresh: true };
 }
 
 const clock = (seconds: number) => {
@@ -61,10 +39,33 @@ export default function Logger({ history, planned }: { history: PastLift[]; plan
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => setDraft(loadDraft(planned)), [planned]);
+  // Set while taking the Watch's draft, so it isn't sent straight back.
+  const fromWatch = useRef(false);
   useEffect(() => {
-    if (draft) localStorage.setItem(KEY, JSON.stringify(draft));
+    const { draft: d, fresh } = loadDraft(planned);
+    setDraft(d);
+    if (fresh) void startLiftOnWatch(d);
+  }, [planned]);
+  useEffect(() => {
+    if (!draft) return;
+    storeDraft(draft);
+    if (fromWatch.current) fromWatch.current = false;
+    else pushDraftToWatch(draft);
   }, [draft]);
+  // Changed or finished on the Watch.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const detail = (e as CustomEvent<{ savedId?: string; discarded?: boolean }>).detail;
+      if (detail?.savedId) return router.push(`/rides/${detail.savedId}`);
+      if (detail?.discarded) return router.push("/");
+      const d = storedDraft();
+      if (!d) return;
+      fromWatch.current = true;
+      setDraft(d);
+    };
+    window.addEventListener(LIFT_DRAFT_EVENT, on);
+    return () => window.removeEventListener(LIFT_DRAFT_EVENT, on);
+  }, [router]);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
@@ -86,7 +87,7 @@ export default function Logger({ history, planned }: { history: PastLift[]; plan
   }, [history]);
 
   if (!draft) return null;
-  const update = (change: (d: Draft) => Draft) => setDraft((d) => (d ? change(d) : d));
+  const update = (change: (d: Draft) => Draft) => setDraft((d) => (d ? { ...change(d), updatedAt: Date.now() } : d));
   const setSet = (ei: number, si: number, change: Partial<DraftSet>) =>
     update((d) => ({ ...d, exercises: d.exercises.map((e, i) => (i !== ei ? e : { ...e, sets: e.sets.map((s, j) => (j !== si ? s : { ...s, ...change })) })) }));
 
@@ -123,11 +124,13 @@ export default function Logger({ history, planned }: { history: PastLift[]; plan
     start(async () => {
       const r = await finishLift({ extraId: draft.extraId, name: draft.name, startedAt: draft.startedAt, seconds: Math.max(60, elapsed), effort, sets: ticked.map((t) => t.set) });
       if (!r.ok) return setError(r.message);
-      localStorage.removeItem(KEY);
+      storeDraft(null);
+      endLiftOnWatch(draft, true, effort);
       router.push(`/rides/${r.id}`);
     });
   const discard = () => {
-    localStorage.removeItem(KEY);
+    storeDraft(null);
+    endLiftOnWatch(draft, false, null);
     router.push("/");
   };
 

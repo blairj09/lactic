@@ -111,3 +111,36 @@ export async function onHealthWake(cb: () => void): Promise<() => void> {
   const listener = await core.addPluginListener("lactic-phone", "health", cb);
   return () => void listener.unregister();
 }
+
+/** A lift finished on Apple Watch, waiting to be saved here. */
+export interface WatchLiftDone {
+  /** The draft's id. */
+  id: string;
+  /** The Strength workout the Watch saved to Health. */
+  healthId: string | null;
+  name: string;
+  extraId: string | null;
+  startedAt: string;
+  seconds: number;
+  effort: number;
+  sets: { exercise: string; kg: number; reps: number }[];
+}
+
+/** Gives the Watch what it needs to log a lift on its own (engine/lifts.ts watchLiftKit). iPhone only. */
+export const watchLiftKit = (json: string) => call<void>("watch_lift_kit", { json });
+/** The lift being logged here, for the Watch to show (when it's in reach). */
+export const watchLiftDraft = (json: string) => call<void>("watch_lift_draft", { json });
+/** Opens Lactic on the Watch with a Strength workout, for heart rate and rings. */
+export const watchLiftStart = () => call<void>("watch_lift_start");
+/** The lift was saved (or thrown away) here: the Watch ends its workout. */
+export const watchLiftEnd = (id: string, saved: boolean, effort: number | null) => call<void>("watch_lift_end", { id, saved, effort });
+/** What the Watch sent while the app wasn't looking: its newest draft, finished lifts and ones thrown away. */
+export const takeWatchLifts = () => call<{ draft: string | null; done: string[]; gone: string[] }>("take_watch_lifts");
+export const ackWatchLifts = (ids: string[]) => call<void>("ack_watch_lifts", { ids });
+
+/** Called when the Watch sent a lift draft or a finished lift. */
+export async function onWatchLift(cb: () => void): Promise<() => void> {
+  const core = await import("@tauri-apps/api/core");
+  const listener = await core.addPluginListener("lactic-phone", "watchLift", cb);
+  return () => void listener.unregister();
+}

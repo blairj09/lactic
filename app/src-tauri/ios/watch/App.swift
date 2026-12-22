@@ -2,7 +2,7 @@
 // The iPhone sends each new snapshot over WatchConnectivity (plugins/lactic-phone/ios/Sources/
 // Widgets.swift); this keeps it in the Watch's App Group for its Smart Stack widget and complications
 // (Widgets.swift) and shows it. During a ride that takes its heart rate from the Watch, the ride
-// screens instead (Ride.swift). Nothing is worked out here.
+// screens instead (Ride.swift); during a lift, the lift's (Lift.swift). Nothing is worked out here.
 
 import HealthKit
 import SwiftUI
@@ -15,13 +15,16 @@ struct LacticWatchApp: App {
   @WKApplicationDelegateAdaptor private var delegate: WatchDelegate
   @StateObject private var model = WatchModel.shared
   @StateObject private var ride = RideSession.shared
+  @StateObject private var lift = LiftSession.shared
 
   var body: some Scene {
     WindowGroup {
       if ride.active || ride.summary != nil {
         RideView(session: ride)
+      } else if lift.active || lift.summary != nil {
+        LiftView(lift: lift)
       } else {
-        RecoveryView(entry: model.entry)
+        RecoveryView(entry: model.entry, lift: lift)
       }
     }
   }
@@ -34,9 +37,13 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
     _ = WatchModel.shared
   }
 
-  /// Lactic on the iPhone started a ride that takes its heart rate from here.
+  /// Lactic on the iPhone started a ride that takes its heart rate from here, or a lift.
   func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
-    Task { @MainActor in await RideSession.shared.start(workoutConfiguration) }
+    if workoutConfiguration.activityType == .traditionalStrengthTraining {
+      Task { @MainActor in await LiftSession.shared.startFromPhone() }
+    } else {
+      Task { @MainActor in await RideSession.shared.start(workoutConfiguration) }
+    }
   }
 
   func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
@@ -73,9 +80,20 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     take(context)
   }
 
-  /// The complication transfer, which wakes the Watch app in the background.
+  /// The complication transfer, which wakes the Watch app in the background, and a lift ended on the phone.
   func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
     take(userInfo)
+    lift(userInfo)
+  }
+
+  /// The lift being logged on the phone.
+  func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+    lift(message)
+  }
+
+  private func lift(_ body: [String: Any]) {
+    guard body["liftDraft"] != nil || body["liftEnd"] != nil else { return }
+    Task { @MainActor in LiftSession.shared.received(body) }
   }
 
   private var held: [WKWatchConnectivityRefreshBackgroundTask] = []
@@ -95,6 +113,9 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
   }
 
   private func take(_ context: [String: Any]) {
+    if let kit = context["lift"] as? String {
+      Task { @MainActor in LiftSession.shared.takeKit(kit) }
+    }
     guard let json = context["widget"] as? String, let data = json.data(using: .utf8),
           let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data)
     else { return }
@@ -110,11 +131,16 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 
 struct RecoveryView: View {
   let entry: Entry
+  @ObservedObject var lift: LiftSession
 
   var body: some View {
     let s = entry.current ? entry.snapshot : nil
     ScrollView {
       VStack(alignment: .leading, spacing: 8) {
+        if lift.planned != nil {
+          LiftStartCard(lift: lift)
+          Divider()
+        }
         HStack(spacing: 10) {
           Ring(score: s?.score, size: 56)
           VStack(alignment: .leading, spacing: 1) {
@@ -147,6 +173,10 @@ struct RecoveryView: View {
           Text(entry.snapshot == nil ? "Open Lactic on your iPhone to set up recovery." : "Open Lactic on your iPhone to read last night.")
             .font(.footnote)
             .foregroundStyle(.secondary)
+        }
+        if lift.planned == nil, lift.kit != nil {
+          Divider()
+          LiftStartCard(lift: lift)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)

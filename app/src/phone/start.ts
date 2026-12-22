@@ -7,6 +7,7 @@ import { syncPhoneHealth } from "./health";
 import { startLink, syncWithComputer } from "./link";
 import { onHealthWake, phoneStatus } from "./plugin";
 import { openTodayIfTapped } from "./notices";
+import { startWatchLift } from "./watch-lift";
 import { updateWidget } from "./widget";
 
 const INTERVALS_EVERY_MS = 20 * 60_000;
@@ -21,6 +22,7 @@ async function intervalsIfAlone() {
 
 export function startPhone(): () => void {
   const stopLink = startLink();
+  const stopWatchLift = startWatchLift();
   const alone = () => void intervalsIfAlone().catch(() => {});
   const firstAlone = setTimeout(alone, 3000);
   const aloneTimer = setInterval(alone, INTERVALS_EVERY_MS);
@@ -70,6 +72,7 @@ export function startPhone(): () => void {
     stopPull();
     clearTimeout(widgetTimer);
     stopLink();
+    stopWatchLift();
     document.removeEventListener("visibilitychange", onVisible);
     window.removeEventListener("lactic:data-changed", onChanged);
     void stopWake.then((s) => s());
