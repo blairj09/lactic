@@ -1,7 +1,7 @@
 // Strength sessions set by set: the exercises, what you lifted last time, estimated one-rep maxes and
 // bests, volume and sets per muscle. Pure: no browser or Node APIs.
 
-export const MUSCLES = ["Quads", "Hamstrings", "Glutes", "Calves", "Chest", "Back", "Shoulders", "Biceps", "Triceps", "Core"] as const;
+export const MUSCLES = ["Quads", "Hamstrings", "Glutes", "Calves", "Chest", "Back", "Shoulders", "Biceps", "Triceps", "Forearms", "Core"] as const;
 export type Muscle = (typeof MUSCLES)[number];
 
 export interface Exercise {
@@ -12,50 +12,118 @@ export interface Exercise {
 
 /** Common lifts for riders and runners. Any other name works too; it just has no muscles. */
 export const EXERCISES: Exercise[] = [
+  // Legs and glutes
   { name: "Back squat", muscles: ["Quads", "Glutes"] },
   { name: "Front squat", muscles: ["Quads", "Glutes"] },
   { name: "Goblet squat", muscles: ["Quads", "Glutes"] },
+  { name: "Hack squat", muscles: ["Quads", "Glutes"] },
   { name: "Bulgarian split squat", muscles: ["Quads", "Glutes"] },
+  { name: "Split squat", muscles: ["Quads", "Glutes"] },
   { name: "Lunge", muscles: ["Quads", "Glutes"] },
+  { name: "Reverse lunge", muscles: ["Quads", "Glutes"] },
+  { name: "Walking lunge", muscles: ["Quads", "Glutes"] },
+  { name: "Lateral lunge", muscles: ["Quads", "Glutes"] },
+  { name: "Cossack squat", muscles: ["Quads", "Glutes"] },
   { name: "Step-up", muscles: ["Quads", "Glutes"] },
   { name: "Leg press", muscles: ["Quads", "Glutes"] },
   { name: "Leg extension", muscles: ["Quads"] },
+  { name: "Wall sit", muscles: ["Quads"] },
+  { name: "Sled push", muscles: ["Quads", "Glutes", "Calves"] },
+  { name: "Box jump", muscles: ["Quads", "Glutes", "Calves"] },
   { name: "Deadlift", muscles: ["Hamstrings", "Glutes", "Back"] },
+  { name: "Sumo deadlift", muscles: ["Glutes", "Quads", "Hamstrings"] },
   { name: "Trap bar deadlift", muscles: ["Quads", "Glutes", "Hamstrings"] },
   { name: "Romanian deadlift", muscles: ["Hamstrings", "Glutes"] },
   { name: "Single-leg Romanian deadlift", muscles: ["Hamstrings", "Glutes"] },
+  { name: "Good morning", muscles: ["Hamstrings", "Glutes", "Back"] },
   { name: "Hip thrust", muscles: ["Glutes"] },
   { name: "Glute bridge", muscles: ["Glutes"] },
+  { name: "Single-leg glute bridge", muscles: ["Glutes", "Hamstrings"] },
+  { name: "Hip abduction", muscles: ["Glutes"] },
   { name: "Leg curl", muscles: ["Hamstrings"] },
   { name: "Nordic curl", muscles: ["Hamstrings"] },
+  { name: "Kettlebell swing", muscles: ["Glutes", "Hamstrings"] },
   { name: "Calf raise", muscles: ["Calves"] },
+  { name: "Seated calf raise", muscles: ["Calves"] },
+  { name: "Single-leg calf raise", muscles: ["Calves"] },
+  // Chest
   { name: "Bench press", muscles: ["Chest", "Triceps"] },
   { name: "Dumbbell bench press", muscles: ["Chest", "Triceps"] },
   { name: "Incline bench press", muscles: ["Chest", "Shoulders"] },
+  { name: "Incline dumbbell press", muscles: ["Chest", "Shoulders"] },
+  { name: "Dumbbell fly", muscles: ["Chest"] },
+  { name: "Cable fly", muscles: ["Chest"] },
   { name: "Push-up", muscles: ["Chest", "Triceps"] },
   { name: "Dip", muscles: ["Chest", "Triceps"] },
+  // Shoulders
   { name: "Overhead press", muscles: ["Shoulders", "Triceps"] },
   { name: "Dumbbell shoulder press", muscles: ["Shoulders", "Triceps"] },
+  { name: "Arnold press", muscles: ["Shoulders", "Triceps"] },
+  { name: "Push press", muscles: ["Shoulders", "Triceps", "Quads"] },
+  { name: "Landmine press", muscles: ["Shoulders", "Chest"] },
   { name: "Lateral raise", muscles: ["Shoulders"] },
+  { name: "Front raise", muscles: ["Shoulders"] },
+  { name: "Rear delt fly", muscles: ["Shoulders", "Back"] },
+  { name: "Upright row", muscles: ["Shoulders", "Back"] },
   { name: "Face pull", muscles: ["Shoulders", "Back"] },
+  { name: "Band pull-apart", muscles: ["Shoulders", "Back"] },
+  // Back
   { name: "Pull-up", muscles: ["Back", "Biceps"] },
   { name: "Chin-up", muscles: ["Back", "Biceps"] },
   { name: "Lat pulldown", muscles: ["Back", "Biceps"] },
+  { name: "Straight-arm pulldown", muscles: ["Back"] },
   { name: "Barbell row", muscles: ["Back", "Biceps"] },
   { name: "Dumbbell row", muscles: ["Back", "Biceps"] },
+  { name: "Chest-supported row", muscles: ["Back", "Biceps"] },
+  { name: "T-bar row", muscles: ["Back", "Biceps"] },
   { name: "Seated cable row", muscles: ["Back", "Biceps"] },
+  { name: "Inverted row", muscles: ["Back", "Biceps"] },
+  { name: "Rack pull", muscles: ["Back", "Glutes", "Hamstrings"] },
+  { name: "Back extension", muscles: ["Back", "Glutes", "Hamstrings"] },
+  { name: "Shrug", muscles: ["Back", "Forearms"] },
+  // Biceps
   { name: "Biceps curl", muscles: ["Biceps"] },
+  { name: "Barbell curl", muscles: ["Biceps"] },
+  { name: "EZ-bar curl", muscles: ["Biceps"] },
+  { name: "Hammer curl", muscles: ["Biceps", "Forearms"] },
+  { name: "Preacher curl", muscles: ["Biceps"] },
+  { name: "Incline dumbbell curl", muscles: ["Biceps"] },
+  { name: "Concentration curl", muscles: ["Biceps"] },
+  { name: "Cable curl", muscles: ["Biceps"] },
+  { name: "Spider curl", muscles: ["Biceps"] },
+  { name: "Reverse curl", muscles: ["Biceps", "Forearms"] },
+  { name: "Zottman curl", muscles: ["Biceps", "Forearms"] },
+  // Triceps
   { name: "Triceps pushdown", muscles: ["Triceps"] },
-  { name: "Kettlebell swing", muscles: ["Glutes", "Hamstrings"] },
-  { name: "Farmer's carry", muscles: ["Back", "Core"] },
+  { name: "Rope pushdown", muscles: ["Triceps"] },
+  { name: "Skull crusher", muscles: ["Triceps"] },
+  { name: "Overhead triceps extension", muscles: ["Triceps"] },
+  { name: "Cable overhead triceps extension", muscles: ["Triceps"] },
+  { name: "Close-grip bench press", muscles: ["Triceps", "Chest"] },
+  { name: "Diamond push-up", muscles: ["Triceps", "Chest"] },
+  { name: "Bench dip", muscles: ["Triceps"] },
+  { name: "Triceps kickback", muscles: ["Triceps"] },
+  // Forearms and grip
+  { name: "Wrist curl", muscles: ["Forearms"] },
+  { name: "Reverse wrist curl", muscles: ["Forearms"] },
+  { name: "Dead hang", muscles: ["Forearms", "Back"] },
+  // Core and carries
   { name: "Plank", muscles: ["Core"] },
   { name: "Side plank", muscles: ["Core"] },
+  { name: "Copenhagen plank", muscles: ["Core"] },
+  { name: "Hollow hold", muscles: ["Core"] },
   { name: "Dead bug", muscles: ["Core"] },
-  { name: "Bird dog", muscles: ["Core"] },
+  { name: "Bird dog", muscles: ["Core", "Back"] },
   { name: "Pallof press", muscles: ["Core"] },
+  { name: "Cable woodchop", muscles: ["Core"] },
+  { name: "Cable crunch", muscles: ["Core"] },
   { name: "Hanging leg raise", muscles: ["Core"] },
   { name: "Ab wheel rollout", muscles: ["Core"] },
   { name: "Russian twist", muscles: ["Core"] },
+  { name: "Superman", muscles: ["Back", "Glutes"] },
+  { name: "Farmer's carry", muscles: ["Back", "Core", "Forearms"] },
+  { name: "Suitcase carry", muscles: ["Core", "Forearms"] },
+  { name: "Overhead carry", muscles: ["Shoulders", "Core"] },
 ];
 
 const BY_NAME = new Map(EXERCISES.map((e) => [e.name.toLowerCase(), e]));
@@ -213,7 +281,8 @@ export interface WatchLiftKit {
   rest: number;
 }
 
-const KIT_MAX = 60;
+/** Enough for the whole list plus the rider's own names; about 25 KB in the Watch's app context. */
+const KIT_MAX = 150;
 
 export function watchLiftKit(history: PastLift[], planned: WatchLiftKit["planned"], day: string): WatchLiftKit {
   const sessions = [...history].sort((a, b) => b.at.localeCompare(a.at));
