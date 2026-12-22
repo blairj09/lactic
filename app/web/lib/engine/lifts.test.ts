@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EXERCISES, bestSetIndexes, bests, e1rm, musclesOf, newBests, prWeights, previousSets, readSet, setsByMuscle, volume, watchLiftKit, type PastLift } from "./lifts";
+import { EXERCISES, holdBestIndexes, holdText, measureOf, newHoldBests, readHold, bestSetIndexes, bests, e1rm, musclesOf, newBests, prWeights, previousSets, readSet, setsByMuscle, volume, watchLiftKit, type PastLift } from "./lifts";
 
 const history = [
   { at: "2026-12-10T18:00:00Z", sets: [{ exercise: "Back squat", kg: 85, reps: 5 }, { exercise: "Romanian deadlift", kg: 70, reps: 8 }] },
@@ -114,5 +114,56 @@ describe("watchLiftKit units", () => {
   it("tells the Watch which unit to show, kg by default", () => {
     expect(watchLiftKit([], null, "2026-12-22").units).toBe("kg");
     expect(watchLiftKit([], null, "2026-12-22", "lb").units).toBe("lb");
+  });
+});
+
+describe("timed and distance sets", () => {
+  it("knows how Lactic's lifts are logged and remembers the rider's own choice", () => {
+    expect(measureOf("Plank")).toBe("time");
+    expect(measureOf("farmer's carry")).toBe("distance");
+    expect(measureOf("Back squat")).toBe("reps");
+    expect(measureOf("Ring support hold")).toBe("reps");
+    const mine: PastLift[] = [{ at: "2026-12-20T18:00:00Z", sets: [{ exercise: "Ring support hold", kg: 0, reps: 0, seconds: 30 }] }];
+    expect(measureOf("Ring support hold", mine)).toBe("time");
+  });
+
+  it("reads holds and carries, with reps 0", () => {
+    expect(readSet({ exercise: "Plank", kg: 0, seconds: 75 })).toEqual({ exercise: "Plank", kg: 0, reps: 0, seconds: 75 });
+    expect(readSet({ exercise: "Farmer's carry", kg: 32, metres: "40" })).toEqual({ exercise: "Farmer's carry", kg: 32, reps: 0, metres: 40 });
+    expect(readSet({ exercise: "Plank", kg: 0, seconds: 0 })).toBeNull();
+    expect(readSet({ exercise: "Plank", kg: 0, seconds: -1 })).toBeNull();
+    expect(readSet({ exercise: "Farmer's carry", kg: 32, metres: -1 })).toBeNull();
+    expect(readHold("1:15")).toBe(75);
+    expect(readHold("90")).toBe(90);
+    expect(readHold("1:75")).toBeNull();
+    expect(holdText(75)).toBe("1:15");
+  });
+
+  it("leaves holds and carries out of volume and one-rep maxes but counts their muscles", () => {
+    const sets = [
+      { exercise: "Plank", kg: 10, reps: 0, seconds: 60 },
+      { exercise: "Farmer's carry", kg: 32, reps: 0, metres: 40 },
+    ];
+    expect(volume(sets)).toBe(0);
+    expect(bests([{ at: "2026-12-01T00:00:00Z", sets }]).size).toBe(0);
+    expect(setsByMuscle(sets).find((m) => m.muscle === "Core")?.sets).toBe(2);
+  });
+
+  it("marks a hold best only when it's longer than before at that weight or more", () => {
+    const history: PastLift[] = [{ at: "2026-12-10T18:00:00Z", sets: [{ exercise: "Plank", kg: 0, reps: 0, seconds: 60 }, { exercise: "Plank", kg: 10, reps: 0, seconds: 45 }] }];
+    const today = [
+      { exercise: "Plank", kg: 0, reps: 0, seconds: 50 },
+      { exercise: "Plank", kg: 0, reps: 0, seconds: 75 },
+    ];
+    expect(newHoldBests(today, history)).toEqual([today[1]]);
+    expect(holdBestIndexes(today, history)).toEqual(new Set([1]));
+    expect(newHoldBests([{ exercise: "Plank", kg: 0, reps: 0, seconds: 55 }], history)).toEqual([]);
+    expect(newHoldBests([{ exercise: "Side plank", kg: 0, reps: 0, seconds: 55 }], history)).toEqual([]);
+  });
+
+  it("tells the Watch each exercise's measure and last holds", () => {
+    const history: PastLift[] = [{ at: "2026-12-10T18:00:00Z", sets: [{ exercise: "Plank", kg: 0, reps: 0, seconds: 60 }] }];
+    const plank = watchLiftKit(history, null, "2026-12-22").exercises[0];
+    expect(plank).toMatchObject({ name: "Plank", measure: "time", last: [{ kg: 0, reps: 0, seconds: 60 }] });
   });
 });

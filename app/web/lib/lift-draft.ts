@@ -2,15 +2,21 @@
 // phone and Apple Watch (src/phone/watch-lift.ts, ios/watch/Lift.swift) as JSON, so either can carry
 // on where the other left off: the one changed last wins.
 
-import { DEFAULT_REST_SECONDS } from "./engine/lifts";
+import { DEFAULT_REST_SECONDS, MEASURES, type Measure } from "./engine/lifts";
 
 export interface DraftSet {
   kg: string;
   reps: string;
+  /** A hold's seconds, for an exercise logged by time. */
+  seconds?: string;
+  /** A carry's metres, for an exercise logged by distance. */
+  metres?: string;
   done: boolean;
 }
 export interface DraftExercise {
   name: string;
+  /** How it's logged; reps when missing. */
+  measure?: Measure;
   sets: DraftSet[];
 }
 export interface LiftDraft {
@@ -44,7 +50,19 @@ export function readDraft(raw: unknown): LiftDraft | null {
   if (!Array.isArray(d.exercises) || typeof d.startedAt !== "string" || !Number.isFinite(Date.parse(d.startedAt))) return null;
   const exercises = d.exercises.flatMap((e): DraftExercise[] =>
     e && typeof e.name === "string" && Array.isArray(e.sets)
-      ? [{ name: e.name.slice(0, 60), sets: e.sets.map((s) => ({ kg: String(s?.kg ?? ""), reps: String(s?.reps ?? ""), done: s?.done === true })) }]
+      ? [
+          {
+            name: e.name.slice(0, 60),
+            ...(MEASURES.includes(e.measure as Measure) ? { measure: e.measure as Measure } : {}),
+            sets: e.sets.map((s) => ({
+              kg: String(s?.kg ?? ""),
+              reps: String(s?.reps ?? ""),
+              ...(s?.seconds !== undefined && s?.seconds !== null ? { seconds: String(s.seconds) } : {}),
+              ...(s?.metres !== undefined && s?.metres !== null ? { metres: String(s.metres) } : {}),
+              done: s?.done === true,
+            })),
+          },
+        ]
       : [],
   );
   return {

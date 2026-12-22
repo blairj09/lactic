@@ -123,7 +123,7 @@ export interface WatchLiftDone {
   startedAt: string;
   seconds: number;
   effort: number;
-  sets: { exercise: string; kg: number; reps: number }[];
+  sets: { exercise: string; kg: number; reps: number; seconds?: number; metres?: number }[];
 }
 
 /** Gives the Watch what it needs to log a lift on its own (engine/lifts.ts watchLiftKit). iPhone only. */

@@ -4,10 +4,16 @@
 export const MUSCLES = ["Quads", "Hamstrings", "Glutes", "Calves", "Chest", "Back", "Shoulders", "Biceps", "Triceps", "Forearms", "Core"] as const;
 export type Muscle = (typeof MUSCLES)[number];
 
+/** How a lift's sets are logged: kg × reps, a hold's time, or a carry's distance. */
+export type Measure = "reps" | "time" | "distance";
+export const MEASURES: readonly Measure[] = ["reps", "time", "distance"];
+
 export interface Exercise {
   name: string;
   /** The muscles it mainly works; a set counts once toward each. */
   muscles: Muscle[];
+  /** Reps unless it says. */
+  measure?: Measure;
 }
 
 /** Common lifts for riders and runners. Any other name works too; it just has no muscles. */
@@ -27,8 +33,8 @@ export const EXERCISES: Exercise[] = [
   { name: "Step-up", muscles: ["Quads", "Glutes"] },
   { name: "Leg press", muscles: ["Quads", "Glutes"] },
   { name: "Leg extension", muscles: ["Quads"] },
-  { name: "Wall sit", muscles: ["Quads"] },
-  { name: "Sled push", muscles: ["Quads", "Glutes", "Calves"] },
+  { name: "Wall sit", measure: "time", muscles: ["Quads"] },
+  { name: "Sled push", measure: "distance", muscles: ["Quads", "Glutes", "Calves"] },
   { name: "Box jump", muscles: ["Quads", "Glutes", "Calves"] },
   { name: "Deadlift", muscles: ["Hamstrings", "Glutes", "Back"] },
   { name: "Sumo deadlift", muscles: ["Glutes", "Quads", "Hamstrings"] },
@@ -106,12 +112,12 @@ export const EXERCISES: Exercise[] = [
   // Forearms and grip
   { name: "Wrist curl", muscles: ["Forearms"] },
   { name: "Reverse wrist curl", muscles: ["Forearms"] },
-  { name: "Dead hang", muscles: ["Forearms", "Back"] },
+  { name: "Dead hang", measure: "time", muscles: ["Forearms", "Back"] },
   // Core and carries
-  { name: "Plank", muscles: ["Core"] },
-  { name: "Side plank", muscles: ["Core"] },
-  { name: "Copenhagen plank", muscles: ["Core"] },
-  { name: "Hollow hold", muscles: ["Core"] },
+  { name: "Plank", measure: "time", muscles: ["Core"] },
+  { name: "Side plank", measure: "time", muscles: ["Core"] },
+  { name: "Copenhagen plank", measure: "time", muscles: ["Core"] },
+  { name: "Hollow hold", measure: "time", muscles: ["Core"] },
   { name: "Dead bug", muscles: ["Core"] },
   { name: "Bird dog", muscles: ["Core", "Back"] },
   { name: "Pallof press", muscles: ["Core"] },
@@ -121,9 +127,9 @@ export const EXERCISES: Exercise[] = [
   { name: "Ab wheel rollout", muscles: ["Core"] },
   { name: "Russian twist", muscles: ["Core"] },
   { name: "Superman", muscles: ["Back", "Glutes"] },
-  { name: "Farmer's carry", muscles: ["Back", "Core", "Forearms"] },
-  { name: "Suitcase carry", muscles: ["Core", "Forearms"] },
-  { name: "Overhead carry", muscles: ["Shoulders", "Core"] },
+  { name: "Farmer's carry", measure: "distance", muscles: ["Back", "Core", "Forearms"] },
+  { name: "Suitcase carry", measure: "distance", muscles: ["Core", "Forearms"] },
+  { name: "Overhead carry", measure: "distance", muscles: ["Shoulders", "Core"] },
 ];
 
 const BY_NAME = new Map(EXERCISES.map((e) => [e.name.toLowerCase(), e]));
@@ -131,11 +137,16 @@ const BY_NAME = new Map(EXERCISES.map((e) => [e.name.toLowerCase(), e]));
 /** The muscles an exercise works; none for a name Lactic doesn't know. */
 export const musclesOf = (name: string): Muscle[] => BY_NAME.get(name.trim().toLowerCase())?.muscles ?? [];
 
-/** One set: kg 0 is bodyweight. */
+/**
+ * One set: kg 0 is bodyweight. A hold has `seconds` and a carry `metres`, with reps 0, so neither
+ * adds to volume or a one-rep max.
+ */
 export interface LiftSet {
   exercise: string;
   kg: number;
   reps: number;
+  seconds?: number;
+  metres?: number;
 }
 
 /** A past session's sets, for last time's numbers and bests. */
@@ -155,6 +166,37 @@ export const E1RM_MAX_REPS = 12;
 export function e1rm(kg: number, reps: number): number | null {
   if (!(kg > 0) || !(reps >= 1) || reps > E1RM_MAX_REPS) return null;
   return reps === 1 ? kg : Math.round(kg * (1 + reps / 30) * 10) / 10;
+}
+
+/**
+ * How an exercise is logged: Lactic's own say for its list, otherwise how the rider last logged it
+ * (their Log by choice), otherwise reps.
+ */
+export function measureOf(name: string, history: PastLift[] = []): Measure {
+  const known = BY_NAME.get(name.trim().toLowerCase());
+  if (known) return known.measure ?? "reps";
+  const last = previousSets(history, name)[0];
+  return last ? setMeasure(last) : "reps";
+}
+
+/** What a set was logged by. */
+export const setMeasure = (x: LiftSet): Measure => (x.seconds ? "time" : x.metres ? "distance" : "reps");
+
+/** True when Lactic's list says how this exercise is logged, so the rider isn't asked. */
+export const isKnownExercise = (name: string) => BY_NAME.has(name.trim().toLowerCase());
+
+/** m:ss for a hold. */
+export function holdText(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** "1:15", "75" or "1:15.0" typed as a hold: seconds, or null. */
+export function readHold(text: string): number | null {
+  const t = text.trim();
+  const m = /^(\d{1,3}):([0-5]?\d)$/.exec(t);
+  const v = m ? Number(m[1]) * 60 + Number(m[2]) : /^\d{1,4}$/.test(t) ? Number(t) : NaN;
+  return Number.isInteger(v) && v >= 1 && v <= 3600 ? v : null;
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -219,7 +261,49 @@ export function bestSetIndexes(sets: LiftSet[], before: Map<string, number>): Se
   return out;
 }
 
-/** Sets × reps × kg. Bodyweight sets add nothing. */
+/** Earlier holds of each exercise (lower-case name). */
+function earlierHolds(history: PastLift[]): Map<string, { kg: number; seconds: number }[]> {
+  const out = new Map<string, { kg: number; seconds: number }[]>();
+  for (const s of history)
+    for (const x of s.sets) {
+      if (!(x.seconds && x.seconds > 0)) continue;
+      const key = x.exercise.trim().toLowerCase();
+      out.set(key, [...(out.get(key) ?? []), { kg: x.kg, seconds: x.seconds }]);
+    }
+  return out;
+}
+
+/**
+ * Each held exercise's longest hold this session when it's longer than every earlier hold at that
+ * weight or more. Like other bests, a first time sets none.
+ */
+export function newHoldBests(sets: LiftSet[], history: PastLift[]): LiftSet[] {
+  const before = earlierHolds(history);
+  const top = new Map<string, LiftSet>();
+  for (const x of sets) {
+    if (!(x.seconds && x.seconds > 0)) continue;
+    const key = x.exercise.trim().toLowerCase();
+    const cur = top.get(key);
+    if (!cur || x.seconds > cur.seconds! || (x.seconds === cur.seconds && x.kg > cur.kg)) top.set(key, x);
+  }
+  return [...top.entries()].flatMap(([key, best]) => {
+    const was = before.get(key);
+    if (!was?.length) return [];
+    return was.filter((w) => w.kg >= best.kg).every((w) => best.seconds! > w.seconds) ? [best] : [];
+  });
+}
+
+/** Which hold (by index) is a new best, for the PR mark while logging. */
+export function holdBestIndexes(sets: LiftSet[], history: PastLift[]): Set<number> {
+  const out = new Set<number>();
+  for (const b of newHoldBests(sets, history)) {
+    const i = sets.findIndex((x) => same(x.exercise, b.exercise) && x.kg === b.kg && x.seconds === b.seconds);
+    if (i >= 0) out.add(i);
+  }
+  return out;
+}
+
+/** Sets × reps × kg. Bodyweight sets, holds and carries add nothing. */
 export const volume = (sets: LiftSet[]) => Math.round(sets.reduce((t, x) => t + Math.max(0, x.kg) * Math.max(0, x.reps), 0));
 
 /** Sets per muscle, most first; an exercise Lactic doesn't know counts toward none. */
@@ -229,15 +313,27 @@ export function setsByMuscle(sets: LiftSet[]): { muscle: Muscle; sets: number }[
   return MUSCLES.flatMap((m) => (count.get(m) ? [{ muscle: m, sets: count.get(m)! }] : [])).sort((a, b) => b.sets - a.sets);
 }
 
-/** A tidy set from what was typed, or null when it isn't one. */
+const given = (v: unknown) => v !== undefined && v !== null && v !== "";
+
+/** A tidy set from what was typed, or null when it isn't one: reps, or a hold's seconds, or a carry's metres. */
 export function readSet(raw: unknown): LiftSet | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
   const exercise = typeof r.exercise === "string" ? r.exercise.trim().slice(0, 60) : "";
   const kg = Number(r.kg);
+  if (!exercise || !Number.isFinite(kg) || kg < 0 || kg > 1000) return null;
+  const tidyKg = Math.round(kg * 100) / 100;
+  if (given(r.seconds)) {
+    const seconds = Number(r.seconds);
+    return Number.isInteger(seconds) && seconds >= 1 && seconds <= 3600 ? { exercise, kg: tidyKg, reps: 0, seconds } : null;
+  }
+  if (given(r.metres)) {
+    const metres = Number(r.metres);
+    return Number.isFinite(metres) && metres >= 1 && metres <= 10_000 ? { exercise, kg: tidyKg, reps: 0, metres: Math.round(metres * 10) / 10 } : null;
+  }
   const reps = Number(r.reps);
-  if (!exercise || !Number.isFinite(kg) || kg < 0 || kg > 1000 || !Number.isInteger(reps) || reps < 1 || reps > 200) return null;
-  return { exercise, kg: Math.round(kg * 100) / 100, reps };
+  if (!Number.isInteger(reps) || reps < 1 || reps > 200) return null;
+  return { exercise, kg: tidyKg, reps };
 }
 
 /** The rest between sets, until changed. */
@@ -261,7 +357,8 @@ export function prWeights(best: number | null): (number | null)[] {
 /** An exercise as the Watch gets it: last time's sets and what beats the best. */
 export interface WatchLiftExercise {
   name: string;
-  last: { kg: number; reps: number }[];
+  measure: Measure;
+  last: { kg: number; reps: number; seconds?: number; metres?: number }[];
   /** Best estimated one-rep max before today, if any. */
   best: number | null;
   /** prWeights(best). */
@@ -311,7 +408,8 @@ export function watchLiftKit(history: PastLift[], planned: WatchLiftKit["planned
     units,
     exercises: names.map((name) => {
       const best = before.get(name.toLowerCase()) ?? null;
-      return { name, last: previousSets(history, name).map(({ kg, reps }) => ({ kg, reps })), best, pr: prWeights(best), muscles: musclesOf(name) };
+      const last = previousSets(history, name).map(({ kg, reps, seconds, metres }) => ({ kg, reps, ...(seconds ? { seconds } : {}), ...(metres ? { metres } : {}) }));
+      return { name, measure: measureOf(name, history), last, best, pr: prWeights(best), muscles: musclesOf(name) };
     }),
   };
 }

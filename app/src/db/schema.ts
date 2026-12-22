@@ -342,6 +342,10 @@ export const TABLES: Record<string, Table> = {
       position: { type: "int", notNull: true },
       kg: { type: "num", notNull: true, default: 0 },
       reps: { type: "int", notNull: true },
+      /** A hold's time (reps 0). */
+      seconds: { type: "int" },
+      /** A carry's distance (reps 0). */
+      metres: { type: "num" },
       created_at: now,
       updated_at: now,
     },
