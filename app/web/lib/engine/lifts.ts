@@ -266,6 +266,8 @@ export interface WatchLiftExercise {
   best: number | null;
   /** prWeights(best). */
   pr: (number | null)[];
+  /** musclesOf(name), for the muscle map on the Watch's Saved screen. */
+  muscles: Muscle[];
 }
 
 /** What the Watch needs to log a lift on its own, without the phone. */
@@ -283,7 +285,7 @@ export interface WatchLiftKit {
   units: "kg" | "lb";
 }
 
-/** Enough for the whole list plus the rider's own names; about 25 KB in the Watch's app context. */
+/** Enough for the whole list plus the rider's own names; about 30 KB in the Watch's app context. */
 const KIT_MAX = 150;
 
 export function watchLiftKit(history: PastLift[], planned: WatchLiftKit["planned"], day: string, units: WatchLiftKit["units"] = "kg"): WatchLiftKit {
@@ -309,7 +311,7 @@ export function watchLiftKit(history: PastLift[], planned: WatchLiftKit["planned
     units,
     exercises: names.map((name) => {
       const best = before.get(name.toLowerCase()) ?? null;
-      return { name, last: previousSets(history, name).map(({ kg, reps }) => ({ kg, reps })), best, pr: prWeights(best) };
+      return { name, last: previousSets(history, name).map(({ kg, reps }) => ({ kg, reps })), best, pr: prWeights(best), muscles: musclesOf(name) };
     }),
   };
 }

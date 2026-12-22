@@ -57,7 +57,7 @@ Lactic sets the watts for every interval. The workout starts with your first ped
 
 ### Plans that adapt
 
-Pick a goal (an event, a higher FTP, getting fitter or staying consistent) and the time you have each day. Lactic builds the phases and recovery weeks, forecasts your fitness to the end, and adjusts each morning for sleep, HRV and how yesterday felt. Add a run by heart rate, strength, core or yoga to any day, before or after the ride; strength, core and yoga in Lactic or Apple Fitness+. Log lifts set by set from a list of over 100 exercises, with last time's numbers, a rest timer and PRs. Coach can suggest them too. In the three weeks before a key event, Today shows a race readiness checklist.
+Pick a goal (an event, a higher FTP, getting fitter or staying consistent) and the time you have each day. Lactic builds the phases and recovery weeks, forecasts your fitness to the end, and adjusts each morning for sleep, HRV and how yesterday felt. Add a run by heart rate, strength, core or yoga to any day, before or after the ride; strength, core and yoga in Lactic or Apple Fitness+. Log lifts set by set from a list of over 100 exercises, with last time's numbers, a rest timer, PRs and a map of the muscles you worked. Coach can suggest them too. In the three weeks before a key event, Today shows a race readiness checklist.
 
 ![A 13-week plan with phases and a fitness forecast](docs/images/plan.png)
 

@@ -5,6 +5,7 @@ import { bests, newBests, setsByMuscle, volume, type LiftSet } from "@/lib/engin
 import { loadLiftHistory, loadSets } from "@/lib/lifts-data";
 import { createClient } from "@/lib/supabase/server";
 import { formatDay, formatDuration, sourceLabel } from "@/lib/format";
+import MusclesWorked from "@/components/muscle-map";
 import RunChart from "./run-chart";
 import LiftSets from "./lift-sets";
 
@@ -38,6 +39,7 @@ export default async function SessionDetail({ session, stream, athlete, actions 
         <Stat label="Heart rate" value={session.averageHr === null ? null : Math.round(session.averageHr)} unit="bpm" sub="Average" />
       </StatStrip>
 
+      {sets.length > 0 && <MusclesWorked muscles={setsByMuscle(sets)} />}
       {sets.length > 0 && <SetsPanel sets={sets} before={bests(before)} />}
 
       {stream?.heartRate && (
@@ -49,7 +51,7 @@ export default async function SessionDetail({ session, stream, athlete, actions 
   );
 }
 
-/** What was lifted: each exercise's sets, volume, new bests and sets per muscle. Shown in the rider's units on the device. */
+/** What was lifted: each exercise's sets, volume, and new bests. Shown in the rider's units on the device. */
 function SetsPanel({ sets, before }: { sets: LiftSet[]; before: Map<string, number> }) {
   const exercises: { name: string; sets: LiftSet[] }[] = [];
   for (const s of sets) {
@@ -57,5 +59,5 @@ function SetsPanel({ sets, before }: { sets: LiftSet[]; before: Map<string, numb
     if (e) e.sets.push(s);
     else exercises.push({ name: s.exercise, sets: [s] });
   }
-  return <LiftSets exercises={exercises} count={sets.length} volumeKg={volume(sets)} won={newBests(sets, before)} muscles={setsByMuscle(sets)} />;
+  return <LiftSets exercises={exercises} count={sets.length} volumeKg={volume(sets)} won={newBests(sets, before)} />;
 }
