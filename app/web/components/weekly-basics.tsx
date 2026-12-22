@@ -2,6 +2,7 @@
 // the last week's sleep against your need. Numbers come from engine/all-training.ts.
 
 import { CARDIO_MINUTES, STRENGTH_DAYS, type WeeklyBasics } from "@/lib/engine/all-training";
+import Link from "next/link";
 import { Panel } from "./ui";
 
 export default function WeeklyBasicsPanel({ basics, sleep }: { basics: WeeklyBasics; sleep: boolean }) {
@@ -24,6 +25,7 @@ export default function WeeklyBasicsPanel({ basics, sleep }: { basics: WeeklyBas
           share={basics.strengthDays / STRENGTH_DAYS}
           target={1}
           met={basics.strengthDays >= STRENGTH_DAYS}
+          action={{ href: "/lift", label: "Log a lift" }}
         />
         {sleep && sleepShare !== null && (
           <Row
@@ -40,7 +42,23 @@ export default function WeeklyBasicsPanel({ basics, sleep }: { basics: WeeklyBas
   );
 }
 
-function Row({ label, note, value, share, target, met }: { label: string; note: string; value: string; share: number; target: number; met: boolean }) {
+function Row({
+  label,
+  note,
+  value,
+  share,
+  target,
+  met,
+  action,
+}: {
+  label: string;
+  note: string;
+  value: string;
+  share: number;
+  target: number;
+  met: boolean;
+  action?: { href: string; label: string };
+}) {
   return (
     <div className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
       <div className="min-w-0 flex-1">
@@ -49,7 +67,17 @@ function Row({ label, note, value, share, target, met }: { label: string; note: 
           <div className="h-full rounded bg-accent" style={{ width: `${Math.min(1, Math.max(0, share)) * 100}%` }} />
           <div className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-ink" style={{ left: `calc(${Math.min(1, target) * 100}% - 1px)` }} />
         </div>
-        <div className="text-xs text-muted">{note}</div>
+        <div className="text-xs text-muted">
+          {note}
+          {action && (
+            <>
+              {" · "}
+              <Link href={action.href} className="text-ink underline underline-offset-4">
+                {action.label}
+              </Link>
+            </>
+          )}
+        </div>
       </div>
       <div className={met ? "text-sm font-medium text-positive" : "text-sm font-medium text-warning"}>{value}</div>
     </div>
