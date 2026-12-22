@@ -990,6 +990,7 @@ class LacticPhonePlugin: Plugin {
     RideEnd.shared.start()
     WatchLink.shared.start()
     WatchRide.shared.setUp(self)
+    WatchLift.shared.setUp(self)
     // No ride survives a restart: clear a Live Activity left behind by a force quit.
     RideActivity.watchForQuit()
     IntervalAlerts.watchForQuit()

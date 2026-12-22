@@ -174,3 +174,70 @@ export function readSet(raw: unknown): LiftSet | null {
 
 /** The rest between sets, until changed. */
 export const DEFAULT_REST_SECONDS = 120;
+
+/**
+ * For each rep count from 1 to 12 (index reps − 1), the lightest weight, on a 0.25 kg grid, whose
+ * estimated one-rep max beats `best`: a set at or past it is a new best. Lets the Watch mark a PR
+ * without working anything out. All null when there's nothing to beat yet.
+ */
+export function prWeights(best: number | null): (number | null)[] {
+  return Array.from({ length: E1RM_MAX_REPS }, (_, i) => {
+    const reps = i + 1;
+    if (best === null || !(best > 0)) return null;
+    let kg = Math.floor((best / (reps === 1 ? 1 : 1 + reps / 30)) * 4) / 4;
+    while ((e1rm(kg, reps) ?? 0) <= best) kg += 0.25;
+    return kg;
+  });
+}
+
+/** An exercise as the Watch gets it: last time's sets and what beats the best. */
+export interface WatchLiftExercise {
+  name: string;
+  last: { kg: number; reps: number }[];
+  /** Best estimated one-rep max before today, if any. */
+  best: number | null;
+  /** prWeights(best). */
+  pr: (number | null)[];
+}
+
+/** What the Watch needs to log a lift on its own, without the phone. */
+export interface WatchLiftKit {
+  /** The local day it was made for (YYYY-MM-DD). */
+  day: string;
+  /** Today's planned lift, not done yet. */
+  planned: { id: string; name: string; minutes: number } | null;
+  /** The exercises a new lift starts with: the last session's, in order. */
+  start: string[];
+  /** Every exercise the Watch can add: the rider's own, most recent first, then Lactic's list. */
+  exercises: WatchLiftExercise[];
+  rest: number;
+}
+
+const KIT_MAX = 60;
+
+export function watchLiftKit(history: PastLift[], planned: WatchLiftKit["planned"], day: string): WatchLiftKit {
+  const sessions = [...history].sort((a, b) => b.at.localeCompare(a.at));
+  const before = bests(history);
+  const names: string[] = [];
+  const seen = new Set<string>();
+  const add = (name: string) => {
+    const key = name.trim().toLowerCase();
+    if (!key || seen.has(key) || names.length >= KIT_MAX) return;
+    seen.add(key);
+    names.push(name.trim());
+  };
+  for (const s of sessions) for (const x of s.sets) add(x.exercise);
+  for (const e of EXERCISES) add(e.name);
+  const start: string[] = [];
+  for (const x of sessions[0]?.sets ?? []) if (!start.some((n) => same(n, x.exercise))) start.push(x.exercise.trim());
+  return {
+    day,
+    planned,
+    start,
+    rest: DEFAULT_REST_SECONDS,
+    exercises: names.map((name) => {
+      const best = before.get(name.toLowerCase()) ?? null;
+      return { name, last: previousSets(history, name).map(({ kg, reps }) => ({ kg, reps })), best, pr: prWeights(best) };
+    }),
+  };
+}

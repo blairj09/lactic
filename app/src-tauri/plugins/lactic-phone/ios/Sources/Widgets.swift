@@ -24,10 +24,12 @@ enum WidgetShare {
 
 /// The snapshot to the Watch: as the app context (the Watch app reads the latest when it opens) and,
 /// while a Lactic complication is on the watch face, as a complication transfer, which wakes the Watch
-/// app to redraw it (iOS allows a limited number a day).
+/// app to redraw it (iOS allows a limited number a day). The app context also carries what the Watch
+/// needs to log a lift (WatchLift.swift); each update replaces the whole context, so both go every time.
 final class WatchLink: NSObject, WCSessionDelegate {
   static let shared = WatchLink()
-  private var waiting: String?
+  private let lock = NSLock()
+  private var context: [String: Any] = [:]
   private var lastTransferred: String?
 
   func start() {
@@ -37,24 +39,63 @@ final class WatchLink: NSObject, WCSessionDelegate {
   }
 
   func send(_ json: String) {
-    guard WCSession.isSupported() else { return }
+    let changed = put("widget", json)
+    guard changed, WCSession.isSupported() else { return }
     let session = WCSession.default
-    guard session.activationState == .activated else {
-      waiting = json
-      return
-    }
-    guard session.isPaired, session.isWatchAppInstalled else { return }
-    try? session.updateApplicationContext(["widget": json])
+    guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
     if session.isComplicationEnabled, session.remainingComplicationUserInfoTransfers > 0, json != lastTransferred {
       session.transferCurrentComplicationUserInfo(["widget": json])
       lastTransferred = json
     }
   }
 
+  /// Puts one entry in the app context and sends the whole of it (once the session is up). False when nothing changed.
+  @discardableResult
+  func put(_ key: String, _ value: String) -> Bool {
+    lock.lock()
+    let changed = context[key] as? String != value
+    context[key] = value
+    let all = context
+    lock.unlock()
+    if changed { flush(all) }
+    return changed
+  }
+
+  private func flush(_ all: [String: Any]) {
+    guard WCSession.isSupported() else { return }
+    let session = WCSession.default
+    guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+    try? session.updateApplicationContext(all)
+  }
+
+  /// A message for the Watch now if it's in reach; `queued` also leaves it to arrive later if not.
+  func message(_ body: [String: Any], queued: Bool = false) {
+    guard WCSession.isSupported() else { return }
+    let session = WCSession.default
+    guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+    if session.isReachable {
+      session.sendMessage(body, replyHandler: nil) { _ in
+        if queued { session.transferUserInfo(body) }
+      }
+    } else if queued {
+      session.transferUserInfo(body)
+    }
+  }
+
   func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
-    guard state == .activated, let json = waiting else { return }
-    waiting = nil
-    send(json)
+    guard state == .activated else { return }
+    lock.lock()
+    let all = context
+    lock.unlock()
+    if !all.isEmpty { flush(all) }
+  }
+
+  func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+    WatchLift.shared.received(message)
+  }
+
+  func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+    WatchLift.shared.received(userInfo)
   }
 
   func sessionDidBecomeInactive(_ session: WCSession) {}
