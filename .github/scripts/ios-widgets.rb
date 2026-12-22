@@ -1,7 +1,7 @@
 # Adds Lactic's widgets and Watch app to the Xcode project that `tauri ios init` generated:
 # - LacticWidgets: the iPhone's home and lock screen widgets (app/src-tauri/ios/widgets), embedded
 #   in the app.
-# - LacticWatch: the Apple Watch app (app/src-tauri/ios/watch/App.swift, Ride.swift and Lift.swift), embedded in
+# - LacticWatch: the Apple Watch app (app/src-tauri/ios/watch/App.swift, Ride.swift, Lift.swift and MuscleFigure.swift), embedded in
 #   the app, with Apple Health for the heart rate during a ride, and
 # - LacticWatchWidgets: its Smart Stack widget and complications (app/src-tauri/ios/watch/Widgets.swift).
 # All share the App Group the snapshot goes through: group.<the app's bundle id>, so

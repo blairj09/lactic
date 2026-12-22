@@ -87,6 +87,7 @@ describe("watchLiftKit", () => {
     expect(squat.best).toBe(e1rm(92.5, 5));
     expect(kit.exercises.filter((e) => e.name.toLowerCase() === "back squat")).toHaveLength(1);
     expect(kit.exercises.find((e) => e.name === "Plank")?.best).toBeNull();
+    expect(squat.muscles).toEqual(musclesOf("Back squat"));
   });
 });
 

@@ -38,6 +38,8 @@ struct LiftKit: Codable, Equatable {
     let best: Double?
     /// The weight that beats the best, for 1 to 12 reps.
     let pr: [Double?]
+    /// The muscles it works, for the muscle map. Older kits have none.
+    let muscles: [String]?
   }
 
   let day: String
@@ -112,6 +114,8 @@ struct LiftSummary: Equatable {
   let sets: Int
   let averageHeartRate: Int?
   let prs: Int
+  /// Sets per muscle, most first.
+  let muscles: [MuscleCount]
 }
 
 struct PrFlash: Equatable {
@@ -577,7 +581,22 @@ final class LiftSession: NSObject, ObservableObject {
       }
     }
     draft = nil
-    if save { summary = LiftSummary(name: d.name, seconds: seconds, sets: sets.count, averageHeartRate: average, prs: prs) }
+    if save { summary = LiftSummary(name: d.name, seconds: seconds, sets: sets.count, averageHeartRate: average, prs: prs, muscles: muscleCounts(sets.map(\.exercise))) }
+  }
+
+  /// Each set counts once toward every muscle its exercise works, as the phone's setsByMuscle does.
+  private func muscleCounts(_ exercises: [String]) -> [MuscleCount] {
+    var count: [String: Int] = [:]
+    var order: [String] = []
+    for name in exercises {
+      for m in kit?.exercise(name)?.muscles ?? [] {
+        if count[m] == nil { order.append(m) }
+        count[m, default: 0] += 1
+      }
+    }
+    return order.enumerated()
+      .sorted { (count[$0.element]!, -$0.offset) > (count[$1.element]!, -$1.offset) }
+      .map { MuscleCount(muscle: $0.element, sets: count[$0.element]!) }
   }
 
   // MARK: To the phone
@@ -1042,6 +1061,11 @@ struct LiftSummaryView: View {
       VStack(alignment: .leading, spacing: 6) {
         Text("Lift saved").font(.headline)
         Text("\(summary.name) · in Lactic").font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+        if !summary.muscles.isEmpty {
+          MuscleMapView(muscles: summary.muscles).padding(.vertical, 4)
+          Text(summary.muscles.prefix(3).map { "\($0.muscle) \($0.sets)" }.joined(separator: " · "))
+            .font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+        }
         row("Time", clock(summary.seconds))
         row("Sets", "\(summary.sets)")
         if let hr = summary.averageHeartRate { row("Avg HR", "\(hr)") }
