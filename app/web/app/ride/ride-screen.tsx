@@ -323,6 +323,10 @@ function RideOnThisDevice({
   const feelRef = useRef(feel);
   feelRef.current = feel;
   const [routeDone, setRouteDone] = useState(false);
+  /** Free ride picked at the route's finish: the ride carries on, the trainer on a flat road at `grade`. */
+  const [routeFree, setRouteFree] = useState(false);
+  const routeFreeRef = useRef(false);
+  routeFreeRef.current = routeFree;
   const [routeToast, setRouteToast] = useState<{ title: string; line: string } | null>(null);
   /** The leg the rider was on last second, when it began (ride seconds), and till when the trainer stays flat between parts. */
   const routeLeg = useRef({ index: 0, since: 0, flatUntil: 0 });
@@ -578,25 +582,36 @@ function RideOnThisDevice({
         const secondAt = Date.now() - (now - samples.current.length - 1) * 1000;
         const freshPower = freshVirtualPower(powerWatts, state.powerReadAt, secondAt, Date.now());
         const before = routeRide.current;
-        routeRide.current = advanceRoute(before, virtualCourse, routeSettings(routeBike, weightKg ?? 75), freshPower, routeFinish);
-        const r = routeRide.current;
-        virtual.current = { distance: r.distance, speed: r.speed };
-        const second = samples.current.length;
-        virtualSpeed.current.push(r.speed);
-        virtualAltitude.current.push(routeElevation(routePlan, r));
-        const place = pointAt(virtualCourse, r.position);
-        virtualPlaces.current.push(place ? { lat: place[0], lng: place[1], t: second } : {});
-        // A part ends: say so, and keep the trainer flat a moment before the next part's grade.
-        const leg = legAt(routePlan, r.position).index;
-        if (leg !== routeLeg.current.index && r.direction === 1 && leg === routeLeg.current.index + 1) {
-          const msg = partDone(routePlan, routeLeg.current.index, second - routeLeg.current.since, routeUnits);
-          routeLeg.current = { index: leg, since: second, flatUntil: second + 5 };
-          if (msg) {
-            setRouteToast(msg);
-            window.setTimeout(() => setRouteToast((t) => (t === msg ? null : t)), 6000);
-          }
-        } else if (leg !== routeLeg.current.index) routeLeg.current = { index: leg, since: second, flatUntil: routeLeg.current.flatUntil };
-        if (r.done && !before.done) setRouteDone(true);
+        if (routeFreeRef.current) {
+          // Past the finish on a free ride: a road at the grade you set, still counting distance.
+          const settings = routeSettings(routeBike, weightKg ?? 75);
+          const speed = virtualStep(virtual.current.speed, freshPower ?? 0, settings.riderKg, settings, { grade: gradeRef.current / 100 });
+          routeRide.current = { ...before, distance: before.distance + speed, speed };
+          virtual.current = { distance: routeRide.current.distance, speed };
+          virtualSpeed.current.push(speed);
+          virtualAltitude.current.push(routeElevation(routePlan, before));
+          virtualPlaces.current.push({});
+        } else {
+          routeRide.current = advanceRoute(before, virtualCourse, routeSettings(routeBike, weightKg ?? 75), freshPower, routeFinish);
+          const r = routeRide.current;
+          virtual.current = { distance: r.distance, speed: r.speed };
+          const second = samples.current.length;
+          virtualSpeed.current.push(r.speed);
+          virtualAltitude.current.push(routeElevation(routePlan, r));
+          const place = pointAt(virtualCourse, r.position);
+          virtualPlaces.current.push(place ? { lat: place[0], lng: place[1], t: second } : {});
+          // A part ends: say so, and keep the trainer flat a moment before the next part's grade.
+          const leg = legAt(routePlan, r.position).index;
+          if (leg !== routeLeg.current.index && r.direction === 1 && leg === routeLeg.current.index + 1) {
+            const msg = partDone(routePlan, routeLeg.current.index, second - routeLeg.current.since, routeUnits);
+            routeLeg.current = { index: leg, since: second, flatUntil: second + 5 };
+            if (msg) {
+              setRouteToast(msg);
+              window.setTimeout(() => setRouteToast((t) => (t === msg ? null : t)), 6000);
+            }
+          } else if (leg !== routeLeg.current.index) routeLeg.current = { index: leg, since: second, flatUntil: routeLeg.current.flatUntil };
+          if (r.done && !before.done) setRouteDone(true);
+        }
       } else {
         const speed = virtualStep(virtual.current.speed, powerWatts ?? 0, weightKg, ROAD_BIKE);
         virtual.current = { distance: virtual.current.distance + speed, speed };
@@ -621,7 +636,7 @@ function RideOnThisDevice({
       lastSentTarget.current = null;
       const r = routeRide.current;
       const road = r.done || samples.current.length < routeLeg.current.flatUntil ? 0 : smoothGrade(virtualCourse, r.position, r.direction);
-      const next = Math.min(GRADE_MAX, Math.max(GRADE_MIN, trainerGrade(road, feelRef.current, sentGrade.current)));
+      const next = routeFreeRef.current ? gradeRef.current : Math.min(GRADE_MAX, Math.max(GRADE_MIN, trainerGrade(road, feelRef.current, sentGrade.current)));
       if (hub.getState().connected.trainer && sprinting.current !== next) {
         sprinting.current = next;
         sentGrade.current = next;
@@ -731,6 +746,7 @@ function RideOnThisDevice({
     virtualPlaces.current = [];
     setFeel(routeBike.feel);
     setRouteDone(false);
+    setRouteFree(false);
     setRouteToast(null);
   };
 
@@ -1127,6 +1143,14 @@ function RideOnThisDevice({
     routeRide.current = rideOn(routeRide.current, virtualCourse, how);
     routeLeg.current = { index: legAt(routePlan, routeRide.current.position).index, since: samples.current.length, flatUntil: samples.current.length + 5 };
     setRouteDone(false);
+    setRouteFree(false);
+  };
+  /** The finish card's Free ride: the route's over, the ride isn't. Starts on the flat, − and + set the grade. */
+  const routeFreeRide = () => {
+    gradeRef.current = 0;
+    setGrade(0);
+    setRouteFree(true);
+    setRouteDone(false);
   };
   const changeFeel = (delta: number) => setFeel((f) => Math.round(Math.min(FEEL_MAX, Math.max(FEEL_MIN, f + delta)) * 20) / 20);
 
@@ -1376,8 +1400,12 @@ function RideOnThisDevice({
     sprinting.current = null;
     // Nothing to hold any more: a flat road, so you can spin down.
     if (!appTrainer && hub.getState().connected.trainer) hub.setSimulationGrade(0).catch(() => undefined);
-    pip.close();
-    window.focus();
+    // A ride worth keeping asks Save or Discard in the overlay too, so it stays open till then;
+    // otherwise it shuts and Lactic comes forward.
+    if (!(pip.pip && canSave && !onFinished && elapsedRef.current >= 60)) {
+      pip.close();
+      window.focus();
+    }
     if (elapsedRef.current >= 60) {
       countDemoRide("finished", hub);
       noteDemoRide({ ftp, watts: [...samples.current], rampTest: isRampTest(workout) && !edited, twentyMinuteTest: isTwentyMinuteTest(workout) && !edited, hub });
@@ -1389,6 +1417,14 @@ function RideOnThisDevice({
     }
     window.setTimeout(() => endPanel.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
+
+  // Saved or thrown away (in the overlay or here), the overlay's done: a saved ride brings Lactic
+  // forward for how it felt and the ride.
+  useEffect(() => {
+    if (!ended || !pip.pip || (saveState !== "saved" && saveState !== "discarded")) return;
+    pip.close();
+    if (saveState === "saved") window.focus();
+  }, [ended, saveState, pip]);
 
   const toggleOverlayOnStart = (on: boolean) => {
     setOverlayOnStart(on);
@@ -1494,6 +1530,9 @@ function RideOnThisDevice({
     erg: erg && !routeActive ? { watts: ergWatts } : null,
     appTrainer,
     virtualRoute: routeActive,
+    routeEnd: routeDone && !ended && routeActive ? { name: route.name, distance: miles(routeRide.current.distance, routeUnits) } : null,
+    feel: routeActive && !routeFree ? feel : null,
+    afterRoute: routeActive && routeFree,
     route: routeShown ?? undefined,
     routePath: routeShown ? routeLine : null,
     trainerApp,
@@ -1547,7 +1586,7 @@ function RideOnThisDevice({
   };
 
   const changeGrade = (delta: number) => {
-    if (routeActive) return;
+    if (routeActive && !routeFree) return;
     // In a sprint with ERG on, this is the sprint grade, kept for every sprint after.
     if (ergOnRef.current && allOut) {
       const next = clampGrade(sprintGradeRef.current + delta);
@@ -1593,8 +1632,13 @@ function RideOnThisDevice({
     onPlayPause: () => (running ? pause() : start()),
     onExtend: extend,
     onEnd: end,
+    // Saved or thrown away, the overlay's done: Lactic comes forward with how it felt and the ride.
     onSave: () => void save(),
     onDiscard: discard,
+    onRouteAgain: () => routeOnward("again"),
+    onRouteTurn: () => routeOnward("turn"),
+    onRouteFree: routeFreeRide,
+    onFeel: changeFeel,
     onExtendMinutes: (minutes) => setExtendMinutes(clampMinutes(minutes)),
     onExtendKind: (kind) => {
       setExtendKind(kind);
@@ -1764,8 +1808,9 @@ function RideOnThisDevice({
             plan={routePlan}
             ride={routeRide.current}
             hasMap={!!route.course.lat?.length}
-            feel={routeActive ? feel : null}
+            feel={routeActive && !routeFree ? feel : null}
             onFeel={changeFeel}
+            free={routeActive && routeFree ? { grade, onGrade: changeGrade } : null}
             toast={routeToast}
             complete={
               routeDone && !ended && routeActive
@@ -1776,6 +1821,7 @@ function RideOnThisDevice({
                     onEnd: end,
                     onAgain: () => routeOnward("again"),
                     onTurn: () => routeOnward("turn"),
+                    onFree: routeFreeRide,
                   }
                 : null
             }
