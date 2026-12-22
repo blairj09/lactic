@@ -5,7 +5,7 @@
 //
 // Pure, so it runs anywhere and tests in Node.
 
-import { distanceIn, distanceUnit, speedIn, speedUnit, type UnitSystem } from "../units";
+import { distanceIn, distanceUnit, elevationIn, elevationUnit, speedIn, speedUnit, type UnitSystem } from "../units";
 import { normalizedPower, rideStress } from "../engine/power";
 import { powerZone } from "../engine/workout";
 import { hrZones } from "../engine/zones";
@@ -38,6 +38,20 @@ export interface FieldInputs {
   units?: UnitSystem;
   virtualSpeed?: number | null;
   virtualDistance?: number | null;
+  /** On a virtual route: the grade (percent), distance to the top or finish and climbing left (meters). */
+  route?: RouteNumbers | null;
+}
+
+export interface RouteNumbers {
+  grade: number;
+  toGo: number;
+  /** On a climb, so To go is to its top. */
+  toTop: boolean;
+  /** The climb under way, or null between climbs. */
+  climb: number | null;
+  /** Climbing left to that top (on a climb). */
+  climbGainLeft: number | null;
+  gainLeft: number;
 }
 
 /** A field ready to draw: value is null when there's nothing to show, with the reason when known. */
@@ -57,6 +71,8 @@ export interface FieldShown {
   values?: FieldValue[];
   /** A plugin field's zone colour, emphasis, change arrow and the line's own tone. */
   look?: FieldLook;
+  /** Draw the unit small beside the number (7.5 %, 2.1 mi), where it isn't obvious. */
+  showUnit?: true;
 }
 
 /** What a field needs to show anything, for greying it out in the picker (review U7). */
@@ -237,6 +253,10 @@ function showMetric(def: MetricDef | undefined, id: string, inp: FieldInputs): F
       return inp.virtualSpeed == null ? empty(label, speedUnit(inp.units ?? "metric")) : { label, value: speedIn(inp.virtualSpeed, inp.units ?? "metric").toFixed(1), unit: speedUnit(inp.units ?? "metric") };
     case "virtual.distance":
       return inp.virtualDistance == null ? empty(label, distanceUnit(inp.units ?? "metric")) : { label, value: distanceIn(inp.virtualDistance, inp.units ?? "metric").toFixed(1), unit: distanceUnit(inp.units ?? "metric") };
+    case "route.grade":
+    case "route.to_go":
+    case "route.gain_left":
+      return showRoute(id, label, inp);
     case "ride.elapsed":
       return num(inp.elapsed);
     case "ride.intensity": {
@@ -275,6 +295,35 @@ function showMetric(def: MetricDef | undefined, id: string, inp: FieldInputs): F
   }
 }
 
+const NO_ROUTE = "Only on a virtual route";
+
+/** Grade colors: warm up the hill, accent down it. */
+const gradeTone = (g: number): FieldTone | undefined => (g >= 1 ? "warning" : g <= -1 ? "accent" : undefined);
+
+function showRoute(id: "route.grade" | "route.to_go" | "route.gain_left", label: string, inp: FieldInputs): FieldShown {
+  const units = inp.units ?? "metric";
+  const r = inp.route;
+  const height = (m: number) => `${Math.round(elevationIn(m, units)).toLocaleString("en-US")} ${elevationUnit(units)}`;
+  if (id === "route.grade") {
+    if (!r) return empty(label, "%", NO_ROUTE);
+    const tone = gradeTone(r.grade);
+    return { label, value: r.grade.toFixed(1), unit: "%", showUnit: true, ...(tone ? { tone } : {}), ...(r.climb ? { sub: `Climb ${r.climb}` } : {}) };
+  }
+  if (id === "route.to_go") {
+    if (!r) return empty(label, distanceUnit(units), NO_ROUTE);
+    return {
+      label: r.toTop ? "To the top" : "To the finish",
+      // A whole number from 100 up, so a long route's distance doesn't crowd the strip.
+      value: distanceIn(r.toGo, units).toFixed(distanceIn(r.toGo, units) >= 99.95 ? 0 : 1),
+      unit: distanceUnit(units),
+      showUnit: true,
+      ...(r.toTop && r.climbGainLeft !== null ? { sub: `↑ ${height(r.climbGainLeft)} left` } : {}),
+    };
+  }
+  if (!r) return empty(label, elevationUnit(units), NO_ROUTE);
+  return { label, value: Math.round(elevationIn(r.gainLeft, units)).toLocaleString("en-US"), unit: elevationUnit(units), showUnit: true };
+}
+
 const roundOrNull = (v: number | null) => (v === null ? null : Math.round(v));
 
 /** What a field shows right now. */
@@ -308,6 +357,9 @@ export function liveNumbers(inp: FieldInputs): Record<string, number | null> {
     cadence: inp.cadence ?? null,
     "virtual.speed": inp.virtualSpeed == null ? null : inp.virtualSpeed * 3.6,
     "virtual.distance": inp.virtualDistance == null ? null : inp.virtualDistance / 1000,
+    "route.grade": inp.route ? inp.route.grade : null,
+    "route.to_go": inp.route ? inp.route.toGo / 1000 : null,
+    "route.gain_left": inp.route ? inp.route.gainLeft : null,
     "ride.elapsed": inp.elapsed,
     "workout.to_go": inp.toGo,
     "power.pct_ftp": p3 !== null && ftp ? (p3 / ftp) * 100 : null,
