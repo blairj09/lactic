@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STEP } from "../engine/course/profile";
 import { ROUTE_START, climbParts, lastPart, planRoute, routeCourse, type RouteRide } from "../engine/course/route-plan";
-import { partDone, routeLive, routePath, routesKey, splitPath } from "./route-live";
+import { partDone, routeLive, routeNumbers, routePath, routesKey, splitPath } from "./route-live";
 
 function hills() {
   const grade = [...Array(20).fill(0), ...Array(30).fill(0.06), ...Array(20).fill(0), ...Array(20).fill(0.05), ...Array(10).fill(0), 0];
@@ -68,5 +68,21 @@ describe("routes key", () => {
     const before = routesKey([], [{ id: "b", name: "B", drawn: true, profile: profile() }]);
     expect(routesKey([], [{ id: "b", name: "B", drawn: true, profile: { ...profile(), meters: 1200 } }])).not.toBe(before);
     expect(routesKey([], [{ id: "b", name: "B2", drawn: true, profile: profile() }])).not.toBe(before);
+  });
+});
+
+describe("route live climb", () => {
+  it("carries the climb view, distance and climbing left for the fields", () => {
+    const course = hills();
+    const plan = planRoute(course, []);
+    const live = routeLive("Hills", plan, { ...ROUTE_START, position: 2500, distance: 2500 }, "metric");
+    expect(live.climb?.kind).toBe("on");
+    expect(live.climb?.title).toBe("Climb 1");
+    expect(live.climb?.line).toMatch(/km · 6\.0% avg · max 6%$/);
+    expect(live.toTop).toBe(true);
+    expect(live.toGo).toBeGreaterThan(2000);
+    expect(live.gainLeft).toBeGreaterThan(0);
+    expect(live.legs[0].grades).toHaveLength(live.legs[0].pts.length - 1);
+    expect(routeNumbers(live)).toMatchObject({ toTop: true, climb: 1 });
   });
 });

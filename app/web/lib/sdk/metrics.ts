@@ -19,7 +19,7 @@ export type MetricScope =
  */
 export type MetricGroup = "live" | "rides" | "fitness" | "profile" | "recovery" | "location";
 
-export type MetricUnit = "W" | "W/kg" | "bpm" | "rpm" | "s" | "km/h" | "km" | "kJ" | "%" | "ms" | "h" | "kg" | "score" | "tss" | "";
+export type MetricUnit = "W" | "W/kg" | "bpm" | "rpm" | "s" | "km/h" | "km" | "m" | "kJ" | "%" | "ms" | "h" | "kg" | "score" | "tss" | "";
 
 export interface MetricDef {
   /** Dotted, lowercase: "power.3s", "ride.np", "plugin.wprime-tools.balance". */
@@ -69,6 +69,9 @@ export const LACTIC_METRICS: readonly MetricDef[] = [
   live("interval.left", "Interval left", "s", "Time left in the interval under way.", { short: "Int left", needs: "workout" }),
   live("virtual.speed", "Virtual speed", "km/h", "Simulated speed from power and road grade.", { decimals: 1, needs: "power" }),
   live("virtual.distance", "Virtual distance", "km", "Simulated distance ridden.", { decimals: 1, needs: "power" }),
+  live("route.grade", "Grade", "%", "The road's grade here on a virtual route.", { decimals: 1 }),
+  live("route.to_go", "Distance to go", "km", "On a virtual route: distance to the top of the climb you're on, or to the finish.", { decimals: 1 }),
+  live("route.gain_left", "Climbing left", "m", "On a virtual route: climbing left to the finish."),
   live("ride.elapsed", "Ride time", "s", "Time ridden so far, pauses left out."),
   live("ride.intensity", "Intensity", "%", "How hard the ride has been so far against your FTP.", { needs: "power" }),
   live("power.pct_ftp", "Power, % of FTP", "%", "Power over the last 3 seconds as a share of your FTP.", { short: "% FTP", needs: "power" }),

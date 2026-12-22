@@ -27,6 +27,8 @@ export interface Shown {
   values?: FieldValue[];
   /** Takes two slots side by side. */
   wide?: boolean;
+  /** Draw the unit small beside the number on the overlay too (7.5 %, 2.1 mi). */
+  showUnit?: boolean;
   /** A plugin field's zone colour, emphasis, change arrow and the line's own tone. */
   look?: FieldLook;
 }

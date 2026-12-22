@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addPage, allFields, canWiden, deletePage, follow, follows, movePage, pagesOf, renamePage, setOption, setSlot, setTemplate, setWide, splitOff, standardSets, swapSlots, withRouteFields } from "./field-pages";
+import { addPage, allFields, canWiden, deletePage, follow, follows, movePage, pagesOf, renamePage, setOption, setSlot, setTemplate, setWide, splitOff, standardSets, swapSlots, withHeadUnitFields, withRouteFields } from "./field-pages";
 
 describe("ride field pages", () => {
   it("starts with one standard page that the overlay follows, and free ride's own page", () => {
@@ -80,5 +80,23 @@ describe("route fields", () => {
     expect(ids).not.toContain("so_far.np");
     expect(withRouteFields(route)).toBe(route);
     expect(free[0].fields.some((f) => "metric" in f && f.metric === "virtual.speed")).toBe(false);
+  });
+});
+
+describe("head unit fields", () => {
+  const ids = (p: { fields: unknown[] }) => p.fields.map((f) => ((f as { metric?: string }).metric ?? ""));
+  it("leads a route's first page with Grade, To the top and Power, dropping 3s power and the averages", () => {
+    const free = pagesOf(standardSets(), "free");
+    const route = withHeadUnitFields(free);
+    expect(ids(route[0])).toEqual(["route.grade", "route.to_go", "power", "ride.elapsed", "heart_rate", "cadence"]);
+    expect(ids(route[0])).not.toContain("so_far.np");
+    expect(ids(route[0])).toContain("power");
+  });
+
+  it("leaves pages alone where the rider placed the fields", () => {
+    const free = pagesOf(standardSets(), "free");
+    const placed = [{ ...free[0], fields: [...free[0].fields.slice(0, 7), { metric: "route.grade" }] }];
+    expect(ids(withHeadUnitFields(placed)[0]).filter((m) => m === "route.grade")).toHaveLength(1);
+    expect(ids(withHeadUnitFields(placed)[0])[0]).toBe("route.to_go");
   });
 });
