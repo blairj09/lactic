@@ -40,6 +40,10 @@ struct LiftKit: Codable, Equatable {
   let start: [String]
   let exercises: [Exercise]
   let rest: Double
+  /// "lb" when the phone's Units is Imperial. Older kits have none: kg.
+  let units: String?
+
+  var inLb: Bool { units == "lb" }
 
   func exercise(_ name: String) -> Exercise? {
     let key = name.lowercased()
@@ -122,6 +126,13 @@ private func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
 
 func kgText(_ kg: Double) -> String {
   kg == kg.rounded() ? String(Int(kg)) : String(format: kg * 10 == (kg * 10).rounded() ? "%.1f" : "%.2f", kg)
+}
+
+let lbPerKg = 2.20462
+
+/// A weight as shown: kg, or lb to 0.1. Sets always keep kg.
+func weightText(_ kg: Double, lb: Bool) -> String {
+  lb ? kgText((kg * lbPerKg * 10).rounded() / 10) : kgText(kg)
 }
 
 // MARK: - The lift
@@ -308,14 +319,22 @@ final class LiftSession: NSObject, ObservableObject {
   func value(_ field: LiftField) -> Double {
     guard let d = draft, let si = setIndex else { return 0 }
     let s = d.exercises[current].sets[si]
-    return Double(field == .kg ? s.kg : s.reps) ?? 0
+    let v = Double(field == .kg ? s.kg : s.reps) ?? 0
+    return field == .kg && inLb ? (v * lbPerKg * 2).rounded() / 2 : v
   }
+
+  /// Weights show and step in lb when the phone says so.
+  var inLb: Bool { kit?.inLb ?? false }
 
   func set(_ field: LiftField, _ value: Double) {
     guard let si = setIndex else { return }
     let i = current
+    let lb = inLb
     change { d in
-      if field == .kg { d.exercises[i].sets[si].kg = kgText(max(0, min(1000, value))) }
+      if field == .kg {
+        let kg = lb ? ((value * 2).rounded() / 2) / lbPerKg : value
+        d.exercises[i].sets[si].kg = kgText(max(0, min(1000, kg)))
+      }
       else { d.exercises[i].sets[si].reps = String(Int(max(0, min(200, value.rounded())))) }
     }
   }
@@ -574,7 +593,7 @@ struct LiftView: View {
       }
       .tabViewStyle(.page)
       .overlay {
-        if let flash = lift.flash { LiftPrView(flash: flash).onTapGesture { lift.flash = nil } }
+        if let flash = lift.flash { LiftPrView(flash: flash, lb: lift.inLb).onTapGesture { lift.flash = nil } }
       }
     }
   }
@@ -606,7 +625,7 @@ struct LiftSetView: View {
         Text(ex.name).font(.footnote.weight(.semibold)).foregroundStyle(Palette.accent).lineLimit(1)
         Text(lastLine(set: si, of: ex.sets.count, last: last.flatMap { si < $0.count ? $0[si] : nil })).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
         HStack(spacing: 6) {
-          box("kg", ex.sets[si].kg.isEmpty ? "0" : ex.sets[si].kg, .kg)
+          box(lift.inLb ? "lb" : "kg", ex.sets[si].kg.isEmpty ? "0" : weightText(Double(ex.sets[si].kg) ?? 0, lb: lift.inLb), .kg)
           box("Reps", ex.sets[si].reps.isEmpty ? "–" : ex.sets[si].reps, .reps)
         }
         .crown(lift: lift, field: field)
@@ -637,7 +656,7 @@ struct LiftSetView: View {
   private func lastLine(set si: Int, of n: Int, last: LiftKit.Exercise.KitSet?) -> String {
     let base = "Set \(si + 1) of \(n)"
     guard let last else { return base }
-    return "\(base) · last \(last.kg == 0 ? "BW" : kgText(last.kg)) × \(last.reps)"
+    return "\(base) · last \(last.kg == 0 ? "BW" : weightText(last.kg, lb: lift.inLb)) × \(last.reps)"
   }
 
   private func box(_ label: String, _ value: String, _ f: LiftField) -> some View {
@@ -658,7 +677,7 @@ struct LiftSetView: View {
   }
 }
 
-/// The Digital Crown sets the picked field: weight in 2.5 kg steps, reps one at a time.
+/// The Digital Crown sets the picked field: weight in 2.5 kg (or 5 lb) steps, reps one at a time.
 private struct Crown: ViewModifier {
   @ObservedObject var lift: LiftSession
   let field: LiftField
@@ -667,7 +686,7 @@ private struct Crown: ViewModifier {
   func body(content: Content) -> some View {
     let binding = Binding<Double>(get: { lift.value(field) }, set: { lift.set(field, $0) })
     if field == .kg {
-      content.focusable().digitalCrownRotation(binding, from: 0, through: 500, by: 2.5, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
+      content.focusable().digitalCrownRotation(binding, from: 0, through: lift.inLb ? 1100 : 500, by: lift.inLb ? 5 : 2.5, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
     } else {
       content.focusable().digitalCrownRotation(binding, from: 0, through: 50, by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
     }
@@ -727,19 +746,20 @@ struct LiftRestView: View {
     let ex = d.exercises[lift.current]
     let s = ex.sets[si]
     guard !s.done else { return nil }
-    return "Next: \(ex.name) \(s.kg.isEmpty ? "" : "\(s.kg) × ")\(s.reps)"
+    return "Next: \(ex.name) \(s.kg.isEmpty ? "" : "\(weightText(Double(s.kg) ?? 0, lb: lift.inLb)) × ")\(s.reps)"
   }
 }
 
 struct LiftPrView: View {
   let flash: PrFlash
+  let lb: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
       Text(flash.exercise).font(.footnote.weight(.semibold)).foregroundStyle(Palette.accent).lineLimit(1)
       Text("PR").font(.caption.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(Palette.accent))
-      Text("\(kgText(flash.kg)) × \(flash.reps)").font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
-      Text("Beats your best estimated 1 rep, \(kgText(flash.was)) kg").font(.caption2).foregroundStyle(.secondary)
+      Text("\(weightText(flash.kg, lb: lb)) × \(flash.reps)").font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
+      Text("Beats your best estimated 1 rep, \(weightText(flash.was, lb: lb)) \(lb ? "lb" : "kg")").font(.caption2).foregroundStyle(.secondary)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .background(Color.black)

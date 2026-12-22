@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { defaultUnits, formatDistance, formatElevation, formatWeight, heightToCm, parseUnits, readUnits, setUnits, speedIn, tempDeltaIn, weightToKg, UNITS_KEY } from "./units";
+import { defaultUnits, liftKgFromText, liftWeightText, formatDistance, formatElevation, formatWeight, heightToCm, parseUnits, readUnits, setUnits, speedIn, tempDeltaIn, weightToKg, UNITS_KEY } from "./units";
 
 const store = new Map<string, string>();
 Object.assign(globalThis, {
@@ -39,5 +39,17 @@ describe("units", () => {
     expect(formatElevation(500, "imperial")).toBe("1640 ft");
     expect(speedIn(10, "imperial")).toBeCloseTo(22.37, 2);
     expect(tempDeltaIn(0.5, "imperial")).toBeCloseTo(0.9, 5);
+  });
+});
+
+describe("lift weights", () => {
+  it("shows and reads lb, keeping kg underneath", () => {
+    expect(liftWeightText(61.23, "imperial")).toBe("135");
+    expect(liftWeightText(61.24, "imperial")).toBe("135");
+    expect(liftWeightText(92.5, "metric")).toBe("92.5");
+    expect(liftKgFromText("135", "imperial")).toBe("61.235");
+    expect(liftWeightText(Number(liftKgFromText("137.5", "imperial")), "imperial")).toBe("137.5");
+    expect(liftKgFromText("92,5", "metric")).toBe("92.5");
+    expect(liftKgFromText("", "imperial")).toBe("");
   });
 });

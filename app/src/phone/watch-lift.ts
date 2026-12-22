@@ -8,6 +8,7 @@ import { finishLift } from "@/app/lift/actions";
 import { loadAthlete } from "@/lib/activities";
 import { localDate } from "@/lib/engine/activity";
 import { watchLiftKit as buildKit } from "@/lib/engine/lifts";
+import { readUnits } from "@/lib/units";
 import { EXTRA_LABELS } from "@/lib/engine/extras";
 import { loadExtras } from "@/lib/extras-data";
 import { LIFT_DRAFT_EVENT, readDraft, storeDraft, storedDraft, type LiftDraft } from "@/lib/lift-draft";
@@ -30,7 +31,7 @@ export async function sendLiftKit(): Promise<void> {
   const [history, extras] = await Promise.all([loadLiftHistory(supabase, { since: new Date(Date.now() - YEAR_MS) }), loadExtras(supabase, today, today, athlete.timezone)]);
   const lift = extras.find((e) => (e.kind === "strength" || e.kind === "core") && !e.done && e.via === "lactic");
   const planned = lift ? { id: lift.id, name: EXTRA_LABELS[lift.kind], minutes: lift.minutes } : null;
-  await watchLiftKit(JSON.stringify(buildKit(history, planned, today)));
+  await watchLiftKit(JSON.stringify(buildKit(history, planned, today, readUnits() === "imperial" ? "lb" : "kg")));
 }
 
 let pushTimer: ReturnType<typeof setTimeout> | undefined;
