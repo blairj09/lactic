@@ -140,6 +140,7 @@ export default function RouteCard({
   onFeel,
   toast,
   complete,
+  free = null,
 }: {
   live: RouteLive;
   /** The whole course, for the map. */
@@ -151,7 +152,9 @@ export default function RouteCard({
   feel: number | null;
   onFeel: (delta: number) => void;
   toast: { title: string; line: string } | null;
-  complete: { name: string; distance: string; elapsed: number; onEnd: () => void; onAgain: () => void; onTurn: () => void } | null;
+  complete: { name: string; distance: string; elapsed: number; onEnd: () => void; onAgain: () => void; onTurn: () => void; onFree: () => void } | null;
+  /** A free ride past the finish: the grade the trainer rides at, and − and + for it. */
+  free?: { grade: number; onGrade: (delta: number) => void } | null;
 }) {
   const [view, setView] = useState<RouteView>(readRouteView);
   const [mapFailed, setMapFailed] = useState(false);
@@ -234,11 +237,28 @@ export default function RouteCard({
             <button type="button" className={button.secondary} onClick={complete.onTurn}>
               Turn around
             </button>
+            <button type="button" className={button.secondary} onClick={complete.onFree} title="Keep riding on a flat road and set the grade yourself">
+              Free ride
+            </button>
           </div>
         </div>
       )}
 
       {feel !== null && !complete && <FeelStepper feel={feel} onFeel={onFeel} />}
+      {free && !complete && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="inline-flex items-center gap-1 rounded-md bg-raised text-[15px]">
+            <span className="pl-3 pr-1 text-muted">Free ride · Grade</span>
+            <button type="button" aria-label="Grade down 1%" className="h-9 px-3 text-muted hover:text-ink" onClick={() => free.onGrade(-1)}>
+              −
+            </button>
+            <span className="num w-11 text-center">{free.grade}%</span>
+            <button type="button" aria-label="Grade up 1%" className="h-9 px-3 text-muted hover:text-ink" onClick={() => free.onGrade(1)}>
+              +
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
