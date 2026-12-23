@@ -7,6 +7,8 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { EXTRA_KINDS, EXTRA_LABELS, EXTRA_WARNINGS, DEFAULT_EFFORT, type ExtraKind, type ExtraVia } from "@/lib/engine/extras";
+import { HYROX_LIBRARY, hyroxById, hyroxMinutes, stationsOf } from "@/lib/engine/hyrox-workouts";
+import HyroxSteps from "./hyrox-steps";
 import { RUN_LIBRARY, runSeconds, runTargetLabel } from "@/lib/engine/run-workouts";
 import type { DayExtra } from "@/lib/extras-data";
 import { addExtra, logExtra, removeExtra } from "@/app/plan/extra-actions";
@@ -18,7 +20,7 @@ import WatchRunNote from "~/phone/watch-run-note";
 import { trainsKind } from "@/lib/sports";
 import { useSports } from "@/lib/use-sports";
 
-const title = (e: Pick<DayExtra, "kind" | "minutes" | "via" | "run">) => e.run ? `${e.run.name} ${e.minutes} min` : `${e.via === "fitness_plus" ? "Fitness+ " : ""}${EXTRA_LABELS[e.kind]} ${e.minutes} min`;
+const title = (e: Pick<DayExtra, "kind" | "minutes" | "via" | "run" | "hyrox">) => e.run ? `${e.run.name} ${e.minutes} min` : e.hyrox ? `${e.hyrox.name} ${e.minutes} min` : `${e.via === "fitness_plus" ? "Fitness+ " : ""}${EXTRA_LABELS[e.kind]} ${e.minutes} min`;
 
 /** The Fitness app on an iPhone; elsewhere there's nothing to open. */
 const FITNESS_URL = "fitnessapp://";
@@ -38,6 +40,15 @@ export function ExtraLines({ extras, runThreshold }: { extras: DayExtra[]; runTh
           </div>
           <div className="num text-muted">
             {e.minutes} min{e.run && ` · ${runTargetLabel(e.run, runThreshold)}`}
+          </div>
+          {e.done && <div className="font-medium text-positive">✓ Done</div>}
+        </div>
+      ) : e.kind === "hyrox" ? (
+        <div key={e.id} className="rounded-md bg-pill-warning px-2 py-1.5" title={e.warning ? EXTRA_WARNINGS[e.warning] : undefined}>
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-warning">Hyrox</div>
+          <div className="font-medium">{e.hyrox?.name ?? "Hyrox"}</div>
+          <div className="num text-muted">
+            {e.minutes} min{e.hyrox && ` · ${stationsOf(e.hyrox)}`}
           </div>
           {e.done && <div className="font-medium text-positive">✓ Done</div>}
         </div>
@@ -95,6 +106,7 @@ function ExtraCard({ extra, today, runThreshold }: { extra: DayExtra; today: str
           <RunProfile run={extra.run} thresholdHr={runThreshold} />
         </>
       )}
+      {extra.hyrox && <HyroxSteps workout={extra.hyrox} />}
       {extra.done ? (
         <p className="text-sm text-positive">
           Done
@@ -181,6 +193,8 @@ export function ExtrasEditor({ date, extras, runThreshold }: { date: string; ext
   const [kind, setKind] = useState<ExtraKind>(kinds.includes("strength") ? "strength" : (kinds[0] ?? "strength"));
   const [minutes, setMinutes] = useState(40);
   const [runId, setRunId] = useState("easy-40");
+  const [hyroxId, setHyroxId] = useState(HYROX_LIBRARY[0].id);
+  const hyroxPick = kind === "hyrox" ? hyroxById(hyroxId) : null;
   const selected = kind === "run" ? RUN_LIBRARY.find((r) => r.id === runId) : undefined;
   const [via, setVia] = useState<ExtraVia>("lactic");
   const [position, setPosition] = useState<"before" | "after">("after");
@@ -229,6 +243,14 @@ export function ExtrasEditor({ date, extras, runThreshold }: { date: string; ext
               </option>
             ))}
           </Select>
+        ) : kind === "hyrox" ? (
+          <Select aria-label="Hyrox session" value={hyroxId} onChange={setHyroxId} className={`${input} h-8 px-2`}>
+            {HYROX_LIBRARY.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name} ({hyroxMinutes(w)} min)
+              </option>
+            ))}
+          </Select>
         ) : (
         <>
         <label className="flex items-center gap-1.5 text-sm">
@@ -239,7 +261,7 @@ export function ExtrasEditor({ date, extras, runThreshold }: { date: string; ext
         </>
         )}
         {trains.cycling && <Segmented label="When" value={position} onChange={setPosition} options={[{ value: "before", label: "Before ride" }, { value: "after", label: "After ride" }]} />}
-        <button type="button" className={button.small} disabled={pending} onClick={() => run(() => addExtra({ date, kind, minutes, via, position, run: kind === "run" ? runId : undefined }))}>
+        <button type="button" className={button.small} disabled={pending} onClick={() => run(() => addExtra({ date, kind, minutes, via, position, run: kind === "run" ? runId : kind === "hyrox" ? hyroxId : undefined }))}>
           Add
         </button>
       </div>
@@ -250,6 +272,8 @@ export function ExtrasEditor({ date, extras, runThreshold }: { date: string; ext
           </p>
           <RunProfile run={selected} thresholdHr={runThreshold} />
         </div>
+      ) : hyroxPick ? (
+        <HyroxSteps workout={hyroxPick} />
       ) : (
         <p className="text-xs text-muted">Planned at effort {DEFAULT_EFFORT[kind]} of 10. Strength before a key {trains.cycling ? "ride" : "day"} or an A race gets a warning.</p>
       )}

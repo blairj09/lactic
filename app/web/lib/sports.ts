@@ -32,7 +32,7 @@ export const picked = (s: Sports): Sport[] => SPORTS.filter((k) => s[k]);
 
 /** Whether a plan extra's kind is one the rider trains: runs need running; lifts, core and yoga need strength. */
 export function trainsKind(s: Sports, kind: string): boolean {
-  if (kind === "run") return s.running;
+  if (kind === "run" || kind === "hyrox") return s.running;
   if (kind === "strength" || kind === "core" || kind === "yoga") return s.strength;
   return true;
 }

@@ -3,6 +3,7 @@
 // shown to you with an Apply button; the coach can't write anything itself.
 
 import { RUN_LIBRARY } from "@/lib/engine/run-workouts";
+import { HYROX_LIBRARY } from "../engine/hyrox-workouts";
 import { HYROX_CATEGORIES, HYROX_DIVISIONS, HYROX_STATIONS, clock, goalSplits, parseHyroxTime, stationLine, type HyroxCategory, type HyroxDivision } from "../engine/hyrox";
 import type { ExtraKind } from "../engine/extras";
 import { ALL_FEATURES, FEATURE_LABELS, type Feature, type Features } from "../features";
@@ -168,12 +169,12 @@ export const TOOLS = [
   ),
   fn(
     "propose_extra",
-    "Propose adding a run, strength, core or yoga session to a day, before or after its ride (or on a rest day), done in Lactic or in Apple Fitness+. Strength fits after easy rides, not the day before a key session or within 7 days of an A event; core (10-20 min) and yoga (15-30 min) fit anywhere, yoga well on easy and rest days. A run is one of Lactic's heart rate workouts (run) and goes to the athlete's Apple Watch; suggest runs only to athletes who run or ask to, start new runners on run-walk-30, and keep hard or long runs off the day before a key session.",
+    "Propose adding a run, strength, core or yoga session to a day, before or after its ride (or on a rest day), done in Lactic or in Apple Fitness+. Strength fits after easy rides, not the day before a key session or within 7 days of an A event; core (10-20 min) and yoga (15-30 min) fit anywhere, yoga well on easy and rest days. A run is one of Lactic's heart rate workouts (run) and goes to the athlete's Apple Watch; a Hyrox session (compromised runs, station work, simulations) is for athletes training for a Hyrox; suggest runs only to athletes who run or ask to, start new runners on run-walk-30, and keep hard or long runs off the day before a key session.",
     {
       date: date("The day"),
-      session: { type: "string", enum: ["run", "strength", "core", "yoga"] },
+      session: { type: "string", enum: ["run", "strength", "core", "yoga", "hyrox"] },
       minutes: { type: "integer", minimum: 5, maximum: 240, description: "Needed except for runs, whose workout sets it" },
-      run: { type: "string", enum: RUN_LIBRARY.map((r) => r.id), description: "Which run, for session run; each id ends in its minutes" },
+      run: { type: "string", enum: [...RUN_LIBRARY.map((r) => r.id), ...HYROX_LIBRARY.map((w) => w.id)], description: "Which run, for session run (each id ends in its minutes); which Hyrox session (hyrox-…), for session hyrox" },
       via: { type: "string", enum: ["lactic", "fitness_plus"], description: "fitness_plus: the athlete picks a class of that kind and length in Apple Fitness+" },
       position: { type: "string", enum: ["after", "before"], description: "Relative to the day's ride; usually after" },
       reason,
@@ -397,7 +398,7 @@ export function runTool(data: CoachData, name: string, args: Record<string, unkn
         const str = (v: unknown) => (typeof v === "string" ? v : "");
         const trains = data.sports ?? ALL_SPORTS;
         if (!trainsKind(trains, str(args.session)))
-          throw new Error(`The athlete doesn't do ${str(args.session) === "run" ? "running" : "strength, core or yoga"} in Lactic (Settings → What you train)`);
+          throw new Error(`The athlete doesn't do ${str(args.session) === "run" || str(args.session) === "hyrox" ? "running" : "strength, core or yoga"} in Lactic (Settings → What you train)`);
         return propose(
           data,
           {

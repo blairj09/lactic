@@ -6,6 +6,7 @@
 
 import { extraWarning, type ExtraKind } from "./extras";
 import { runById, runSeconds, type RunWorkout } from "./run-workouts";
+import { hyroxById, hyroxMinutes, hyroxSessionFor, type HyroxWorkout } from "./hyrox-workouts";
 import type { DayRole, GoalKind, Plan, PlanDay } from "./plan";
 import { fitnessSeries } from "./pmc";
 
@@ -20,7 +21,7 @@ export interface PlannedSession {
   date: string;
   kind: ExtraKind;
   minutes: number;
-  /** The run workout's id, for runs. */
+  /** The workout's id, for runs (run-workouts.ts) and Hyrox sessions (hyrox-workouts.ts). */
   run: string | null;
   position: "before" | "after";
 }
@@ -77,31 +78,82 @@ export function runFor(role: DayRole, minutes: number, date: string, target?: Go
 /** Hard runs a week: the plan's first key day; its other key days become easy runs, so the week is mostly easy. */
 export const HARD_RUNS_A_WEEK = 1;
 
+/** Whether the plan builds to a Hyrox: then it's runs, lifts and Hyrox sessions whatever else you train. */
+export const hyroxPlan = (plan: Plan) => plan.target?.kind === "hyrox";
+
+/** What the plan's sessions train for: a Hyrox build trains running and strength too. */
+const effective = (plan: Plan, trains: SportsPicked): SportsPicked => (hyroxPlan(plan) ? { ...trains, running: true, strength: true } : trains);
+
 /** Each day's role as the athlete trains it: for runners, key days past the week's hard run are easy. */
 export function sportRoles(plan: Plan, trains: SportsPicked): Map<string, DayRole> {
+  const t = effective(plan, trains);
+  const runnerFirst = t.running && (!t.cycling || hyroxPlan(plan));
   const roles = new Map<string, DayRole>();
   for (const week of plan.weeks) {
     let hard = 0;
     for (const d of week.days) {
       const key = d.role === "key" && d.session;
-      roles.set(d.date, key && trains.running && !trains.cycling && hard++ >= HARD_RUNS_A_WEEK ? "easy" : d.role);
+      roles.set(d.date, key && runnerFirst && hard++ >= HARD_RUNS_A_WEEK ? "easy" : d.role);
     }
   }
   return roles;
 }
 
+const DAY = 86_400_000;
+const near = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) <= DAY;
+const gap = (a: PlanDay, b: PlanDay | null) => (b ? Math.abs(Date.parse(a.date) - Date.parse(b.date)) : 0);
+
 /**
- * The sessions for days from `from` on. Riders get none (their plan is rides). Runners get a run on each
- * training day, one of them hard; lifters get lifts on the best days for them; both get lifts after easy runs.
+ * A Hyrox build's week: which day is the Hyrox session (a compromised run, a simulation near the race),
+ * which is station work, and, for riders, which easy days stay rides. The Hyrox session goes on an easy
+ * day away from the hard run; station work on another easy day away from both, except in recovery weeks
+ * and the last two.
  */
-export function sportSessions(plan: Plan, trains: SportsPicked, from: string): PlannedSession[] {
-  if (trains.cycling || !(trains.running || trains.strength)) return [];
+export function hyroxWeek(plan: Plan, trains: SportsPicked, days: PlanDay[], roles: Map<string, DayRole>, recoveryWeek = false) {
+  const easy = days.filter((d) => roles.get(d.date) === "easy");
+  const hard = days.filter((d) => roles.get(d.date) === "key" || roles.get(d.date) === "long").map((d) => d.date);
+  const free = (d: PlanDay, taken: string[]) => !taken.some((t) => near(t, d.date));
+  const event = plan.target?.date;
+  const weeksOut = event && days.length ? Math.floor((Date.parse(event) - Date.parse(days[0].date)) / (7 * DAY)) : 99;
+  const hyroxDay = easy.find((d) => free(d, hard.filter((h) => roles.get(h) === "key"))) ?? easy[0] ?? null;
+  const taken = [...hard, ...(hyroxDay ? [hyroxDay.date] : [])];
+  // Else the easy day furthest from the Hyrox session, so hard days don't stack up.
+  const furthest = easy.filter((d) => d !== hyroxDay).sort((a, b) => gap(b, hyroxDay) - gap(a, hyroxDay))[0] ?? null;
+  const stationDay = weeksOut >= 2 && !recoveryWeek ? (easy.find((d) => d !== hyroxDay && free(d, taken)) ?? furthest) : null;
+  // Riders keep every other easy day left as a ride: aerobic work without the pounding.
+  const rest = easy.filter((d) => d !== hyroxDay && d !== stationDay);
+  const rideDays = new Set(trains.cycling ? rest.filter((_, i) => i % 2 === 0).map((d) => d.date) : []);
+  const session = hyroxDay ? hyroxSessionFor(weeksOut, weekNumber(days[0].date)) : null;
+  return { hyroxDay: hyroxDay?.date ?? null, session, stationDay: stationDay?.date ?? null, rideDays };
+}
+
+const weekNumber = (date: string) => Math.floor(Date.parse(`${date}T00:00:00Z`) / (7 * DAY));
+
+/** The ride days a Hyrox build keeps for riders, every week. */
+export function hyroxRideDays(plan: Plan, trains: SportsPicked): Set<string> {
+  if (!hyroxPlan(plan) || !trains.cycling) return new Set();
   const roles = sportRoles(plan, trains);
+  return new Set(plan.weeks.flatMap((w) => [...hyroxWeek(plan, trains, w.days.filter((d) => TRAINING.includes(d.role) && d.session), roles, w.recoveryWeek).rideDays]));
+}
+
+/**
+ * The sessions for days from `from` on. Riders get none (their plan is rides) unless it builds to a Hyrox.
+ * Runners get a run on each training day, one of them hard; lifters get lifts on the best days for them;
+ * both get lifts after easy runs. A Hyrox build swaps an easy run for a Hyrox session and another for
+ * station work, and riders keep some easy days as rides.
+ */
+export function sportSessions(plan: Plan, picked: SportsPicked, from: string): PlannedSession[] {
+  const hyrox = hyroxPlan(plan);
+  const trains = effective(plan, picked);
+  if ((picked.cycling && !hyrox) || !(trains.running || trains.strength)) return [];
+  const roles = sportRoles(plan, picked);
   const ctx = plan.weeks.flatMap((w) => w.days).map((d) => ({ date: d.date, role: roles.get(d.date)!, priority: d.goal?.priority ?? null }));
   const out: PlannedSession[] = [];
   for (const week of plan.weeks) {
     const days = week.days.filter((d) => TRAINING.includes(d.role) && d.session);
     const role = (d: PlanDay) => roles.get(d.date)!;
+    const hx = hyrox ? hyroxWeek(plan, picked, days, roles, week.recoveryWeek) : null;
+    const special = new Set([hx?.hyroxDay, hx?.stationDay].filter(Boolean));
     // Lifts go after easy runs first, then on the hard run's day (hard days hard); for lifters alone the
     // lift is the hard day.
     const order = trains.running
@@ -111,19 +163,26 @@ export function sportSessions(plan: Plan, trains: SportsPicked, from: string): P
     if (trains.strength)
       for (const d of order) {
         if (liftDays.size >= (trains.running ? LIFT_DAYS.withRuns : LIFT_DAYS.alone)) break;
+        if (special.has(d.date)) continue;
         if (extraWarning({ date: d.date, kind: "strength" }, ctx)) continue;
         // Not two lift days in a row.
-        if ([...liftDays].some((l) => Math.abs(Date.parse(l) - Date.parse(d.date)) <= 86_400_000)) continue;
+        if ([...liftDays].some((l) => near(l, d.date))) continue;
         liftDays.add(d.date);
       }
     let between = 0;
     for (const d of days) {
       if (d.date < from) continue;
       const minutes = Math.max(20, dayMinutes(d));
-      if (trains.running) {
+      const lift = liftDays.has(d.date) ? [{ date: d.date, kind: "strength" as const, minutes: 40, run: null, position: "after" as const }] : [];
+      if (hx && d.date === hx.hyroxDay && hx.session) {
+        out.push({ date: d.date, kind: "hyrox", minutes: hyroxMinutes(hyroxById(hx.session)!, plan.target?.goalSeconds), run: hx.session, position: "before" });
+      } else if (hx && d.date === hx.stationDay) {
+        out.push({ date: d.date, kind: "hyrox", minutes: hyroxMinutes(hyroxById("hyrox-stations")!), run: "hyrox-stations", position: "before" });
+      } else if (hx?.rideDays.has(d.date)) {
+        out.push(...lift);
+      } else if (trains.running) {
         const run = runFor(role(d), minutes, d.date, plan.target?.kind);
-        out.push({ date: d.date, kind: "run", minutes: minutesOf(run), run, position: "before" });
-        if (liftDays.has(d.date)) out.push({ date: d.date, kind: "strength", minutes: 40, run: null, position: "after" });
+        out.push({ date: d.date, kind: "run", minutes: minutesOf(run), run, position: "before" }, ...lift);
       } else if (liftDays.has(d.date)) {
         out.push({ date: d.date, kind: "strength", minutes: minutes >= 60 ? 60 : minutes >= 45 ? 45 : 30, run: null, position: "after" });
       } else {
@@ -143,7 +202,9 @@ export function sportSessions(plan: Plan, trains: SportsPicked, from: string): P
  */
 export function withoutRides(plan: Plan, trains: SportsPicked, start: { fitness: number; fatigue: number }): Plan {
   const roles = sportRoles(plan, trains);
-  const strip = (d: PlanDay): PlanDay => ({
+  // A Hyrox build keeps some easy rides for riders, with their stress.
+  const keep = hyroxRideDays(plan, trains);
+  const strip = (d: PlanDay): PlanDay => keep.has(d.date) ? { ...d, role: roles.get(d.date) ?? d.role } : ({
     ...d,
     role: roles.get(d.date) ?? d.role,
     session: null,
@@ -165,7 +226,10 @@ export function withoutRides(plan: Plan, trains: SportsPicked, start: { fitness:
 }
 
 /** A planned session's run workout, for storing with it. */
-export const plannedRun = (s: PlannedSession): RunWorkout | null => (s.run ? runById(s.run) : null);
+export const plannedRun = (s: PlannedSession): RunWorkout | null => (s.run && s.kind === "run" ? runById(s.run) : null);
+
+/** A planned session's steps to store with it: a run's or a Hyrox session's. */
+export const plannedSteps = (s: PlannedSession): RunWorkout | HyroxWorkout | null => (s.kind === "hyrox" ? hyroxById(s.run) : plannedRun(s));
 
 /** A week of sessions for athletes who don't ride: how many are done of those planned, their time and stress. */
 export function weekSessions(extras: { done: boolean; minutes: number; stress: number }[]): { done: number; planned: number; hours: number; stress: number } {
