@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { hyroxById } from "./hyrox-workouts";
+import { RACE_WORKOUT, readHyroxRecord, splitsOf, summarize } from "./hyrox-session";
+
+describe("a Hyrox session's splits", () => {
+  const w = hyroxById("hyrox-compromised-a")!;
+
+  it("labels each split from its step", () => {
+    const s = splitsOf(w, [600, 290, 150]);
+    expect(s.map((x) => x.label)).toEqual(["Warm up 10 min", "Run 1 km", "SkiErg 500 m"]);
+    expect(s[2]).toMatchObject({ kind: "station", station: "ski", seconds: 150 });
+  });
+
+  it("totals runs and stations, and finds the slowest against the goal", () => {
+    const seconds = RACE_WORKOUT.steps.map((_, i) => (i === 15 ? 600 : 300));
+    const sum = summarize({ workout: RACE_WORKOUT, splits: splitsOf(RACE_WORKOUT, seconds), goalSeconds: 85 * 60 });
+    expect(sum.running).toBe(8 * 300);
+    expect(sum.stations).toBe(7 * 300 + 600);
+    expect(sum.total).toBe(sum.running + sum.stations);
+    expect(sum.slowest[0].label).toBe("Wall balls × 100");
+    expect(sum.rows.every((r) => r.target !== null)).toBe(true);
+  });
+
+  it("has no targets without a goal", () => {
+    const sum = summarize({ workout: w, splits: splitsOf(w, [600, 290]), goalSeconds: null });
+    expect(sum.slowest).toEqual([]);
+    expect(sum.rows.every((r) => r.gap === null)).toBe(true);
+  });
+
+  it("reads back a stored record and refuses a bad one", () => {
+    const record = { workout: w, splits: splitsOf(w, [600, 290]), goalSeconds: 5100 };
+    expect(readHyroxRecord(JSON.parse(JSON.stringify(record)))).toEqual(record);
+    expect(readHyroxRecord({ workout: w, splits: [{ seconds: -5 }] })).toBeNull();
+    expect(readHyroxRecord({ splits: [] })).toBeNull();
+  });
+});

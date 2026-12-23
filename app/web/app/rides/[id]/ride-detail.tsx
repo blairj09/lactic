@@ -81,7 +81,7 @@ export default async function RideDetail({
   if (!ride) notFound();
   if (ride.sport === "run") return <RunDetail run={ride} stream={stream} athlete={state.athlete} actions={actions} />;
   const group = sportGroup(ride.sport);
-  if (group === "strength" || group === "mobility") return <SessionDetail session={ride} stream={stream} athlete={state.athlete} actions={actions} />;
+  if (group === "strength" || group === "mobility" || ride.sport === "hyrox") return <SessionDetail session={ride} stream={stream} athlete={state.athlete} actions={actions} />;
 
   const tz = state.athlete.timezone;
   const day = localDate(ride.startedAt, tz);

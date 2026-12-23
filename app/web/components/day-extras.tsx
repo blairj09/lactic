@@ -161,6 +161,11 @@ function ExtraCard({ extra, today, runThreshold }: { extra: DayExtra; today: str
                   Start
                 </Link>
               )}
+              {extra.date === today && extra.kind === "hyrox" && (
+                <Link href={`/hyrox?extra=${extra.id}`} className={button.primary}>
+                  Start
+                </Link>
+              )}
               {extra.date <= today && (
                 <button type="button" className={button.secondary} onClick={() => setLogging(true)}>
                   Log it
