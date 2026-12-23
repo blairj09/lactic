@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Before a Hyrox, Today's race readiness adds the goal's run pace and station time, the station you lost most on last time, and your last simulation. On race day, time the race split by split from Today; its page shows your finish against your goal, and the coach can read your splits.
 - Do a Hyrox session step by step on your phone or computer: tap Done after each run and station, see each split against what your goal time asks, then save it with how hard it was. Its page shows every split and where you lost the most time. On Apple Watch, start today's planned session from the Lactic app and tap Done (or double-tap your fingers) after each step; it records heart rate and the splits save on your iPhone.
 - A plan that builds to a Hyrox trains for it: a compromised run each week (race pace straight off the stations), station work, a half and then a full simulation in the last month, and a short taper. Riders keep some easy rides. Hyrox sessions can be added to any day too, and the coach can suggest them.
 - Hyrox is an event type: pick your division and category and Lactic lists the eight stations at your weights. Add a goal time to see the run pace and station time it takes. The lift list adds the stations it was missing: ski erg, rowing machine, sled pull, burpee broad jumps, sandbag lunges and wall balls.

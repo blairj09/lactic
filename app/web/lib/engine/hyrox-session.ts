@@ -1,7 +1,8 @@
 // A Hyrox session as it's done: one split per step, timed as you tap Done. What's saved with the
 // activity, what a goal time asks of each step, and where the time went. Pure: no browser or Node APIs.
 
-import { HYROX_STATIONS } from "./hyrox";
+import { localDate } from "./activity";
+import { HYROX_STATIONS, goalSplits } from "./hyrox";
 import { readHyrox, stepLabel, stepSeconds, type HyroxStep, type HyroxWorkout } from "./hyrox-workouts";
 
 /** One timed step. */
@@ -143,4 +144,55 @@ export function readWatchHyroxDone(value: unknown): WatchHyroxDone | null {
     effort: effort >= 1 && effort <= 10 ? effort : workout.effort,
     record,
   };
+}
+
+/** A saved Hyrox session, newest first where a list of them is passed. */
+export interface HyroxResult {
+  date: string;
+  name: string;
+  record: HyroxRecord;
+}
+
+/** Workouts that rehearse the race: a simulation, or the race itself. */
+const SIMULATIONS = new Set(["hyrox-half-sim", "hyrox-full-sim", RACE_WORKOUT.id]);
+
+export interface HyroxReadiness {
+  /** What the goal time asks: seconds per 1 km run and on the eight stations; null without a goal. */
+  runPace: number | null;
+  stationSeconds: number | null;
+  /** The station furthest over its target in the latest session timed against a goal. */
+  weakest: { label: string; gap: number; date: string } | null;
+  lastSimulation: { date: string; name: string; seconds: number } | null;
+}
+
+/** Before a Hyrox: the goal's pace, the station that cost most last time, and the last simulation. */
+export function hyroxReadiness(goalSeconds: number | null, results: HyroxResult[]): HyroxReadiness {
+  const splits = goalSeconds ? goalSplits(goalSeconds) : null;
+  let weakest: HyroxReadiness["weakest"] = null;
+  for (const r of results) {
+    if (!r.record.goalSeconds) continue;
+    const worst = summarize(r.record)
+      .rows.filter((row) => row.kind === "station" && row.gap !== null && row.gap > 0)
+      .sort((a, b) => b.gap! - a.gap!)[0];
+    if (worst) weakest = { label: HYROX_STATIONS.find((s) => s.id === worst.station)?.name ?? worst.label, gap: worst.gap!, date: r.date };
+    break;
+  }
+  const sim = results.find((r) => SIMULATIONS.has(r.record.workout.id));
+  return {
+    runPace: splits?.runSeconds ?? null,
+    stationSeconds: splits?.stationSeconds ?? null,
+    weakest,
+    lastSimulation: sim ? { date: sim.date, name: sim.name, seconds: summarize(sim.record).total } : null,
+  };
+}
+
+/** Saved Hyrox activities as results, newest first, leaving out any without readable splits. */
+export function hyroxResults(activities: { startedAt: Date; name: string | null; details?: unknown }[], timeZone: string): HyroxResult[] {
+  return activities
+    .flatMap((a) => {
+      const record = readHyroxRecord((a.details as { hyrox?: unknown } | null | undefined)?.hyrox);
+      return record ? [{ date: localDate(a.startedAt, timeZone), name: a.name ?? record.workout.name, record, at: a.startedAt.getTime() }] : [];
+    })
+    .sort((a, b) => b.at - a.at)
+    .map(({ at: _, ...r }) => r);
 }

@@ -463,6 +463,7 @@ export async function summarize(complete: Complete, previous: string, messages: 
 const STATUS: Record<string, string> = {
   get_rides: "Looking at your rides",
   get_runs: "Looking at your runs",
+  get_hyrox: "Looking at your Hyrox splits",
   get_ride: "Looking at a ride",
   get_fitness: "Checking fitness and form",
   get_plan: "Reading the plan",
