@@ -24,9 +24,18 @@ export interface CalendarEvent {
 }
 
 /** intervals.icu's sport type for each kind of event (its types follow Strava's). The rest are plain rides. */
-type RideType = "Ride" | "GravelRide" | "MountainBikeRide";
+type RideType = "Ride" | "GravelRide" | "MountainBikeRide" | "Run" | "TrailRun";
 // intervals.icu added a cyclocross type in 2026 but its name isn't documented, so CX goes as a plain ride for now.
-const RIDE_TYPES: Partial<Record<GoalKind, RideType>> = { gravel: "GravelRide", mountainBike: "MountainBikeRide" };
+const RIDE_TYPES: Partial<Record<GoalKind, RideType>> = {
+  gravel: "GravelRide",
+  mountainBike: "MountainBikeRide",
+  run5k: "Run",
+  run10k: "Run",
+  halfMarathon: "Run",
+  marathon: "Run",
+  trailRun: "TrailRun",
+  ultra: "TrailRun",
+};
 
 /** An event as intervals.icu lists it. */
 export interface ListedEvent {

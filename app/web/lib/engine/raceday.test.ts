@@ -41,3 +41,23 @@ describe("race day", () => {
     expect(relativeLabel(50)).toBe("50 min in");
   });
 });
+
+describe("race day for a running race", () => {
+  const half: Goal = { id: "h", name: "City half", date: "2027-04-11", priority: "A", kind: "halfMarathon", startTime: "08:00" };
+
+  it("warms up by jogging and strides, with no watts", () => {
+    const day = raceDay(half, 250, 70);
+    expect(day.warmup.every((s) => s.watts === null)).toBe(true);
+    expect(day.warmup[0].label).toBe("Easy jog");
+  });
+
+  it("fuels less per hour than a ride of the same length", () => {
+    expect(raceDay(half, null, 70).carbsPerHour).toBe(30);
+    expect(raceDay({ ...half, kind: "marathon", minutes: 240 }, null, 70).carbsPerHour).toBe(60);
+  });
+
+  it("talks about shoes and gels, not the bike", () => {
+    const text = raceDay(half, null, 70).timeline.map((m) => m.detail ?? "").join(" ");
+    expect(text).not.toMatch(/bike|bottles|roll to/);
+  });
+});

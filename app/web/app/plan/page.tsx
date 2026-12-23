@@ -281,7 +281,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           <div className="space-y-4">
           <GoalList goals={goals.filter((g) => g.date >= today)} today={today} />
           <p className="text-sm text-muted">
-            A: the plan peaks for it. B: a short taper. C: ridden as training.
+            A: the plan peaks for it. B: a short taper. C: done as training.
           </p>
           <GoalForm today={today} />
           </div>

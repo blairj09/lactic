@@ -3,8 +3,9 @@
 
 import { scheduleFirstTest } from "@/app/actions";
 import { saveAvailability, saveGoal, savePlan } from "@/app/plan/actions";
+import { kindOptions } from "@/app/plan/forms";
 import { Field, Result, Segmented, input } from "@/components/ui";
-import { DEFAULT_AVAILABILITY, GOAL_KIND_LABELS, GOAL_KINDS, type Availability, type GoalKind } from "@/lib/engine/plan";
+import { DEFAULT_AVAILABILITY, defaultGoalKind, goalKindGroups, KIND_DEFAULTS, type Availability, type GoalKind } from "@/lib/engine/plan";
 import { createClient } from "~/db/supabase-client";
 import Select from "@/components/select";
 import { sports } from "@/lib/sports";
@@ -29,8 +30,8 @@ export const defaultWeek = (): WeekValues => ({
   goal: sports().cycling ? "ftp" : "fitness",
   eventName: "",
   eventDate: "",
-  eventKind: "granFondo",
-  eventHours: "4",
+  eventKind: sports().cycling ? "granFondo" : defaultGoalKind(sports()),
+  eventHours: sports().cycling ? "4" : String(KIND_DEFAULTS[defaultGoalKind(sports())].minutes / 60),
   weeks: 12,
 });
 
@@ -91,18 +92,14 @@ export function WeekForm({ values: v, onChange, error }: { values: WeekValues; o
         {v.goal === "event" ? (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Event">
-              <input className={`${input} w-full`} value={v.eventName} onChange={(e) => set("eventName", e.target.value)} placeholder="Spring gran fondo" />
+              <input className={`${input} w-full`} value={v.eventName} onChange={(e) => set("eventName", e.target.value)} placeholder={sports().cycling ? "Spring gran fondo" : "Spring half marathon"} />
             </Field>
             <Field label="Date">
               <input type="date" className={`${input} w-44`} min={iso(new Date(Date.now() + 14 * 86_400_000))} value={v.eventDate} onChange={(e) => set("eventDate", e.target.value)} />
             </Field>
             <Field label="Kind">
               <Select className={`${input} w-full`} value={v.eventKind} onChange={(kind) => set("eventKind", kind as GoalKind)}>
-                {GOAL_KINDS.map((k) => (
-                  <option key={k} value={k}>
-                    {GOAL_KIND_LABELS[k]}
-                  </option>
-                ))}
+                {kindOptions(goalKindGroups(sports()))}
               </Select>
             </Field>
             <Field label="How long will it take you?">
