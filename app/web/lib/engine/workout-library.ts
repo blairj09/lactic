@@ -1016,6 +1016,8 @@ function toLibrary(entry: Entry): LibraryWorkout {
   const style = entry.category === "tests" ? null : openerStyle(zone);
   const workout: Workout = built ? built.workout : { name: entry.name, segments: alignRamps(withOpeners(entry.segments, style)) };
   const level = built ? built.level : (entry.level ?? levelFor(zone, workout) ?? 1);
+  // Worked out the first time it's read: building all 202 workouts' stress at startup held up the first screen.
+  let stress: number | undefined;
   return {
     id: entry.id,
     category: entry.category,
@@ -1024,7 +1026,9 @@ function toLibrary(entry: Entry): LibraryWorkout {
     description: entry.description,
     workout,
     duration: workoutDuration(workout),
-    stress: Math.round(plannedStress(workout) * 10) / 10,
+    get stress() {
+      return (stress ??= Math.round(plannedStress(workout) * 10) / 10);
+    },
   };
 }
 

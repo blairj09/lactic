@@ -35,9 +35,17 @@ export interface Daytime {
 /** Days of daytime data loaded: the trend plus a month for the normal before it. */
 export const DAYTIME_DAYS = 60;
 
+/** One formatter per time zone: making one costs far more than using it. */
+const minuteFormats = new Map<string, Intl.DateTimeFormat>();
+
 /** Minute of the local day an instant falls on. */
 export function localMinute(instant: Date, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(instant);
+  let format = minuteFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    minuteFormats.set(timeZone, format);
+  }
+  const parts = format.formatToParts(instant);
   const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
   return get("hour") * 60 + get("minute");
 }
