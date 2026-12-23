@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hyroxById } from "./hyrox-workouts";
-import { RACE_WORKOUT, readHyroxRecord, splitsOf, summarize } from "./hyrox-session";
+import { RACE_WORKOUT, hyroxWatchKit, readHyroxRecord, readWatchHyroxDone, splitsOf, summarize } from "./hyrox-session";
 
 describe("a Hyrox session's splits", () => {
   const w = hyroxById("hyrox-compromised-a")!;
@@ -32,5 +32,25 @@ describe("a Hyrox session's splits", () => {
     expect(readHyroxRecord(JSON.parse(JSON.stringify(record)))).toEqual(record);
     expect(readHyroxRecord({ workout: w, splits: [{ seconds: -5 }] })).toBeNull();
     expect(readHyroxRecord({ splits: [] })).toBeNull();
+  });
+});
+
+describe("a Hyrox session on Apple Watch", () => {
+  const w = hyroxById("hyrox-compromised-a")!;
+
+  it("sends each step with its target and gets the splits back against the same steps", () => {
+    const kit = hyroxWatchKit(w, "x1", "2026-12-23", 85 * 60);
+    expect(kit.steps).toHaveLength(w.steps.length);
+    expect(kit.steps[0]).toEqual({ label: "Warm up 10 min", kind: "warmup", target: 600 });
+    expect(kit.steps[1].target).toBeGreaterThan(200);
+    const done = readWatchHyroxDone({ type: "hyrox", id: "w1", extraId: "x1", healthId: null, startedAt: "2026-12-23T07:00:00Z", seconds: [600, 290.4], effort: 9, record: kit.record });
+    expect(done?.record.splits.map((s) => s.seconds)).toEqual([600, 290]);
+    expect(done?.record.goalSeconds).toBe(5100);
+    expect(done?.effort).toBe(9);
+  });
+
+  it("has no run or station targets without a goal, and ignores a finished lift", () => {
+    expect(hyroxWatchKit(w, "x1", "2026-12-23", null).steps[1].target).toBeNull();
+    expect(readWatchHyroxDone({ id: "l1", name: "Strength", sets: [] })).toBeNull();
   });
 });

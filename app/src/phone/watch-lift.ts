@@ -4,15 +4,18 @@
 // Watch finished. The Watch saves its Strength workout to Health itself (heart rate, rings, effort);
 // the sets join that session in Lactic, not a second one.
 
+import { finishHyrox } from "@/app/hyrox/actions";
 import { finishLift } from "@/app/lift/actions";
 import { loadAthlete } from "@/lib/activities";
 import { localDate } from "@/lib/engine/activity";
+import { hyroxWatchKit, readWatchHyroxDone } from "@/lib/engine/hyrox-session";
 import { watchLiftKit as buildKit } from "@/lib/engine/lifts";
 import { readUnits } from "@/lib/units";
 import { EXTRA_LABELS } from "@/lib/engine/extras";
 import { loadExtras } from "@/lib/extras-data";
 import { LIFT_DRAFT_EVENT, readDraft, storeDraft, storedDraft, type LiftDraft } from "@/lib/lift-draft";
 import { loadLiftHistory } from "@/lib/lifts-data";
+import { loadGoals } from "@/lib/training";
 import { createClient } from "~/db/supabase-client";
 import { isPhone, os } from "~/platform/native";
 import { logEvent } from "~/support/log";
@@ -22,16 +25,24 @@ const YEAR_MS = 365 * 86_400_000;
 
 export const canUseWatchLift = () => isPhone() && os() === "ios";
 
-/** Sends the Watch today's planned lift, last time's sets and what beats each best. */
+/** Sends the Watch today's planned lift, last time's sets and what beats each best, and today's Hyrox session. */
 export async function sendLiftKit(): Promise<void> {
   if (!canUseWatchLift()) return;
   const supabase = createClient() as never;
   const athlete = await loadAthlete(supabase);
   const today = localDate(new Date(), athlete.timezone);
-  const [history, extras] = await Promise.all([loadLiftHistory(supabase, { since: new Date(Date.now() - YEAR_MS) }), loadExtras(supabase, today, today, athlete.timezone)]);
+  const [history, extras, goals] = await Promise.all([
+    loadLiftHistory(supabase, { since: new Date(Date.now() - YEAR_MS) }),
+    loadExtras(supabase, today, today, athlete.timezone),
+    loadGoals(supabase),
+  ]);
   const lift = extras.find((e) => (e.kind === "strength" || e.kind === "core") && !e.done && e.via === "lactic");
   const planned = lift ? { id: lift.id, name: EXTRA_LABELS[lift.kind], minutes: lift.minutes } : null;
-  await watchLiftKit(JSON.stringify(buildKit(history, planned, today, readUnits() === "imperial" ? "lb" : "kg")));
+  // Targets come from the next Hyrox's goal time, as on the phone's Hyrox screen.
+  const session = extras.find((e) => e.kind === "hyrox" && !e.done && e.hyrox);
+  const goal = goals.find((g) => g.kind === "hyrox" && g.date >= today && g.goalSeconds);
+  const hyrox = session?.hyrox ? hyroxWatchKit(session.hyrox, session.id, today, goal?.goalSeconds ?? null) : null;
+  await watchLiftKit(JSON.stringify({ ...buildKit(history, planned, today, readUnits() === "imperial" ? "lb" : "kg"), hyrox }));
 }
 
 let pushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -82,6 +93,13 @@ export async function takeFromWatch(): Promise<void> {
     try {
       lift = JSON.parse(json) as WatchLiftDone;
     } catch {
+      continue;
+    }
+    const hyrox = readWatchHyroxDone(lift);
+    if (hyrox) {
+      const r = await finishHyrox({ extraId: hyrox.extraId, startedAt: hyrox.startedAt, effort: hyrox.effort, record: hyrox.record, watchId: hyrox.id });
+      if (r.ok || r.message === "Already logged") saved.push(hyrox.id);
+      else logEvent("health", "warn", `Hyrox session from Apple Watch not saved: ${r.message}`);
       continue;
     }
     const r = await finishLift({ extraId: lift.extraId, name: lift.name, startedAt: lift.startedAt, seconds: Math.max(60, lift.seconds), effort: lift.effort, sets: lift.sets, watchId: lift.id, healthId: lift.healthId });

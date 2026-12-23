@@ -6,7 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
-- Do a Hyrox session step by step on your phone or computer: tap Done after each run and station, see each split against what your goal time asks, then save it with how hard it was. Its page shows every split and where you lost the most time.
+- Do a Hyrox session step by step on your phone or computer: tap Done after each run and station, see each split against what your goal time asks, then save it with how hard it was. Its page shows every split and where you lost the most time. On Apple Watch, start today's planned session from the Lactic app and tap Done (or double-tap your fingers) after each step; it records heart rate and the splits save on your iPhone.
 - A plan that builds to a Hyrox trains for it: a compromised run each week (race pace straight off the stations), station work, a half and then a full simulation in the last month, and a short taper. Riders keep some easy rides. Hyrox sessions can be added to any day too, and the coach can suggest them.
 - Hyrox is an event type: pick your division and category and Lactic lists the eight stations at your weights. Add a goal time to see the run pace and station time it takes. The lift list adds the stations it was missing: ski erg, rowing machine, sled pull, burpee broad jumps, sandbag lunges and wall balls.
 - Event goals now include running races: 5K, 10K, half marathon, marathon, trail race and ultramarathon. Runners see these first; the plan builds toward the race with longer long runs for a marathon and more threshold and hills for a 5K or 10K, and race day gets a runner's warm-up and fuelling.

@@ -84,3 +84,63 @@ export const RACE_WORKOUT: HyroxWorkout = {
   effort: 10,
   steps: HYROX_STATIONS.flatMap((s): HyroxStep[] => [{ kind: "run", metres: 1000 }, { kind: "station", station: s.id, amount: s.amount }]),
 };
+
+/** A planned session as Apple Watch gets it: each step's label, kind and target, and the record's start to send back. */
+export interface HyroxWatchKit {
+  day: string;
+  extraId: string;
+  name: string;
+  steps: { label: string; kind: HyroxStep["kind"]; target: number | null }[];
+  /** The workout and goal as JSON; the Watch hands it back with the splits, so they save against the same steps. */
+  record: string;
+}
+
+export function hyroxWatchKit(workout: HyroxWorkout, extraId: string, day: string, goalSeconds: number | null): HyroxWatchKit {
+  return {
+    day,
+    extraId,
+    name: workout.name,
+    steps: workout.steps.map((step) => ({
+      label: stepLabel(step),
+      kind: step.kind,
+      target: step.kind === "run" || step.kind === "station" ? (goalSeconds ? stepSeconds(step, goalSeconds) : null) : step.seconds,
+    })),
+    record: JSON.stringify({ workout, goalSeconds }),
+  };
+}
+
+/** A session finished on Apple Watch, as the phone saves it; null when it isn't one. */
+export interface WatchHyroxDone {
+  id: string;
+  extraId: string;
+  healthId: string | null;
+  startedAt: string;
+  effort: number;
+  record: HyroxRecord;
+}
+
+export function readWatchHyroxDone(value: unknown): WatchHyroxDone | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  if (v.type !== "hyrox" || typeof v.id !== "string" || typeof v.extraId !== "string" || typeof v.startedAt !== "string" || typeof v.record !== "string") return null;
+  if (!Array.isArray(v.seconds)) return null;
+  let base: { workout?: unknown; goalSeconds?: unknown };
+  try {
+    base = JSON.parse(v.record) as typeof base;
+  } catch {
+    return null;
+  }
+  const workout = readHyrox(base?.workout);
+  if (!workout) return null;
+  const record = readHyroxRecord({ workout, goalSeconds: base.goalSeconds, splits: v.seconds.map((seconds) => ({ seconds })) });
+  if (!record || !record.splits.length) return null;
+  const effort = Math.round(Number(v.effort));
+  return {
+    id: v.id,
+    extraId: v.extraId,
+    healthId: typeof v.healthId === "string" ? v.healthId : null,
+    startedAt: v.startedAt,
+    effort: effort >= 1 && effort <= 10 ? effort : workout.effort,
+    record,
+  };
+}
