@@ -17,6 +17,8 @@ export interface SessionDetails {
   fitnessPlus?: boolean;
   /** The app or watch that recorded it, as Health names it. */
   recordedBy?: string;
+  /** A Hyrox session's splits (hyrox-session.ts). */
+  hyrox?: unknown;
 }
 
 /** Health's workout type names (LacticPhonePlugin.swift workoutTypes) as Lactic sports. */

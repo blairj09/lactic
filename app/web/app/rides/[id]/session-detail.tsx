@@ -8,16 +8,19 @@ import { formatDay, formatDuration, sourceLabel } from "@/lib/format";
 import MusclesWorked from "@/components/muscle-map";
 import RunChart from "./run-chart";
 import LiftSets from "./lift-sets";
+import HyroxSplits from "./hyrox-splits";
+import { readHyroxRecord } from "@/lib/engine/hyrox-session";
 
 const EFFORT_FROM = { rated: "Your rating", watch: "Apple Watch estimate", logged: "Your rating", usual: "Usual for this kind" } as const;
 
-/** A lift, core or yoga session's page: time, effort, load and heart rate. */
+/** A lift, core, yoga or Hyrox session's page: time, effort, load and heart rate. */
 export default async function SessionDetail({ session, stream, athlete, actions }: { session: StoredRide; stream: StoredStream | null; athlete: Athlete; actions?: React.ReactNode }) {
   const when = new Intl.DateTimeFormat("en-US", { timeZone: athlete.timezone, hour: "numeric", minute: "2-digit" }).format(session.startedAt);
   const by = session.details?.recordedBy;
   const effort = sessionEffort(session.sport ?? "strength", session.details);
   const supabase = await createClient();
   const sets = (await loadSets(supabase, [session.id])).get(session.id) ?? [];
+  const hyrox = readHyroxRecord(session.details?.hyrox);
   const before = sets.length ? await loadLiftHistory(supabase, { since: new Date(session.startedAt.getTime() - 365 * 86_400_000), before: session.startedAt }) : [];
   return (
     <>
@@ -39,6 +42,7 @@ export default async function SessionDetail({ session, stream, athlete, actions 
         <Stat label="Heart rate" value={session.averageHr === null ? null : Math.round(session.averageHr)} unit="bpm" sub="Average" />
       </StatStrip>
 
+      {hyrox && <HyroxSplits record={hyrox} />}
       {sets.length > 0 && <MusclesWorked muscles={setsByMuscle(sets)} />}
       {sets.length > 0 && <SetsPanel sets={sets} history={before} />}
 
