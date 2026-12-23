@@ -49,6 +49,8 @@ struct LiftKit: Codable, Equatable {
   let rest: Double
   /// "lb" when the phone's Units is Imperial. Older kits have none: kg.
   let units: String?
+  /// True when the rider doesn't train strength (Settings → What you train): no Start a lift card. Older kits have none.
+  let off: Bool?
 
   var inLb: Bool { units == "lb" }
 

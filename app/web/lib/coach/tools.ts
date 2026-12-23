@@ -8,7 +8,7 @@ import { HYROX_LIBRARY } from "../engine/hyrox-workouts";
 import { HYROX_CATEGORIES, HYROX_DIVISIONS, HYROX_STATIONS, clock, goalSplits, parseHyroxTime, stationLine, type HyroxCategory, type HyroxDivision } from "../engine/hyrox";
 import type { ExtraKind } from "../engine/extras";
 import { ALL_FEATURES, FEATURE_LABELS, type Feature, type Features } from "../features";
-import { ALL_SPORTS, picked, SPORT_LABELS, SPORTS, trainsKind, type Sports } from "../sports";
+import { DEFAULT_SPORTS, picked, SPORT_LABELS, SPORTS, trainsKind, type Sports } from "../sports";
 import { ftpOn, localDate } from "../engine/activity";
 import { paceOf, runThresholdHr } from "../engine/runs";
 import { ageOn, bodyTrend } from "../engine/body";
@@ -402,7 +402,7 @@ export function runTool(data: CoachData, name: string, args: Record<string, unkn
       }
       case "propose_extra": {
         const str = (v: unknown) => (typeof v === "string" ? v : "");
-        const trains = data.sports ?? ALL_SPORTS;
+        const trains = data.sports ?? DEFAULT_SPORTS;
         if (!trainsKind(trains, str(args.session)))
           throw new Error(`The athlete doesn't do ${str(args.session) === "run" || str(args.session) === "hyrox" ? "running" : "strength, core or yoga"} in Lactic (Settings → What you train)`);
         return propose(
@@ -484,7 +484,7 @@ export function status(data: CoachData) {
   const tracking = data.features ?? ALL_FEATURES;
   const weighIn = tracking.weight ? weighInOn(data.body, today, tz) : undefined;
   const off = (Object.keys(FEATURE_LABELS) as Feature[]).filter((f) => !tracking[f]);
-  const trains = data.sports ?? ALL_SPORTS;
+  const trains = data.sports ?? DEFAULT_SPORTS;
   const notTrained = SPORTS.filter((s) => !trains[s]);
   return {
     today: `${today} (${weekday(today)})`,

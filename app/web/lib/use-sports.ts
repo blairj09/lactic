@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { ALL_SPORTS, sports, SPORTS_EVENT, type Sports } from "./sports";
+import { DEFAULT_SPORTS, sports, SPORTS_EVENT, type Sports } from "./sports";
 
 function subscribe(onChange: () => void) {
   window.addEventListener(SPORTS_EVENT, onChange);
@@ -10,5 +10,5 @@ function subscribe(onChange: () => void) {
 
 /** What the rider trains, following changes from Settings or the coach. */
 export function useSports(): Sports {
-  return useSyncExternalStore(subscribe, sports, () => ALL_SPORTS);
+  return useSyncExternalStore(subscribe, sports, () => DEFAULT_SPORTS);
 }

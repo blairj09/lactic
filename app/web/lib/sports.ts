@@ -3,7 +3,8 @@
 // coach from suggesting it; what's already recorded stays and still counts toward fitness.
 //
 // The shell loads the saved choice at start and keeps it here, like features.ts. Riders from before
-// the choice existed have no saved value and train all three.
+// the choice existed have no saved value: Lactic was cycling only then, so they keep cycling only and
+// opt in to running or strength in Settings.
 
 export interface Sports {
   cycling: boolean;
@@ -15,16 +16,19 @@ export type Sport = keyof Sports;
 
 export const SPORTS: Sport[] = ["cycling", "running", "strength"];
 export const ALL_SPORTS: Sports = { cycling: true, running: true, strength: true };
+/** No saved choice: cycling only, as Lactic was before the choice existed. */
+export const DEFAULT_SPORTS: Sports = { cycling: true, running: false, strength: false };
 export const SPORTS_SETTING = "sports";
 export const SPORTS_EVENT = "lactic:sports";
 
 export const SPORT_LABELS: Record<Sport, string> = { cycling: "Cycling", running: "Running", strength: "Strength" };
 
-/** A saved value, with anything missing counted as on. Nothing picked at all counts as everything, so the app is never empty. */
+/** A saved value, with a key missing from it counted as on. No saved value, or nothing picked at all, is cycling only, so the app is never empty. */
 export function parseSports(value: unknown): Sports {
-  const v = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  if (!value || typeof value !== "object") return DEFAULT_SPORTS;
+  const v = value as Record<string, unknown>;
   const s = { cycling: v.cycling !== false, running: v.running !== false, strength: v.strength !== false };
-  return s.cycling || s.running || s.strength ? s : ALL_SPORTS;
+  return s.cycling || s.running || s.strength ? s : DEFAULT_SPORTS;
 }
 
 /** The sports picked, in order ("cycling", "running"). */
@@ -37,7 +41,7 @@ export function trainsKind(s: Sports, kind: string): boolean {
   return true;
 }
 
-let current: Sports = ALL_SPORTS;
+let current: Sports = DEFAULT_SPORTS;
 
 export function sports(): Sports {
   return current;

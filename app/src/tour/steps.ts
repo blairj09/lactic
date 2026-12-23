@@ -2,7 +2,7 @@
 
 import type { CoachMode } from "~/ai/settings";
 import { ALL_FEATURES, hasHealth, type Features } from "@/lib/features";
-import { ALL_SPORTS, type Sports } from "@/lib/sports";
+import { DEFAULT_SPORTS, type Sports } from "@/lib/sports";
 
 export interface TourStep {
   id: string;
@@ -106,7 +106,7 @@ export const FIRST_STOP = 1;
 
 /** The stops for this coach mode and device, without Health when the rider tracks neither recovery nor weight. */
 /** The Ride stops are left out for riders who don't cycle. */
-export const stepsFor = (mode: CoachMode, tracking: Features = ALL_FEATURES, phone = false, trains: Sports = ALL_SPORTS) =>
+export const stepsFor = (mode: CoachMode, tracking: Features = ALL_FEATURES, phone = false, trains: Sports = DEFAULT_SPORTS) =>
   TOUR_STEPS.filter(
     (s) =>
       (!s.coach || s.coach.includes(mode)) &&
