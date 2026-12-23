@@ -11,6 +11,8 @@ import { BREAK_KIND_LABELS, BREAK_RIDING_LABELS, PHASE_LABELS, PLAN_GOAL_LABELS,
 import { createClient } from "@/lib/supabase/server";
 import { loadExtras, type DayExtra } from "@/lib/extras-data";
 import { ExtraLines } from "@/components/day-extras";
+import { sports } from "@/lib/sports";
+import { weekSessions } from "@/lib/engine/sport-plan";
 import { dayExtras, forecastWithExtras } from "@/lib/engine/extras";
 import { runThresholdHr } from "@/lib/engine/runs";
 import { complianceDays, loadTrainingState, plannedOn, ridesFor, type TrainingState } from "@/lib/training";
@@ -125,12 +127,21 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           <Stat
             label="Fitness at the end"
             value={Math.round(planEnd.fitness)}
-            sub={activePlan?.goal === "fitness" && activePlan.target ? `Target ${activePlan.target}` : activePlan?.goal === "ftp" && activePlan.target ? `FTP target ${activePlan.target} W` : "If you ride every session"}
+            sub={activePlan?.goal === "fitness" && activePlan.target ? `Target ${activePlan.target}` : activePlan?.goal === "ftp" && activePlan.target ? `FTP target ${activePlan.target} W` : sports().cycling ? "If you ride every session" : "If you do every session"}
           />
         ) : (
-          <Stat label="Fitness in 4 weeks" value={forecast.length ? Math.round(forecast[Math.min(27, forecast.length - 1)].fitness) : null} sub="If you ride every session" />
+          <Stat label="Fitness in 4 weeks" value={forecast.length ? Math.round(forecast[Math.min(27, forecast.length - 1)].fitness) : null} sub={sports().cycling ? "If you ride every session" : "If you do every session"} />
         )}
-        <Stat label="This week" value={current ? (weekSeconds(current) / 3600).toFixed(1) : null} unit="h" sub={current ? `${current.stress} TSS · ${phaseName(current)}` : undefined} />
+        {sports().cycling ? (
+          <Stat label="This week" value={current ? (weekSeconds(current) / 3600).toFixed(1) : null} unit="h" sub={current ? `${current.stress} TSS · ${phaseName(current)}` : undefined} />
+        ) : (
+          <Stat
+            label="This week"
+            value={current ? weekSessions(extras.filter((e) => e.date >= current.start && e.date <= addDays(current.start, 6))).hours.toFixed(1) : null}
+            unit="h"
+            sub={current ? `${weekSessions(extras.filter((e) => e.date >= current.start && e.date <= addDays(current.start, 6))).stress} TSS · ${phaseName(current)}` : undefined}
+          />
+        )}
         <Stat label="Time available" value={weekHours.toFixed(1)} unit="h a week" sub={<Link href="/plan?tab=setup#time" className="hover:text-ink">Change</Link>} />
       </StatStrip>
 
@@ -194,7 +205,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                     <td className="py-1.5 text-muted">
                       {w.days
                         .filter((d) => d.role === "key" || d.role === "event")
-                        .map((d) => (d.goal ? d.goal.name : d.session!.workout.name))
+                        .flatMap((d) => (d.goal ? [d.goal.name] : d.session ? [d.session.workout.name] : []))
                         .join(", ")}
                     </td>
                   </tr>
@@ -338,8 +349,15 @@ function WeekView({
       meta={
         <span className="num">
           {phaseName(week)}
-          {week.breakNote === "reentry" && " · first week back"} · {(weekSeconds(week) / 3600).toFixed(1)} h · {week.stress} TSS
-          {extraStress > 0 && ` · ${extraLabel(weekExtras)} +${extraStress}`}
+          {week.breakNote === "reentry" && " · first week back"}
+          {sports().cycling ? (
+            <>
+              {" "}· {(weekSeconds(week) / 3600).toFixed(1)} h · {week.stress} TSS
+              {extraStress > 0 && ` · ${extraLabel(weekExtras)} +${extraStress}`}
+            </>
+          ) : (
+            sessionLine(weekExtras)
+          )}
         </span>
       }
     >
@@ -552,7 +570,7 @@ function DayCell({
         </>
       ) : (
         <>
-          {!hasRun && <div className="text-muted">Rest</div>}
+          {!hasRun && !extras.length && <div className="text-muted">Rest</div>}
           {day.rule && <RuleLine rule={day.rule} />}
         </>
       )}
@@ -582,6 +600,12 @@ function DayRides({ rides, day, timeZone }: { rides: TrainingState["rides"]; day
     </Link>
     );
   });
+}
+
+/** A week of runs and lifts for athletes who don't ride: " · 5 sessions · 4.5 h · 231 TSS". */
+function sessionLine(extras: DayExtra[]) {
+  const w = weekSessions(extras);
+  return w.planned ? ` · ${w.planned} ${w.planned === 1 ? "session" : "sessions"} · ${w.hours.toFixed(1)} h · ${w.stress} TSS` : "";
 }
 
 /** What a week's extras are: "2 runs", or "3 more sessions" when they mix. */

@@ -11,6 +11,7 @@ import { loadAthlete, loadStream, loadWatts } from "@/lib/activities";
 import { rideShape } from "@/lib/engine/week-glance";
 import { loadTrainingState } from "@/lib/training";
 import { loadExtras, loadLiftDays } from "@/lib/extras-data";
+import { sports } from "@/lib/sports";
 import { raceReadiness, READINESS_DAYS } from "@/lib/engine/race-readiness";
 import { briefInputs, briefStale } from "@/lib/coach/chat";
 import { loadBrief, loadMorningBrief, loadReview } from "@/lib/coach/store";
@@ -82,7 +83,7 @@ export default async function Today({ searchParams }: { searchParams?: Promise<R
       ? optional(getSetting<{ dismissed?: string[] }>(RACE_PROMPTS_SETTING, {}).then((s) => loadRaceFollowUp(supabase, state, s.dismissed ?? [])))
       : null,
     loadWatts(supabase, weekRides.map(([, id]) => id)),
-    loadExtras(supabase, today, today, state.athlete.timezone, state.plan),
+    loadExtras(supabase, sports().cycling ? today : monday, sports().cycling ? today : addDays(monday, 6), state.athlete.timezone, state.plan),
     optional(loadLiftDays(supabase, addDays(today, -28), addDays(today, READINESS_DAYS), state.athlete.timezone)),
   ]);
   // Once a brief after today's ride has taken over, this morning's stays a click away under it.
@@ -120,7 +121,8 @@ export default async function Today({ searchParams }: { searchParams?: Promise<R
           raceFollowUp={raceFollowUp}
           intervalsConnected={Boolean(icu)}
           history={history}
-          extras={extras}
+          extras={extras.filter((e) => e.date === today)}
+          weekExtras={sports().cycling ? undefined : extras}
           readiness={raceReadiness({
             today,
             goals: state.goals,

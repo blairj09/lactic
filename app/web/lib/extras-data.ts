@@ -15,12 +15,13 @@ export type DayExtra = PlanExtra & { done: boolean; warning: ExtraWarning | null
 export async function loadExtras(supabase: Supabase, from: string, through: string, timeZone: string, plan?: Plan): Promise<DayExtra[]> {
   const { data, error } = await supabase
     .from("plan_extras")
-    .select("id, day, kind, minutes, effort, position, via, note, activity_id, steps")
+    .select("id, day, kind, minutes, effort, position, via, note, activity_id, steps, planned_by")
     .gte("day", from)
     .lte("day", through)
     .order("created_at");
   if (error) return (console.error(error), []);
-  const extras = data.flatMap((r) => readExtra(r) ?? []);
+  // Plan sessions the athlete took off stay stored, so the plan doesn't put them back.
+  const extras = data.filter((r) => r.planned_by !== "removed").flatMap((r) => readExtra(r) ?? []);
   if (!extras.length) return [];
   // A day's activities in local time; a day either side covers any time zone.
   const start = new Date(Date.parse(`${from}T00:00:00Z`) - 86_400_000).toISOString();
@@ -40,7 +41,7 @@ export async function loadExtras(supabase: Supabase, from: string, through: stri
 /** Days with strength, planned or done, from `from` through `through`: for race readiness. */
 export async function loadLiftDays(supabase: Supabase, from: string, through: string, timeZone: string): Promise<string[]> {
   const [planned, done] = await Promise.all([
-    supabase.from("plan_extras").select("day").eq("kind", "strength").gte("day", from).lte("day", through),
+    supabase.from("plan_extras").select("day, planned_by").eq("kind", "strength").gte("day", from).lte("day", through),
     supabase
       .from("activities")
       .select("sport, started_at")
@@ -50,7 +51,7 @@ export async function loadLiftDays(supabase: Supabase, from: string, through: st
   ]);
   if (planned.error) console.error(planned.error);
   if (done.error) console.error(done.error);
-  const days = new Set((planned.data ?? []).map((r) => r.day));
+  const days = new Set((planned.data ?? []).filter((r) => r.planned_by !== "removed").map((r) => r.day));
   for (const a of done.data ?? []) if (doesKind(a.sport, "strength")) days.add(localDate(new Date(a.started_at), timeZone));
   return [...days].filter((d) => d >= from && d <= through).sort();
 }

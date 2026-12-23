@@ -58,7 +58,12 @@ export async function addExtra(input: { date: string; kind: ExtraKind; minutes: 
 export async function removeExtra(id: string): Promise<ActionResult> {
   return attempt(async () => {
     const supabase = await createClient();
-    const { error } = await supabase.from("plan_extras").delete().eq("id", id);
+    // One the plan put there stays stored as removed, so the plan doesn't put it back.
+    const { data } = await supabase.from("plan_extras").select("planned_by").eq("id", id).maybeSingle();
+    const { error } =
+      data?.planned_by === "plan"
+        ? await supabase.from("plan_extras").update({ planned_by: "removed", updated_at: new Date().toISOString() }).eq("id", id)
+        : await supabase.from("plan_extras").delete().eq("id", id);
     if (error) throw error;
     return "Removed.";
   });

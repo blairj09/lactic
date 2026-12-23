@@ -28,6 +28,9 @@ import { readWorkout } from "./engine/workout-edit";
 import type { OptionId } from "./engine/checkin";
 import { loadRecovery, type RecoveryToday } from "./recovery-data";
 import { features } from "./features";
+import { sports } from "./sports";
+import { syncSportPlan } from "./sport-plan-data";
+import { withoutRides } from "./engine/sport-plan";
 import { loadDaytime } from "./daytime-data";
 import { exertionNormal, type DayExertion, type ExertionNormal } from "./engine/exertion";
 import type { createClient } from "./supabase/server";
@@ -360,9 +363,14 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
   if (refit.moves.length) await outsideHistory(() => saveMoves(supabase, athlete.userId, refit.moves));
   // Days changed through the coach: today and later rows hold the session to ride (chosen at check-in, else planned).
   const overrides = ahead.map((d) => ({ date: d.day, session: d.chosen ? d.chosen.session : d.planned }));
-  const plan = applyOverrides(basePlan, overrides, today, yesterday);
+  const ridePlan = applyOverrides(basePlan, overrides, today, yesterday);
+  // Athletes who don't ride train the same days as runs and lifts, kept as the day's sessions (sport-plan.ts);
+  // the days keep their roles and lose their rides. A rider's leftover plan sessions are cleared the same way.
+  const trains = sports();
+  await outsideHistory(() => syncSportPlan(supabase, athlete.userId, ridePlan, trains, today));
+  const plan = trains.cycling ? ridePlan : withoutRides(ridePlan, trains, yesterday);
   const baseDays = new Map(basePlan.weeks.flatMap((w) => w.days).map((d) => [d.date, d.session]));
-  const changedDays = plan.weeks
+  const changedDays = (trains.cycling ? plan : ridePlan).weeks
     .flatMap((w) => w.days)
     .filter((d) => d.date >= today && baseDays.has(d.date) && !sameSession(d.session, baseDays.get(d.date)!))
     .map((d) => d.date);

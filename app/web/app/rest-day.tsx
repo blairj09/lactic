@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { formatDuration } from "@/lib/format";
 import type { TrainingState } from "@/lib/training";
+import { sports } from "@/lib/sports";
 
-// Said on rest days, one per date so it stays put through the day.
+// Said on rest days, one per date so it stays put through the day. The first three are for riders.
+const RIDER_LINES = 3;
 const LINES = [
   "Fitness is built on the bike and banked on the couch. Today you bank it.",
   "Legs up. Today's training happens while you rest.",
@@ -16,7 +18,9 @@ const LINES = [
 /** The rest-day card body: a sleeping bike, a line to enjoy it, and what's next. */
 export default function RestDay({ state }: { state: TrainingState }) {
   const { today } = state;
-  const line = LINES[Math.floor(Date.parse(`${today}T12:00:00Z`) / 86_400_000) % LINES.length];
+  const ride = sports().cycling;
+  const lines = ride ? LINES : LINES.slice(RIDER_LINES);
+  const line = lines[Math.floor(Date.parse(`${today}T12:00:00Z`) / 86_400_000) % lines.length];
   const next = state.plan.weeks
     .flatMap((w) => w.days)
     .find((d) => d.date > today && (d.session || d.goal));
@@ -32,13 +36,13 @@ export default function RestDay({ state }: { state: TrainingState }) {
             {next.goal ? next.goal.name : `${next.session!.workout.name} · ${formatDuration(next.session!.duration)} · ${Math.round(next.stress)} TSS`}.
           </p>
         )}
-        <p className="text-sm text-muted">
+        {ride && <p className="text-sm text-muted">
           Itching to ride?{" "}
           <Link href="/ride" className="text-ink underline underline-offset-4">
             An easy spin
           </Link>{" "}
           is fine. Keep it chatty.
-        </p>
+        </p>}
       </div>
     </div>
   );

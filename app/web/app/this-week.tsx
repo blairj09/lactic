@@ -9,6 +9,10 @@ import { formatDuration } from "@/lib/format";
 import WorkoutProfile from "@/components/workout-profile";
 import type { Workout } from "@/lib/engine/workout";
 import { complianceDays, plannedOn, type TrainingState } from "@/lib/training";
+import type { DayExtra } from "@/lib/extras-data";
+import { EXTRA_LABELS } from "@/lib/engine/extras";
+import { weekSessions } from "@/lib/engine/sport-plan";
+import { sports } from "@/lib/sports";
 
 const TRACKING: Record<Tracking, string> = {
   ahead: "Ahead of plan",
@@ -27,9 +31,11 @@ const TRACKING_TONE: Record<Tracking, string> = {
  * How the week and the plan are coming, at a glance: each day's plan and how it went, stress so far against the
  * plan to date, and the week of the saved plan. Numbers come from the engine (week-glance.ts).
  */
-export default function ThisWeek({ state, rideShapes = {}, className }: { state: TrainingState; rideShapes?: Record<string, number[]>; className?: string }) {
+export default function ThisWeek({ state, rideShapes = {}, className, extras }: { state: TrainingState; rideShapes?: Record<string, number[]>; className?: string; extras?: DayExtra[] }) {
   const { today } = state;
   const monday = weekStart(today);
+  // Athletes who don't ride: the week is its runs and lifts.
+  if (!sports().cycling && extras) return <SessionWeek state={state} extras={extras} className={className} />;
   const glance = weekGlance(complianceDays(state, addDays(monday, -1), addDays(monday, 7)), monday, today);
   const week = state.plan.weeks.find((w) => w.start === monday);
   const plan = state.activePlan;
@@ -72,6 +78,56 @@ export default function ThisWeek({ state, rideShapes = {}, className }: { state:
   );
 }
 
+/** The week's runs, lifts, core and yoga, a tile a day, ticked once done. */
+function SessionWeek({ state, extras, className }: { state: TrainingState; extras: DayExtra[]; className?: string }) {
+  const { today } = state;
+  const monday = weekStart(today);
+  const count = weekSessions(extras);
+  const week = state.plan.weeks.find((w) => w.start === monday);
+  return (
+    <Panel
+      title="This week"
+      meta={
+        <Link href="/plan" className="hover:text-ink">
+          {week ? (week.recoveryWeek ? "Recovery week" : PHASE_LABELS[week.phase]) : "Plan"}
+        </Link>
+      }
+      className={className}
+    >
+      <div className="space-y-4">
+        <p className="text-sm text-muted">{count.planned ? `${count.done} of ${count.planned} sessions` : "Nothing planned this week"}</p>
+        <ol className="grid grid-cols-7 gap-1.5" aria-label="Days this week">
+          {Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((date) => {
+            const day = extras.filter((e) => e.date === date);
+            const letter = new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+            const done = day.length > 0 && day.every((e) => e.done);
+            return (
+              <li key={date} className="min-w-0 text-center">
+                <div className={`text-xs ${date === today ? "font-medium text-ink" : "text-muted"}`}>{date === today ? "Today" : letter}</div>
+                <div
+                  className={`mt-1 flex ${TILE.box} flex-col justify-center gap-0.5 overflow-hidden rounded-md border px-1 text-[11px] ${done ? "border-accent bg-accent-soft" : day.length ? "border-line bg-ground" : "border-transparent bg-raised"} ${date === today ? "ring-2 ring-accent ring-offset-2 ring-offset-surface" : ""}`}
+                >
+                  {day.length ? (
+                    day.map((e) => (
+                      <span key={e.id} className="truncate">
+                        {e.done ? "✓ " : ""}
+                        {EXTRA_LABELS[e.kind]} {e.minutes}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-faint">Rest</span>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        <WeekRuns state={state} monday={monday} />
+      </div>
+    </Panel>
+  );
+}
+
 /** The week's runs: they count toward fitness, not toward the plan's stress. */
 function WeekRuns({ state, monday }: { state: TrainingState; monday: string }) {
   const runs = state.runs.filter((r) => localDate(r.startedAt, state.athlete.timezone) >= monday);
@@ -83,7 +139,7 @@ function WeekRuns({ state, monday }: { state: TrainingState; monday: string }) {
         {runs.length} {runs.length === 1 ? "run" : "runs"}
       </Link>{" "}
       · {formatDuration(runs.reduce((t, r) => t + r.durationSeconds, 0))}
-      {stress > 0 && ` · ${stress} TSS besides your rides`}
+      {stress > 0 && (sports().cycling ? ` · ${stress} TSS besides your rides` : ` · ${stress} TSS`)}
     </p>
   );
 }
