@@ -2,12 +2,13 @@
 
 import { Result, button, input } from "@/components/ui";
 import { hrZones, powerZones, type ZoneRange } from "@/lib/engine/zones";
-import { RUN_THRESHOLD_ABOVE_RIDE } from "@/lib/engine/runs";
+import { RUN_THRESHOLD_ABOVE_RIDE, runThresholdHr } from "@/lib/engine/runs";
 import { useActionState, useState } from "react";
 import { saveSettings } from "../actions";
 import { heightIn, heightToCm, heightUnit, weightIn, weightToKg, weightUnit, type UnitSystem } from "@/lib/units";
 import { useUnits } from "@/lib/use-units";
 import { useFeatures } from "@/lib/use-features";
+import { useSports } from "@/lib/use-sports";
 
 type NumberField = "ftp_watts" | "threshold_hr" | "run_threshold_hr" | "max_hr" | "weight_kg" | "height_cm" | "sleep_need_hours";
 type Values = Record<NumberField, number | null> & { timezone: string; birth_date: string | null; sex: "male" | "female" | null };
@@ -42,6 +43,8 @@ export default function SettingsForm({ values, ftpSource = null }: { values: Val
   // Weight and height are typed in the rider's units and saved in kg and cm.
   const units = useUnits();
   const tracking = useFeatures();
+  // Power is for riders and the running threshold for runners; hidden, each keeps what's saved.
+  const trains = useSports();
   const [body, setBody] = useState<Partial<Record<NumberField, number | null>>>({ weight_kg: values.weight_kg, height_cm: values.height_cm });
   const numberField = (name: NumberField, onValue?: (value: number | null) => void, width = "w-28") => {
     const f = FIELDS.find((x) => x.name === name)!;
@@ -88,21 +91,21 @@ export default function SettingsForm({ values, ftpSource = null }: { values: Val
   return (
     <form id="profile" action={action} className="scroll-mt-16 space-y-4">
       <Section title="Training" description="Zones, workouts and training stress come from these.">
-        <div className="space-y-4">
+        {trains.cycling && <div className="space-y-4">
           <h3 className="text-xs font-medium uppercase tracking-wide text-faint">Power</h3>
           {numberField("ftp_watts", setFtp)}
           {ftpSource && ftp === values.ftp_watts && <p className="-mt-2 text-xs text-muted">{ftpSource}</p>}
           <Zones title="Power zones" unit="W" zones={ftp && ftp > 0 ? powerZones(ftp) : null} empty="Add an FTP to see zones." />
-        </div>
+        </div>}
         <div className="space-y-4">
           <h3 className="text-xs font-medium uppercase tracking-wide text-faint">Heart rate</h3>
           <div className="flex flex-wrap gap-x-5 gap-y-4">
             {numberField("threshold_hr", setThresholdHr, "w-20")}
             {numberField("max_hr", setMaxHr, "w-20")}
           </div>
-          <p className="text-sm text-muted">Threshold sets zones, and stress on rides without power.</p>
-          {numberField("run_threshold_hr", undefined, "w-20")}
-          <p className="-mt-2 text-sm text-muted">For runs. {thresholdHr ? `Left empty, runs use ${thresholdHr + RUN_THRESHOLD_ABOVE_RIDE} (threshold + ${RUN_THRESHOLD_ABOVE_RIDE}).` : "Left empty, runs use your threshold + 5."}</p>
+          <p className="text-sm text-muted">{trains.cycling ? "Threshold sets zones, and stress on rides without power." : "Threshold sets zones and training stress."}</p>
+          {trains.running && numberField("run_threshold_hr", undefined, "w-20")}
+          {trains.running && <p className="-mt-2 text-sm text-muted">For runs. {thresholdHr ? `Left empty, runs use ${thresholdHr + RUN_THRESHOLD_ABOVE_RIDE} (threshold + ${RUN_THRESHOLD_ABOVE_RIDE}).` : maxHr ? `Left empty, runs use ${runThresholdHr({ thresholdHr: null, runThresholdHr: null, maxHr })} (90% of max).` : "Left empty, runs use your threshold + 5, or 90% of max."}</p>}
           <Zones
             title="Heart rate zones"
             unit="bpm"

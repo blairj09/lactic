@@ -1,4 +1,5 @@
-// First run: two short steps, FTP and weight then the trainer, and the rider is riding. The rest of
+// First run: what the rider trains, then a few short steps that follow it (FTP and the trainer for
+// cycling, heart rate for running, just weight for strength), and they're training. The rest of
 // setup (week and goal, rides, what to track, the coach) waits on Today's "Finish setting up" list,
 // which opens each of those steps here on its own (web/app/finish-setup.tsx).
 
@@ -19,6 +20,10 @@ import { builtinReady, coachSetup, keepCoachChoice, SECRET_AI } from "~/ai/setti
 import { secretStatus } from "~/platform/secrets";
 import { revalidatePath } from "~/shims/next-cache";
 import { FeatureChoice } from "~/setup/features";
+import { SportChoice } from "~/setup/sports";
+import { HeartSetup } from "~/setup/heart";
+import { saveSports } from "~/settings/sports";
+import { parseSports, picked, SPORTS_SETTING, type Sports } from "@/lib/sports";
 import { saveFeatures } from "~/settings/features";
 import { FEATURES_SETTING, parseFeatures, type Features } from "@/lib/features";
 import { RestoreButton } from "~/data/restore-panel";
@@ -34,8 +39,11 @@ import {
 } from "@/lib/finish-setup";
 
 const STEPS = [
+  { id: "train", title: "What do you train?", line: "Lactic shows and plans only what you pick." },
   { id: "you", title: "About you", line: "So your workouts fit you." },
   { id: "gear", title: "Your trainer", line: "Spin the pedals to wake it." },
+  // Runners who don't ride, on a phone: Apple Health and a heart rate strap.
+  { id: "heart", title: "Your heart rate", line: "Runs go to your watch and come back with time in target." },
   // Optional, and only on a computer: skipped, it waits on Today's list.
   {
     id: "phone",
@@ -71,11 +79,16 @@ type Step = (typeof STEPS)[number];
 /** The desktop app on a computer, where a phone pairs. */
 const computer = isDesktop && !isPhone();
 
-/** The first run: just what a ride needs, and on a computer the chance to pair a phone. */
-const FIRST: StepId[] = computer ? ["you", "gear", "phone"] : ["you", "gear"];
+/** The first run: what's trained, what its first session needs, and on a computer the chance to pair a phone. */
+export function firstSteps(trains: Sports, onComputer = computer): StepId[] {
+  const gear: StepId[] = trains.cycling ? ["gear"] : trains.running && !onComputer ? ["heart"] : [];
+  return ["train", "you", ...gear, ...(onComputer ? (["phone"] as StepId[]) : [])];
+}
 
-/** A step's title and line for what the rider chose to track. */
-function stepText(s: Step, tracking: Features) {
+/** A step's title and line for what the rider chose to track and train. */
+function stepText(s: Step, tracking: Features, trains: Sports) {
+  if (s.id === "phone" && !trains.cycling)
+    return { ...s, line: `Optional. It reads Apple Health${trains.running ? " and sends runs to your Watch" : ""}. Syncs with this computer over Wi-Fi.` };
   if (s.id === "rides" && (!tracking.recovery || isPhone()))
     return {
       title: "Bring your training",
@@ -89,16 +102,18 @@ function Frame({
   step,
   steps,
   tracking,
+  trains,
   children,
   footer,
 }: {
   step: Step;
   steps: Step[] | null;
   tracking: Features;
+  trains: Sports;
   children: React.ReactNode;
   footer: React.ReactNode;
 }) {
-  const s = stepText(step, tracking);
+  const s = stepText(step, tracking, trains);
   const at = steps ? steps.indexOf(step) : -1;
   return (
     <div className="min-h-screen bg-ground">
@@ -199,8 +214,8 @@ function Welcome({ onStart }: { onStart: () => void }) {
             Welcome to Lactic
           </h1>
           <p className="text-muted">
-            A training plan that fits your week and workouts on your smart
-            trainer. Free, and your data stays on {thisDevice()}.
+            A training plan that fits your week, for riding, running and
+            lifting. Free, and your data stays on {thisDevice()}.
           </p>
         </div>
         <div className="space-y-3">
@@ -211,9 +226,7 @@ function Welcome({ onStart }: { onStart: () => void }) {
           >
             Get started
           </button>
-          <p className="text-sm text-faint">
-            {FIRST.length === 3 ? "Three" : "Two"} quick steps and you&apos;re riding.
-          </p>
+          <p className="text-sm text-faint">A few quick steps and you&apos;re training.</p>
         </div>
         <div className="space-y-2">
           <p className="text-sm font-medium">Your rides come with you</p>
@@ -276,6 +289,14 @@ export default function Onboarding() {
     recovery: false,
     weight: false,
   });
+  // New riders pick; coming back to setup shows what they picked.
+  const [trains, setTrains] = useState<Sports>({ cycling: false, running: false, strength: false });
+  useEffect(() => {
+    void getSetting<unknown>(SPORTS_SETTING, null).then((saved) => {
+      if (saved !== null) setTrains(parseSports(saved));
+    });
+  }, []);
+  const FIRST = firstSteps(trains);
   const step = STEPS.find((s) => s.id === at);
   const first = step && FIRST.includes(step.id);
   const steps = STEPS.filter((s) => FIRST.includes(s.id));
@@ -347,9 +368,9 @@ export default function Onboarding() {
 
   if (!step)
     return isPhone() ? (
-      <Navigate to="/welcome/you" replace />
+      <Navigate to="/welcome/train" replace />
     ) : (
-      <Welcome onStart={() => go("you")} />
+      <Welcome onStart={() => go("train")} />
     );
 
   const footer = (primary: React.ReactNode) => (
@@ -378,20 +399,46 @@ export default function Onboarding() {
       step={step}
       steps={first ? steps : null}
       tracking={tracking}
+      trains={trains}
       footer={footer(footerButton)}
     >
       {children}
     </Frame>
   );
 
+  /** Where the step after `id` is on the first run, or the end of it. */
+  const next = (id: StepId) => {
+    const i = FIRST.indexOf(id);
+    return i >= 0 && i < FIRST.length - 1 ? () => go(FIRST[i + 1]) : null;
+  };
+  const go_on = (id: StepId) => () => void save(starterPlan, next(id) ?? startRiding);
+  /** The last first-run step starts training; the rest continue. */
+  const lastLabel = trains.cycling ? "Start riding" : "Start";
+
   switch (step.id) {
+    case "train":
+      return frame(
+        continueButton(
+          () =>
+            void save(
+              async () =>
+                picked(trains).length ? (await saveSports(trains), { ok: true, message: "" }) : { ok: false, message: "Pick at least one." },
+              () => go("you"),
+            ),
+        ),
+        <>
+          <SportChoice values={trains} onChange={setTrains} />
+          <p className="mt-4 text-sm text-muted">Change any time in Settings → What you train.</p>
+          {error && <div className="mt-4"><Result ok={false}>{error}</Result></div>}
+        </>,
+      );
     case "you":
       return frame(
         continueButton(
           () =>
             void save(
               async () => {
-                const r = await saveProfile(profile.values);
+                const r = await saveProfile(profile.values, { ride: trains.cycling, run: trains.running });
                 if (!r.ok || !drive) return r;
                 // Kept the test drive's FTP: record it as the test it came from.
                 const kept = !profile.values.ftpUnknown && Number(profile.values.ftp) === drive.ftp;
@@ -400,8 +447,9 @@ export default function Onboarding() {
                   addRide: addDriveRide,
                 });
               },
-              () => go("gear"),
+              next("you") ?? (() => save(starterPlan, startRiding)),
             ),
+          next("you") ? undefined : lastLabel,
         ),
         profile.loaded && (
           <div className="space-y-6">
@@ -410,6 +458,8 @@ export default function Onboarding() {
               onChange={profile.setValues}
               error={error}
               short
+              ride={trains.cycling}
+              run={trains.running}
               ftpFrom={
                 drive && Number(profile.values.ftp) === drive.ftp
                   ? testDriveHint(drive)
@@ -434,26 +484,26 @@ export default function Onboarding() {
       );
     case "gear":
       return frame(
-        FIRST.includes("phone")
-          ? continueButton(() => void save(starterPlan, () => go("phone")))
-          : continueButton(
-              () => void save(starterPlan, startRiding),
-              "Start riding",
-            ),
+        continueButton(go_on("gear"), next("gear") ? undefined : lastLabel),
         <>
           <GearSetup scale={false} power={false} />
           {error && <Result ok={false}>{error}</Result>}
         </>,
+      );
+    case "heart":
+      return frame(
+        continueButton(go_on("heart"), next("heart") ? undefined : lastLabel),
+        <HeartSetup />,
       );
     case "phone":
       // Paired or not, the first run ends here; on its own from Today, it's done once a phone pairs.
       return frame(
         first ? (
           <div className="flex gap-2">
-            <button type="button" className={button.ghost} disabled={busy} onClick={() => void save(async () => ({ ok: true, message: "" }), startRiding)}>
+            <button type="button" className={button.ghost} disabled={busy} onClick={() => void save(starterPlan, startRiding)}>
               Skip
             </button>
-            {continueButton(() => void save(async () => ({ ok: true, message: "" }), startRiding), "Start riding")}
+            {continueButton(() => void save(starterPlan, startRiding), lastLabel)}
           </div>
         ) : (
           continueButton(home, "Done")

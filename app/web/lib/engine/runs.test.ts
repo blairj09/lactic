@@ -46,6 +46,7 @@ describe("run numbers", () => {
     expect(runThresholdHr({ thresholdHr: 165, runThresholdHr: null })).toBe(170);
     expect(runThresholdHr({ thresholdHr: 165, runThresholdHr: 174 })).toBe(174);
     expect(runThresholdHr({ thresholdHr: null, runThresholdHr: null })).toBeNull();
+    expect(runThresholdHr({ thresholdHr: null, runThresholdHr: null, maxHr: 186 })).toBe(167);
   });
 
   it("adds up time in zones and skips gaps", () => {

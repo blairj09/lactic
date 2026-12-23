@@ -110,8 +110,8 @@ export function syncWithComputer(): Promise<void> {
       if (received) {
         await applySharedPrefs().catch(() => {});
         revalidatePath("/");
-        // Onboarding, features and the coach setup may have come across from the computer.
-        for (const key of ["onboarding.done", "coach.setup"]) window.dispatchEvent(new CustomEvent("lactic:settings", { detail: key }));
+        // Onboarding, what the rider trains and the coach setup may have come across from the computer.
+        for (const key of ["onboarding.done", "coach.setup", "sports"]) window.dispatchEvent(new CustomEvent("lactic:settings", { detail: key }));
       }
       running = null;
     }

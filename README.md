@@ -136,9 +136,10 @@ brew install --cask blairj09/lactic/lactic@preview
 ## Quick start
 
 1. **Install** Lactic (or `brew install --cask blairj09/lactic/lactic`) and open it.
-2. **About you:** your FTP (or "I don't know") and weight.
-3. **Your trainer:** spin the pedals and put the strap on. Lactic finds them.
-4. Press **Start riding.** Your week and goal, past rides, sleep and the coach wait on Today under "Finish setting up".
+2. **What you train:** cycling, running, strength or any mix. Lactic shows and plans only those (change it later in Settings → What you train).
+3. **About you:** your weight, plus FTP (or "I don't know") if you ride and threshold heart rate if you run.
+4. **Your trainer:** spin the pedals and put the strap on. Lactic finds them. Runners on a phone connect Apple Health and a heart rate strap instead.
+5. Press **Start.** Your week and goal, past rides, sleep and the coach wait on Today under "Finish setting up".
 
 Riding with Zwift too? Pair the trainer in Zwift for power and cadence only, and leave control to Lactic.
 

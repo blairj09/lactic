@@ -10,6 +10,7 @@ import { coachChosen } from "~/ai/settings";
 import { createClient } from "~/db/supabase-client";
 import { FIRST_STOP, stepsFor } from "./steps";
 import { features } from "@/lib/features";
+import { sports } from "@/lib/sports";
 import { getSetting } from "~/settings/store";
 import { endTour, goToStep, startTour, tourDoneKey, useTourStep } from "./store";
 import { MarkTile } from "~/app/brand";
@@ -105,7 +106,7 @@ export function Tour() {
   const mode = useCoachMode();
   const navigate = useNavigate();
   const phone = isPhone();
-  const steps = stepsFor(mode, features(), phone);
+  const steps = stepsFor(mode, features(), phone, sports());
   const step = at === null ? null : steps[Math.min(at, steps.length - 1)];
   const rect = useTarget(step?.target, at);
   const gaps = useSetupGaps(step?.id === "settings", mode);

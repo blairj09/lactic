@@ -14,6 +14,7 @@ import { FeedbackButton } from "~/feedback/dialog";
 import { isDemo } from "~/demo/flag";
 import { hasHealth } from "@/lib/features";
 import { useFeatures } from "@/lib/use-features";
+import { useSports } from "@/lib/use-sports";
 import { useTabs } from "@/lib/use-tabs";
 import type { TabId } from "@/lib/sdk/layout";
 import { places, tabOf, usePlacesVersion } from "./place";
@@ -32,11 +33,12 @@ export default function Nav({ current }: { current: string }) {
   const mode = useCoachMode();
   const mcp = useMcpOn();
   const tracking = useFeatures();
+  const trains = useSports();
   // In the rider's order (Settings → Layout), Ride between Plan and Progress by default, in the bar and
   // the phone's tab bar alike. Hidden tabs stay out; Health also has nothing to show when the rider
-  // tracks neither recovery nor weight.
+  // tracks neither recovery nor weight, and Ride is for riders who cycle.
   const tabs = useTabs()
-    .filter((t) => !t.hidden && (t.id !== "health" || hasHealth(tracking)))
+    .filter((t) => !t.hidden && (t.id !== "health" || hasHealth(tracking)) && (t.id !== "ride" || trains.cycling))
     .map((t) => LINKS[t.id]);
   const { pathname, search } = useLocation();
   // Tapping the tab you're on: back to its page, then to the top of it.

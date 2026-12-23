@@ -18,6 +18,8 @@ export interface ProfileValues {
   weight: string;
   units: "metric" | "imperial";
   maxHr: string;
+  /** Running threshold heart rate, asked in setup of runners. */
+  runThresholdHr: string;
   birthDate: string;
   sex: "" | "male" | "female";
   height: string;
@@ -36,6 +38,7 @@ export function useProfile() {
     weight: "",
     units: readUnits(),
     maxHr: "",
+    runThresholdHr: "",
     birthDate: "",
     sex: "",
     height: "",
@@ -62,6 +65,7 @@ export function useProfile() {
                 )
               : "",
             maxHr: data.max_hr ? String(data.max_hr) : "",
+            runThresholdHr: data.run_threshold_hr ? String(data.run_threshold_hr) : "",
             birthDate: data.birth_date ?? "",
             sex: data.sex ?? "",
             height: data.height_cm
@@ -79,8 +83,9 @@ export function useProfile() {
   return { values, setValues, loaded };
 }
 
-/** Saves through the app's own settings action (which also records FTP history). */
-export async function saveProfile(v: ProfileValues) {
+/** Saves through the app's own settings action (which also records FTP history). Without `ride`
+ * (riders who don't cycle) FTP isn't asked, so it's left as it is. */
+export async function saveProfile(v: ProfileValues, { ride = true, run = false }: { ride?: boolean; run?: boolean } = {}) {
   const kg = v.weight
     ? v.units === "imperial"
       ? Number(v.weight) / LB
@@ -97,7 +102,7 @@ export async function saveProfile(v: ProfileValues) {
       message: "Add your weight so power can be shown per kilo.",
     };
   const ftp = v.ftpUnknown ? guessFtp(kg) : Number(v.ftp);
-  if (!(ftp > 50 && ftp < 700))
+  if (ride && !(ftp > 50 && ftp < 700))
     return {
       ok: false,
       message: "FTP should be between 50 and 700 W, or tick “I don't know”.",
@@ -106,9 +111,13 @@ export async function saveProfile(v: ProfileValues) {
     setUnits(v.units);
   } catch {}
   const form = new FormData();
-  form.set("ftp_watts", String(Math.round(ftp)));
-  // Marks the FTP as a guess, so the plan starts with a test that sets it (scheduleFirstTest).
-  if (v.ftpUnknown) form.set("ftp_method", "guess");
+  if (ride) {
+    form.set("ftp_watts", String(Math.round(ftp)));
+    // Marks the FTP as a guess, so the plan starts with a test that sets it (scheduleFirstTest).
+    if (v.ftpUnknown) form.set("ftp_method", "guess");
+  }
+  // Only sent when asked, so setup without it keeps what's saved.
+  if (run) form.set("run_threshold_hr", v.runThresholdHr);
   form.set("weight_kg", String(Math.round(kg * 10) / 10));
   if (cm) form.set("height_cm", String(Math.round(cm)));
   if (v.maxHr) form.set("max_hr", v.maxHr);
@@ -118,18 +127,24 @@ export async function saveProfile(v: ProfileValues) {
   return saveSettings(null, form);
 }
 
-/** `short` asks only what a first ride needs (FTP and weight); the rest waits for Settings. */
+/** `short` asks only what a first session needs (FTP for riders, heart rate for runners, and weight); the rest waits for Settings. */
 export function ProfileForm({
   values: v,
   onChange,
   error,
   short = false,
+  ride = true,
+  run = false,
   ftpFrom,
 }: {
   values: ProfileValues;
   onChange: (v: ProfileValues) => void;
   error?: string | null;
   short?: boolean;
+  /** Ask FTP (riders). */
+  ride?: boolean;
+  /** Ask running threshold and max heart rate in the short form (runners). */
+  run?: boolean;
   /** Where a prefilled FTP came from (the lactic.fit test drive): tagged in place of "I don't know". */
   ftpFrom?: string;
 }) {
@@ -173,7 +188,7 @@ export function ProfileForm({
         </div>
       )}
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field
+        {ride && <Field
           label="FTP"
           hint={
             ftpFrom
@@ -212,7 +227,7 @@ export function ProfileForm({
               </label>
             )}
           </div>
-        </Field>
+        </Field>}
         <Field label="Weight">
           <div className="flex items-center gap-3">
             <div className="relative w-36">
@@ -245,6 +260,34 @@ export function ProfileForm({
             )}
           </div>
         </Field>
+        {short && run && (
+          <>
+            <Field label="Running threshold heart rate" hint="Optional. Blank uses 90% of your max.">
+              <div className="relative w-36">
+                <input
+                  className={`${input} w-full pr-12`}
+                  inputMode="numeric"
+                  value={v.runThresholdHr}
+                  onChange={(e) => set("runThresholdHr", e.target.value.replace(/\D/g, ""))}
+                  placeholder="168"
+                />
+                <span className="pointer-events-none absolute top-2 right-3 text-sm text-muted">bpm</span>
+              </div>
+            </Field>
+            <Field label="Max heart rate" hint="Optional. The highest you've seen.">
+              <div className="relative w-36">
+                <input
+                  className={`${input} w-full pr-12`}
+                  inputMode="numeric"
+                  value={v.maxHr}
+                  onChange={(e) => set("maxHr", e.target.value.replace(/\D/g, ""))}
+                  placeholder="185"
+                />
+                <span className="pointer-events-none absolute top-2 right-3 text-sm text-muted">bpm</span>
+              </div>
+            </Field>
+          </>
+        )}
         {!short && (
           <>
             <Field
@@ -314,7 +357,9 @@ export function ProfileForm({
       </div>
       <p className="text-sm text-muted">
         {short
-          ? "Heart rate, birth date and the rest are in Settings."
+          ? run
+            ? "Birth date and the rest are in Settings."
+            : "Heart rate, birth date and the rest are in Settings."
           : `Time zone: ${v.timezone}`}
       </p>
       {error && <Result ok={false}>{error}</Result>}

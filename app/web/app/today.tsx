@@ -79,6 +79,7 @@ import TodayPick from "./today-pick";
 import type { OptionId } from "@/lib/engine/checkin";
 import type { ExertionToday } from "@/lib/engine/recovery-glance";
 import { formatHours } from "@/lib/engine/hours";
+import { sports } from "@/lib/sports";
 import type { SafetyRule } from "@/lib/engine/plan";
 
 /**
@@ -289,9 +290,9 @@ export default function TodayView({
         // Before the first ride, one line instead of form, fitness and fatigue at zero.
         <section aria-label="Fitness" className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-line bg-line">
           <div className="space-y-1 bg-surface p-4 sm:p-5">
-            <p className="text-[15px]">Your fitness, fatigue and form start with your first ride.</p>
+            <p className="text-[15px]">Your fitness, fatigue and form start with your first {sports().cycling ? "ride" : "session"}.</p>
             <p className="text-sm text-muted">
-              Have older rides?{" "}
+              Have older {sports().cycling ? "rides" : "workouts"}?{" "}
               <Link href="/settings#connections" className="text-ink underline underline-offset-4">
                 Bring them in
               </Link>{" "}
@@ -342,7 +343,7 @@ export default function TodayView({
           <Stat
             label="Fatigue"
             value={Math.round(now.fatigue)}
-            sub="Your last week or so of riding"
+            sub={`Your last week or so of ${sports().cycling ? "riding" : "training"}`}
           />
         </section>
       ),
@@ -380,7 +381,7 @@ export default function TodayView({
 
       {raceFollowUp && <RaceReportPrompt followUp={raceFollowUp} />}
 
-      {athlete.ftp && (
+      {athlete.ftp && sports().cycling && (
         <FtpBanner
           ftp={athlete.ftp}
           check={checkFtp({
@@ -602,6 +603,7 @@ export function TodayWorkout({
     !outside?.workout &&
     todayPlan?.role !== "event" &&
     Boolean(athlete.ftp) &&
+    sports().cycling &&
     firstRideDay(state, rodeToday);
 
   const title = outside?.workout
@@ -889,7 +891,8 @@ function FtpNudge({
   ftp: number | null;
   hasPowerRides: boolean;
 }) {
-  if (ftp) return null;
+  // FTP is for riders (Settings → What you train).
+  if (ftp || !sports().cycling) return null;
   return (
     <Stat
       className="col-span-2 lg:col-span-1"

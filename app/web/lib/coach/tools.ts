@@ -5,6 +5,7 @@
 import { RUN_LIBRARY } from "@/lib/engine/run-workouts";
 import type { ExtraKind } from "../engine/extras";
 import { ALL_FEATURES, FEATURE_LABELS, type Feature, type Features } from "../features";
+import { ALL_SPORTS, picked, SPORT_LABELS, SPORTS, trainsKind, type Sports } from "../sports";
 import { ftpOn, localDate } from "../engine/activity";
 import { paceOf, runThresholdHr } from "../engine/runs";
 import { ageOn, bodyTrend } from "../engine/body";
@@ -62,6 +63,8 @@ export interface CoachData {
   units?: UnitSystem;
   /** What the rider tracks besides rides and the plan (Settings); everything when missing. */
   features?: Features;
+  /** What the rider trains (Settings → What you train); all three when missing. */
+  sports?: Sports;
 }
 
 export interface MemoryFact {
@@ -385,6 +388,9 @@ export function runTool(data: CoachData, name: string, args: Record<string, unkn
       }
       case "propose_extra": {
         const str = (v: unknown) => (typeof v === "string" ? v : "");
+        const trains = data.sports ?? ALL_SPORTS;
+        if (!trainsKind(trains, str(args.session)))
+          throw new Error(`The athlete doesn't do ${str(args.session) === "run" ? "running" : "strength, core or yoga"} in Lactic (Settings → What you train)`);
         return propose(
           data,
           {
@@ -464,9 +470,16 @@ export function status(data: CoachData) {
   const tracking = data.features ?? ALL_FEATURES;
   const weighIn = tracking.weight ? weighInOn(data.body, today, tz) : undefined;
   const off = (Object.keys(FEATURE_LABELS) as Feature[]).filter((f) => !tracking[f]);
+  const trains = data.sports ?? ALL_SPORTS;
+  const notTrained = SPORTS.filter((s) => !trains[s]);
   return {
     today: `${today} (${weekday(today)})`,
     units: unitsNote(data),
+    ...(notTrained.length
+      ? {
+          trains: `The athlete trains ${picked(trains).map((s) => SPORT_LABELS[s].toLowerCase()).join(" and ")} in Lactic, not ${notTrained.map((s) => SPORT_LABELS[s].toLowerCase()).join(" or ")}. Only suggest sessions of what they train; they can add more in Settings → What you train.`,
+        }
+      : {}),
     ...(off.length
       ? { notTracked: `The athlete chose not to track ${off.map((f) => FEATURE_LABELS[f]).join(" or ")} in Lactic. Don't mention it, ask for it or wait for it; they can turn it on in Settings → What you track.` }
       : {}),
