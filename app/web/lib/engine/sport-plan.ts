@@ -1,0 +1,161 @@
+// Plans for athletes who don't ride: the plan's days (easy, long, a harder one, rest, built by plan.ts
+// around their week and goal) turned into runs and lifts. Runs come from Lactic's heart rate workouts
+// (run-workouts.ts) at the length the day allows; lifts go after easy runs, never the day before a hard
+// day or in the week before an A event (extras.ts' rules), and fill the training days of an athlete
+// who only lifts. Pure: no browser or Node APIs.
+
+import { extraWarning, type ExtraKind } from "./extras";
+import { runById, runSeconds, type RunWorkout } from "./run-workouts";
+import type { DayRole, Plan, PlanDay } from "./plan";
+import { fitnessSeries } from "./pmc";
+
+export interface SportsPicked {
+  cycling: boolean;
+  running: boolean;
+  strength: boolean;
+}
+
+/** A session the plan puts on a day, kept as a plan extra (plan_extras, planned_by "plan"). */
+export interface PlannedSession {
+  date: string;
+  kind: ExtraKind;
+  minutes: number;
+  /** The run workout's id, for runs. */
+  run: string | null;
+  position: "before" | "after";
+}
+
+/** Lift days a week: WHO's two, and a third for athletes who only lift. */
+export const LIFT_DAYS = { withRuns: 2, alone: 3 } as const;
+
+/** The harder runs a key day rotates through, a different one each week. */
+const KEY_RUNS = ["progression-45", "tempo-40", "hills-40", "threshold-45"];
+const EASY_RUNS = ["easy-60", "easy-40", "easy-30", "recovery-20"];
+const LONG_RUNS = ["long-90", "long-75", "easy-60", "easy-40"];
+
+const minutesOf = (id: string) => Math.round(runSeconds(runById(id)!) / 60);
+/** The first run in `ids` that fits in `minutes`, else the shortest. */
+const fitting = (ids: string[], minutes: number) => ids.find((id) => minutesOf(id) <= minutes + 5) ?? ids[ids.length - 1];
+
+/** The day's available minutes: its ride's length (the plan sized it to the day). */
+const dayMinutes = (d: PlanDay) => (d.session && Number.isFinite(d.session.duration) ? Math.round(d.session.duration / 60) : 45);
+
+const TRAINING: DayRole[] = ["key", "long", "easy", "openers", "test"];
+
+function weekIndex(date: string) {
+  return Math.floor(Date.parse(`${date}T00:00:00Z`) / (7 * 86_400_000));
+}
+
+/** The run for a day of the plan. */
+export function runFor(role: DayRole, minutes: number, date: string): string {
+  if (role === "key") {
+    const pick = KEY_RUNS[weekIndex(date) % KEY_RUNS.length];
+    return minutesOf(pick) <= minutes + 5 ? pick : fitting(["strides-35", ...EASY_RUNS], minutes);
+  }
+  if (role === "long") return fitting(LONG_RUNS, minutes);
+  if (role === "openers") return fitting(["strides-35", "easy-30"], minutes);
+  return fitting(EASY_RUNS, minutes);
+}
+
+/** Hard runs a week: the plan's first key day; its other key days become easy runs, so the week is mostly easy. */
+export const HARD_RUNS_A_WEEK = 1;
+
+/** Each day's role as the athlete trains it: for runners, key days past the week's hard run are easy. */
+export function sportRoles(plan: Plan, trains: SportsPicked): Map<string, DayRole> {
+  const roles = new Map<string, DayRole>();
+  for (const week of plan.weeks) {
+    let hard = 0;
+    for (const d of week.days) {
+      const key = d.role === "key" && d.session;
+      roles.set(d.date, key && trains.running && !trains.cycling && hard++ >= HARD_RUNS_A_WEEK ? "easy" : d.role);
+    }
+  }
+  return roles;
+}
+
+/**
+ * The sessions for days from `from` on. Riders get none (their plan is rides). Runners get a run on each
+ * training day, one of them hard; lifters get lifts on the best days for them; both get lifts after easy runs.
+ */
+export function sportSessions(plan: Plan, trains: SportsPicked, from: string): PlannedSession[] {
+  if (trains.cycling || !(trains.running || trains.strength)) return [];
+  const roles = sportRoles(plan, trains);
+  const ctx = plan.weeks.flatMap((w) => w.days).map((d) => ({ date: d.date, role: roles.get(d.date)!, priority: d.goal?.priority ?? null }));
+  const out: PlannedSession[] = [];
+  for (const week of plan.weeks) {
+    const days = week.days.filter((d) => TRAINING.includes(d.role) && d.session);
+    const role = (d: PlanDay) => roles.get(d.date)!;
+    // Lifts go after easy runs first, then on the hard run's day (hard days hard); for lifters alone the
+    // lift is the hard day.
+    const order = trains.running
+      ? [...days.filter((d) => role(d) === "easy"), ...days.filter((d) => role(d) === "key"), ...days.filter((d) => role(d) === "long")]
+      : [...days.filter((d) => role(d) === "key" || role(d) === "test"), ...days.filter((d) => role(d) === "long"), ...days.filter((d) => role(d) === "easy")];
+    const liftDays = new Set<string>();
+    if (trains.strength)
+      for (const d of order) {
+        if (liftDays.size >= (trains.running ? LIFT_DAYS.withRuns : LIFT_DAYS.alone)) break;
+        if (extraWarning({ date: d.date, kind: "strength" }, ctx)) continue;
+        // Not two lift days in a row.
+        if ([...liftDays].some((l) => Math.abs(Date.parse(l) - Date.parse(d.date)) <= 86_400_000)) continue;
+        liftDays.add(d.date);
+      }
+    let between = 0;
+    for (const d of days) {
+      if (d.date < from) continue;
+      const minutes = Math.max(20, dayMinutes(d));
+      if (trains.running) {
+        const run = runFor(role(d), minutes, d.date);
+        out.push({ date: d.date, kind: "run", minutes: minutesOf(run), run, position: "before" });
+        if (liftDays.has(d.date)) out.push({ date: d.date, kind: "strength", minutes: 40, run: null, position: "after" });
+      } else if (liftDays.has(d.date)) {
+        out.push({ date: d.date, kind: "strength", minutes: minutes >= 60 ? 60 : minutes >= 45 ? 45 : 30, run: null, position: "after" });
+      } else {
+        // Between lift days: core and yoga, taking turns.
+        const yoga = between++ % 2 === 1;
+        out.push({ date: d.date, kind: yoga ? "yoga" : "core", minutes: yoga ? 30 : 20, run: null, position: "after" });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The plan without its rides, for athletes who don't ride: the days keep their role (as they train it),
+ * their sessions are the extras, and the forecast starts from no training, so the extras' stress adds on
+ * (forecastWithExtras) without the rides counted too.
+ */
+export function withoutRides(plan: Plan, trains: SportsPicked, start: { fitness: number; fatigue: number }): Plan {
+  const roles = sportRoles(plan, trains);
+  const strip = (d: PlanDay): PlanDay => ({
+    ...d,
+    role: roles.get(d.date) ?? d.role,
+    session: null,
+    stress: d.role === "event" ? d.stress : 0,
+    movedFrom: undefined,
+    movedTo: undefined,
+    why: undefined,
+    course: undefined,
+  });
+  const weeks = plan.weeks.map((w) => {
+    const days = w.days.map(strip);
+    return { ...w, days, stress: Math.round(days.reduce((t, d) => t + d.stress, 0)) };
+  });
+  const events = Object.fromEntries(weeks.flatMap((w) => w.days).filter((d) => d.stress > 0).map((d) => [d.date, d.stress]));
+  const forecast = plan.forecast.length
+    ? fitnessSeries(events, plan.forecast[0].date, plan.forecast[plan.forecast.length - 1].date, { startingFitness: start.fitness, startingFatigue: start.fatigue })
+    : [];
+  return { ...plan, weeks, forecast };
+}
+
+/** A planned session's run workout, for storing with it. */
+export const plannedRun = (s: PlannedSession): RunWorkout | null => (s.run ? runById(s.run) : null);
+
+/** A week of sessions for athletes who don't ride: how many are done of those planned, their time and stress. */
+export function weekSessions(extras: { done: boolean; minutes: number; stress: number }[]): { done: number; planned: number; hours: number; stress: number } {
+  return {
+    done: extras.filter((e) => e.done).length,
+    planned: extras.length,
+    hours: Math.round(extras.reduce((t, e) => t + e.minutes, 0) / 6) / 10,
+    stress: Math.round(extras.reduce((t, e) => t + e.stress, 0)),
+  };
+}

@@ -326,6 +326,9 @@ export const TABLES: Record<string, Table> = {
       // A run's steps and heart rate targets (engine/run-workouts.ts).
       steps: { type: "json" },
       activity_id: { type: "uuid" },
+      // "plan" when the plan put it there for an athlete who doesn't ride (engine/sport-plan.ts), "removed"
+      // once they took it off; null for sessions added by hand or by the coach.
+      planned_by: { type: "text" },
       created_at: now,
       updated_at: now,
     },

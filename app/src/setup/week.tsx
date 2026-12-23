@@ -7,6 +7,7 @@ import { Field, Result, Segmented, input } from "@/components/ui";
 import { DEFAULT_AVAILABILITY, GOAL_KIND_LABELS, GOAL_KINDS, type Availability, type GoalKind } from "@/lib/engine/plan";
 import { createClient } from "~/db/supabase-client";
 import Select from "@/components/select";
+import { sports } from "@/lib/sports";
 
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const CHOICES = [0, 30, 45, 60, 75, 90, 120, 150, 180, 240];
@@ -25,7 +26,7 @@ export interface WeekValues {
 
 export const defaultWeek = (): WeekValues => ({
   availability: [...DEFAULT_AVAILABILITY] as Availability,
-  goal: "ftp",
+  goal: sports().cycling ? "ftp" : "fitness",
   eventName: "",
   eventDate: "",
   eventKind: "granFondo",
@@ -43,7 +44,7 @@ export function WeekForm({ values: v, onChange, error }: { values: WeekValues; o
     <div className="space-y-8">
       <section className="space-y-3">
         <div className="flex items-baseline justify-between">
-          <h3 className="font-medium">When can you ride?</h3>
+          <h3 className="font-medium">When can you {sports().cycling ? "ride" : "train"}?</h3>
           <span className="num text-sm text-muted">{total.toFixed(1)} h a week</span>
         </div>
         <div className="grid grid-cols-7 gap-2">
@@ -79,9 +80,10 @@ export function WeekForm({ values: v, onChange, error }: { values: WeekValues; o
           wrap
           value={v.goal}
           onChange={(g) => set("goal", g)}
+          // FTP is for riders.
           options={[
             { value: "event", label: "An event" },
-            { value: "ftp", label: "Raise my FTP" },
+            ...(sports().cycling ? [{ value: "ftp" as const, label: "Raise my FTP" }] : []),
             { value: "fitness", label: "Get fitter" },
             { value: "base", label: "Stay consistent" },
           ]}

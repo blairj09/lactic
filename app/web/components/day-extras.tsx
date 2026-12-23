@@ -26,6 +26,7 @@ const onIphone = () => typeof navigator !== "undefined" && /iPhone|iPad/.test(na
 
 /** A Plan day's extras, one line each under its ride. */
 export function ExtraLines({ extras, runThreshold }: { extras: DayExtra[]; runThreshold: number | null }) {
+  const ride = useSports().cycling;
   if (!extras.length) return null;
   return (
     <div className="space-y-0.5 text-xs">
@@ -42,7 +43,7 @@ export function ExtraLines({ extras, runThreshold }: { extras: DayExtra[]; runTh
         </div>
       ) : (
         <div key={e.id} className={e.done ? "text-muted line-through decoration-1" : ""} title={e.warning ? EXTRA_WARNINGS[e.warning] : undefined}>
-          <span className="text-faint">{e.position === "before" ? "first " : "then "}</span>
+          {ride && <span className="text-faint">{e.position === "before" ? "first " : "then "}</span>}
           <span className="font-medium">{title(e)}</span>
           {e.warning && <span className="text-warning"> · !</span>}
         </div>
@@ -197,7 +198,7 @@ export function ExtrasEditor({ date, extras, runThreshold }: { date: string; ext
       {extras.map((e) => (
         <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <span>
-            <span className="text-muted">{e.position === "before" ? "Before the ride: " : "After the ride: "}</span>
+            {trains.cycling && <span className="text-muted">{e.position === "before" ? "Before the ride: " : "After the ride: "}</span>}
             {title(e)}
             {e.warning && <span className="block text-xs text-warning">{EXTRA_WARNINGS[e.warning]}</span>}
           </span>
@@ -237,7 +238,7 @@ export function ExtrasEditor({ date, extras, runThreshold }: { date: string; ext
         <Segmented label="Where" value={via} onChange={setVia} options={[{ value: "lactic", label: "Lactic" }, { value: "fitness_plus", label: "Fitness+" }]} />
         </>
         )}
-        <Segmented label="When" value={position} onChange={setPosition} options={[{ value: "before", label: "Before ride" }, { value: "after", label: "After ride" }]} />
+        {trains.cycling && <Segmented label="When" value={position} onChange={setPosition} options={[{ value: "before", label: "Before ride" }, { value: "after", label: "After ride" }]} />}
         <button type="button" className={button.small} disabled={pending} onClick={() => run(() => addExtra({ date, kind, minutes, via, position, run: kind === "run" ? runId : undefined }))}>
           Add
         </button>
@@ -250,7 +251,7 @@ export function ExtrasEditor({ date, extras, runThreshold }: { date: string; ext
           <RunProfile run={selected} thresholdHr={runThreshold} />
         </div>
       ) : (
-        <p className="text-xs text-muted">Planned at effort {DEFAULT_EFFORT[kind]} of 10. Strength before a key ride or an A race gets a warning.</p>
+        <p className="text-xs text-muted">Planned at effort {DEFAULT_EFFORT[kind]} of 10. Strength before a key {trains.cycling ? "ride" : "day"} or an A race gets a warning.</p>
       )}
       </>}
       {result && <Result ok={result.ok}>{result.message}</Result>}

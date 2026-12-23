@@ -106,6 +106,7 @@ export default function TodayView({
   customize = false,
   history = null,
   extras = [],
+  weekExtras,
   readiness = null,
 }: {
   state: TrainingState;
@@ -146,6 +147,8 @@ export default function TodayView({
   history?: { importing: number | null; offer: boolean } | null;
   /** Lifts, core and yoga beside today's ride, in order (engine/extras.ts). */
   extras?: DayExtra[];
+  /** The week's sessions, for athletes who don't ride (their This week). */
+  weekExtras?: DayExtra[];
   /** The checklist for an A or B event in the next three weeks (engine/race-readiness.ts). */
   readiness?: RaceReadiness | null;
 }) {
@@ -221,7 +224,14 @@ export default function TodayView({
       />
     ) : null,
     "lactic.workout": withExtras(
-      "settled" in choice ? (
+      // Athletes who don't ride: the day's runs and lifts are the workout, else it's a rest day.
+      !sports().cycling ? (
+        extras.length ? null : (
+          <Panel title="Rest day">
+            <RestDay state={state} />
+          </Panel>
+        )
+      ) : "settled" in choice ? (
         <TodayWorkout
           state={state}
           ridden={ridden}
@@ -282,7 +292,7 @@ export default function TodayView({
       readiness,
     ),
     "lactic.brief": <Morning {...morning} part="brief" />,
-    "lactic.this-week": <ThisWeek state={state} rideShapes={rideShapes} />,
+    "lactic.this-week": <ThisWeek state={state} rideShapes={rideShapes} extras={weekExtras} />,
     // Today's form, with the fitness and fatigue it comes from. On a phone, form takes the top row.
     // Small shows just the form number; Fitness and Fatigue come with Medium and Large.
     "lactic.form":
