@@ -12,6 +12,7 @@ import { rideShape } from "@/lib/engine/week-glance";
 import { loadTrainingState } from "@/lib/training";
 import { loadExtras, loadLiftDays } from "@/lib/extras-data";
 import { sports } from "@/lib/sports";
+import { hyroxResults } from "@/lib/engine/hyrox-session";
 import { raceReadiness, READINESS_DAYS } from "@/lib/engine/race-readiness";
 import { briefInputs, briefStale } from "@/lib/coach/chat";
 import { loadBrief, loadMorningBrief, loadReview } from "@/lib/coach/store";
@@ -133,6 +134,7 @@ export default async function Today({ searchParams }: { searchParams?: Promise<R
             timeZone: state.athlete.timezone,
             liftDays: liftDays ?? [],
             sleepDebtHours: state.recovery?.glance.sleepDebtHours ?? null,
+            hyrox: hyroxResults(state.hyrox ?? [], state.athlete.timezone),
           })}
           layout={layout}
           customize={customize}

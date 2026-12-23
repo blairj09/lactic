@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hyroxById } from "./hyrox-workouts";
-import { RACE_WORKOUT, hyroxWatchKit, readHyroxRecord, readWatchHyroxDone, splitsOf, summarize } from "./hyrox-session";
+import { RACE_WORKOUT, hyroxResults, hyroxWatchKit, readHyroxRecord, readWatchHyroxDone, splitsOf, summarize } from "./hyrox-session";
 
 describe("a Hyrox session's splits", () => {
   const w = hyroxById("hyrox-compromised-a")!;
@@ -52,5 +52,21 @@ describe("a Hyrox session on Apple Watch", () => {
   it("has no run or station targets without a goal, and ignores a finished lift", () => {
     expect(hyroxWatchKit(w, "x1", "2026-12-23", null).steps[1].target).toBeNull();
     expect(readWatchHyroxDone({ id: "l1", name: "Strength", sets: [] })).toBeNull();
+  });
+});
+
+describe("Hyrox results", () => {
+  it("reads saved activities newest first and skips ones without splits", () => {
+    const w = hyroxById("hyrox-compromised-a")!;
+    const record = { workout: w, splits: splitsOf(w, [600, 290]), goalSeconds: null };
+    const r = hyroxResults(
+      [
+        { startedAt: new Date("2026-12-10T08:00:00Z"), name: "Old", details: { hyrox: record } },
+        { startedAt: new Date("2026-12-20T08:00:00Z"), name: null, details: { hyrox: record } },
+        { startedAt: new Date("2026-12-21T08:00:00Z"), name: "Nothing", details: {} },
+      ],
+      "UTC",
+    );
+    expect(r.map((x) => [x.date, x.name])).toEqual([["2026-12-20", w.name], ["2026-12-10", "Old"]]);
   });
 });

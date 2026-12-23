@@ -8,6 +8,8 @@
 import { localDate } from "./activity";
 import { sportGroup } from "./all-training";
 import { addDays, type FitnessDay } from "./pmc";
+import { clock } from "./hyrox";
+import { hyroxReadiness, type HyroxResult } from "./hyrox-session";
 import { goalMinutes, type Goal, type Phase } from "./plan";
 
 /** Shown this many days before an A or B event. */
@@ -21,7 +23,7 @@ const LONG_RIDE_DAYS = 56;
 export type Check = "ok" | "watch" | "info";
 
 export interface ReadinessRow {
-  id: "fitness" | "form" | "taper" | "long" | "lift" | "sleep";
+  id: "fitness" | "form" | "taper" | "long" | "lift" | "sleep" | "pace" | "weakest" | "simulation";
   label: string;
   value: string;
   note: string;
@@ -48,6 +50,8 @@ export function raceReadiness(input: {
   /** Strength sessions, planned or done, by day. */
   liftDays: string[];
   sleepDebtHours: number | null;
+  /** Saved Hyrox sessions, newest first, for a Hyrox. */
+  hyrox?: HyroxResult[];
 }): RaceReadiness | null {
   const { today } = input;
   const goal = input.goals
@@ -92,6 +96,8 @@ export function raceReadiness(input: {
     });
   }
 
+  if (goal.kind === "hyrox") rows.push(...hyroxRows(goal, input.hyrox ?? [], today));
+
   const eventSeconds = goalMinutes(goal) * 60;
   const since = addDays(today, -LONG_RIDE_DAYS);
   const longest = Math.max(
@@ -130,6 +136,29 @@ export function raceReadiness(input: {
     });
   }
   return { goal, daysOut, rows };
+}
+
+/** A full simulation this close to a Hyrox counts as recent. */
+const SIMULATION_DAYS = 35;
+
+function hyroxRows(goal: Goal, results: HyroxResult[], today: string): ReadinessRow[] {
+  const h = hyroxReadiness(goal.goalSeconds ?? null, results);
+  const rows: ReadinessRow[] = [];
+  if (h.runPace !== null && h.stationSeconds !== null) {
+    rows.push({ id: "pace", label: "Goal pace", value: `${clock(h.runPace)} /km`, note: `Stations ${clock(h.stationSeconds)} in all`, check: "info" });
+  }
+  if (h.weakest) {
+    rows.push({ id: "weakest", label: "Weakest last time", value: `${h.weakest.label} +${clock(h.weakest.gap)}`, note: "Practise it tired, straight off a run", check: "watch" });
+  }
+  const sim = h.lastSimulation;
+  rows.push({
+    id: "simulation",
+    label: "Last simulation",
+    value: sim ? `${clock(sim.seconds)} on ${new Date(`${sim.date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` : "None yet",
+    note: "A full one 2 to 4 weeks out",
+    check: sim && sim.date >= addDays(today, -SIMULATION_DAYS) ? "ok" : "watch",
+  });
+  return rows;
 }
 
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });

@@ -86,6 +86,8 @@ export interface TrainingState {
   rides: StoredRide[];
   /** Runs, newest first. They count toward fitness and fatigue, not toward the plan's rides. */
   runs: StoredRide[];
+  /** Hyrox sessions, newest first, with their splits in details.hyrox. */
+  hyrox?: StoredRide[];
   /** Fitness series through today. */
   series: FitnessDay[];
   /** Coming into today. */
@@ -387,6 +389,7 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
     today,
     rides,
     runs: onlyRuns(activities),
+    hyrox: activities.filter((a) => a.sport === "hyrox"),
     series,
     fitness: yesterday.fitness,
     fatigue: yesterday.fatigue,

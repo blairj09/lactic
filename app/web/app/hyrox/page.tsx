@@ -23,10 +23,12 @@ export default async function HyroxPage({ searchParams }: { searchParams: Promis
     loadGoals(supabase),
   ]);
   const planned = extra && extra.kind === "hyrox" && !extra.activity_id ? readHyrox(extra.steps) : null;
-  const workout = planned ?? hyroxById(workoutId) ?? RACE_WORKOUT;
   // Targets come from the next Hyrox's goal time.
   const today = new Date().toISOString().slice(0, 10);
   const goal = goals.find((g) => g.kind === "hyrox" && g.date >= today && g.goalSeconds) ?? null;
+  const race = goals.find((g) => g.kind === "hyrox" && g.date === today);
+  // On race day the race is saved under the event's name.
+  const workout = planned ?? hyroxById(workoutId) ?? (race ? { ...RACE_WORKOUT, name: race.name.slice(0, 80) } : RACE_WORKOUT);
   return (
     <>
       <Nav current="/" />

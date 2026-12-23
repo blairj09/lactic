@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { RACE_WORKOUT, splitsOf } from "./hyrox-session";
 import { raceReadiness } from "./race-readiness";
 import type { Goal } from "./plan";
 
@@ -35,5 +36,29 @@ describe("raceReadiness", () => {
     expect(r.rows.find((x) => x.id === "lift")?.check).toBe("watch");
     expect(raceReadiness({ ...base, goals: [{ ...goal, priority: "C" }] })).toBeNull();
     expect(raceReadiness({ ...base, goals: [{ ...goal, date: "2027-02-01" }] })).toBeNull();
+  });
+});
+
+describe("raceReadiness before a Hyrox", () => {
+  const hyrox: Goal = { id: "h", name: "Hyrox Chicago", date: "2026-12-31", priority: "A", kind: "hyrox", minutes: 85, goalSeconds: 85 * 60 };
+  const sim = (date: string, seconds: number[]) => {
+    const workout = RACE_WORKOUT;
+    return { date, name: "Full simulation", record: { workout, splits: splitsOf(workout, seconds), goalSeconds: 85 * 60 } };
+  };
+
+  it("adds the goal's pace, the station that cost most last time and the last simulation", () => {
+    const seconds = RACE_WORKOUT.steps.map((s, i) => (i === 15 ? 900 : s.kind === "run" ? 300 : 200));
+    const r = raceReadiness({ ...base, goals: [hyrox], hyrox: [sim("2026-12-12", seconds)] })!;
+    const by = Object.fromEntries(r.rows.map((x) => [x.id, x]));
+    expect(by.pace.value).toMatch(/^\d:\d\d \/km$/);
+    expect(by.weakest.value).toMatch(/^Wall balls \+/);
+    expect(by.simulation).toMatchObject({ check: "ok" });
+    expect(by.simulation.value).toContain("Dec 12");
+  });
+
+  it("asks for a simulation when there's none", () => {
+    const r = raceReadiness({ ...base, goals: [hyrox] })!;
+    expect(r.rows.find((x) => x.id === "simulation")).toMatchObject({ value: "None yet", check: "watch" });
+    expect(r.rows.find((x) => x.id === "weakest")).toBeUndefined();
   });
 });

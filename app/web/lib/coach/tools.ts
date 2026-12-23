@@ -3,6 +3,7 @@
 // shown to you with an Apply button; the coach can't write anything itself.
 
 import { RUN_LIBRARY } from "@/lib/engine/run-workouts";
+import { hyroxResults, summarize } from "../engine/hyrox-session";
 import { HYROX_LIBRARY } from "../engine/hyrox-workouts";
 import { HYROX_CATEGORIES, HYROX_DIVISIONS, HYROX_STATIONS, clock, goalSplits, parseHyroxTime, stationLine, type HyroxCategory, type HyroxDivision } from "../engine/hyrox";
 import type { ExtraKind } from "../engine/extras";
@@ -102,6 +103,9 @@ export const TOOLS = [
     from: date("First day"),
     to: date("Last day"),
     limit: { type: "integer", minimum: 1, maximum: 100, description: "Default 20" },
+  }),
+  fn("get_hyrox", "Hyrox sessions and races timed in Lactic, newest first: each split (runs and stations) with the goal time's target and the gap, totals for running and stations, and the slowest gaps. Use it to read how a race or simulation went and what to train next.", {
+    limit: { type: "integer", minimum: 1, maximum: 20, description: "Default 5" },
   }),
   fn("get_fitness", "Daily fitness (CTL), fatigue (ATL), form (TSB) and stress. Past days are history; days after today are the plan's forecast if every session is ridden. Ranges over 90 days come back weekly.", {
     from: date("First day, default 6 weeks ago"),
@@ -256,7 +260,7 @@ export function forFeatures<T extends { function: { name: string } }>(tools: T[]
 }
 
 /** Tools that only read, for the weekly planning run. */
-export const READ_TOOL_NAMES = ["get_rides", "get_ride", "get_runs", "get_fitness", "get_plan", "get_events", "get_recovery", "get_body", "get_power", "get_athlete", "get_workouts"];
+export const READ_TOOL_NAMES = ["get_rides", "get_ride", "get_runs", "get_hyrox", "get_fitness", "get_plan", "get_events", "get_recovery", "get_body", "get_power", "get_athlete", "get_workouts"];
 
 /** The weekly planning run's own tool: choosing a key day's workout. */
 export const PICK_TOOLS = [
@@ -317,6 +321,8 @@ export function runTool(data: CoachData, name: string, args: Record<string, unkn
         return out(getRuns(data, args));
       case "get_ride":
         return out(getRide(data, String(args.id ?? "")));
+      case "get_hyrox":
+        return out(getHyrox(data, intArg(args.limit, 5, 1, 20)));
       case "get_fitness":
         return out(getFitness(data, args));
       case "get_plan":
@@ -602,6 +608,27 @@ function getRide(data: CoachData, id: string) {
     bestPower: ride.powerCurve ? curveSummary(ride.powerCurve) : null,
     ftpThatDay: ftpOn(day, data.state.athlete.ftpHistory, data.state.athlete.ftp),
     riddenFor: stored ? { day: stored.day, session: describeSession(stored.chosen?.session ?? stored.planned), feltAfter: feelAfter(stored.feelAfter) } : null,
+  };
+}
+
+function getHyrox(data: CoachData, limit: number) {
+  const results = hyroxResults(data.state.hyrox ?? [], data.state.athlete.timezone).slice(0, limit);
+  return {
+    note: "Splits are timed by tapping Done after each step, so each run includes the walk in and out of the station (the Roxzone). Gaps are seconds over (+) or under (-) the goal time's target.",
+    sessions: results.map((r) => {
+      const s = summarize(r.record);
+      return {
+        date: r.date,
+        name: r.name,
+        workout: r.record.workout.id,
+        goal: r.record.goalSeconds ? clock(r.record.goalSeconds) : null,
+        total: clock(s.total),
+        running: clock(s.running),
+        stations: clock(s.stations),
+        splits: s.rows.map((row) => ({ step: row.label, time: clock(row.seconds), ...(row.gap === null ? {} : { gap: row.gap }) })),
+        slowest: s.slowest.map((row) => ({ step: row.label, gap: row.gap })),
+      };
+    }),
   };
 }
 

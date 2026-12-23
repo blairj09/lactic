@@ -212,6 +212,11 @@ export function GoalList({ goals, today }: { goals: Goal[]; today: string }) {
                 {g.kind === "hyrox" && g.division && g.category ? ` ${HYROX_DIVISION_LABELS[g.division]} ${HYROX_CATEGORY_LABELS[g.category]}` : ""}
                 {g.goalSeconds ? ` · goal ${clock(g.goalSeconds)}` : ` · ${formatMinutes(goalMinutes(g))}`} · {goalIntensity(g)} · {formatDate(g.date)}{g.startTime ? `, ${g.startTime}` : ""}
               </span>
+              {g.kind === "hyrox" && g.date === today && (
+                <Link href="/hyrox" className="ml-2 text-accent underline-offset-4 hover:underline">
+                  Time your race
+                </Link>
+              )}
               {g.course && (
                 <Link href={`/plan/events/${g.id}`} className="ml-2 text-accent underline-offset-4 hover:underline">
                   Pre-race report
