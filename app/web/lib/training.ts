@@ -16,6 +16,7 @@ import { applyOutcomes, outcomeFromRides, seedLevels, type Outcome } from "./eng
 import { ZONE_LABELS, ZONES, type Levels, type Session } from "./engine/library";
 import { addDays, fitnessSeries, type FitnessDay } from "./engine/pmc";
 import { BREAK_KINDS, BREAK_RIDING, buildPlan, currentPlan, dayMinutes, weekStart, GOAL_KINDS, goalMinutes, INTENSITIES, PLAN_GOALS, type Break, type Goal, type Plan, type PlanDay, type SavedPlan } from "./engine/plan";
+import { isHyroxCategory, isHyroxDivision } from "./engine/hyrox";
 import { applyOverrides, sameSession } from "./engine/overrides";
 import { applyMoves, refitMissed, type Move } from "./engine/adapt";
 import { inputsKey, keepWeek, weekDrift, type Drift, type KeptWeek } from "./engine/stability";
@@ -143,7 +144,7 @@ export interface TrainingState {
 export async function loadGoals(supabase: Supabase): Promise<Goal[]> {
   const { data, error } = await supabase
     .from("training_goals")
-    .select("id, name, event_date, priority, kind, duration_minutes, intensity, start_time")
+    .select("id, name, event_date, priority, kind, duration_minutes, intensity, start_time, division, category, goal_seconds")
     .order("event_date");
   if (error) throw error;
   return data
@@ -157,6 +158,9 @@ export async function loadGoals(supabase: Supabase): Promise<Goal[]> {
       minutes: g.duration_minutes ?? null,
       intensity: (INTENSITIES as readonly string[]).includes(g.intensity) ? g.intensity : null,
       startTime: g.start_time ? String(g.start_time).slice(0, 5) : null,
+      division: isHyroxDivision(g.division) ? g.division : null,
+      category: isHyroxCategory(g.category) ? g.category : null,
+      goalSeconds: g.goal_seconds > 0 ? Number(g.goal_seconds) : null,
     }));
 }
 

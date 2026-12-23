@@ -448,6 +448,10 @@ export const TABLES: Record<string, Table> = {
       intensity: { type: "text" },
       start_time: { type: "time" },
       updated_at: now,
+      /** Hyrox division and category (engine/hyrox.ts), and a goal finish time in seconds. */
+      division: { type: "text" },
+      category: { type: "text" },
+      goal_seconds: { type: "int" },
     },
     primaryKey: ["id"],
   },

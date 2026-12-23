@@ -4,6 +4,7 @@
 // works it out again from fresh data.
 
 import { addDays } from "../engine/pmc";
+import { HYROX_CATEGORIES, HYROX_CATEGORY_LABELS, HYROX_DIVISIONS, HYROX_DIVISION_LABELS, clock, isHyroxCategory, isHyroxDivision, teamDivision, type HyroxCategory, type HyroxDivision } from "../engine/hyrox";
 import {
   buildPlan,
   GOAL_KIND_LABELS,
@@ -37,6 +38,10 @@ export interface EventFields {
   minutes?: number | null;
   intensity?: Intensity | null;
   startTime?: string | null;
+  /** Hyrox only. */
+  division?: HyroxDivision | null;
+  category?: HyroxCategory | null;
+  goalSeconds?: number | null;
 }
 
 /** A saved plan's fields as the coach gives them; a change gives only what changes. */
@@ -297,7 +302,16 @@ function checkEvent(state: EventState, e: EventFields & { id: string }, old: Goa
   if (intensity !== null && !INTENSITIES.includes(intensity)) throw new Error(`intensity is one of ${INTENSITIES.join(", ")}`);
   const startTime = e.startTime ?? null;
   if (startTime !== null && startTime !== "" && !TIME.test(startTime)) throw new Error("Start time looks like 10:45");
-  return { ...(old ?? {}), id: e.id, name, date, priority, kind, minutes, intensity, startTime: startTime || null };
+  const hyrox = kind === "hyrox";
+  const division = hyrox ? (e.division ?? old?.division ?? "open") : null;
+  const category = hyrox ? (e.category ?? old?.category ?? "men") : null;
+  if (hyrox && !isHyroxDivision(division)) throw new Error(`division is one of ${HYROX_DIVISIONS.join(", ")}`);
+  if (hyrox && !isHyroxCategory(category)) throw new Error(`category is one of ${HYROX_CATEGORIES.join(", ")}`);
+  if (hyrox && category === "mixed" && !teamDivision(division as HyroxDivision)) throw new Error("mixed is for doubles, doublesPro and relay");
+  const goalSeconds = hyrox ? (e.goalSeconds !== undefined ? e.goalSeconds : (old?.goalSeconds ?? null)) : null;
+  if (goalSeconds !== null && !(goalSeconds >= 1800 && goalSeconds <= 4 * 3600)) throw new Error("A Hyrox goal time is between 30 minutes and 4 hours");
+  const timed = goalSeconds ? Math.round(goalSeconds / 60) : minutes;
+  return { ...(old ?? {}), id: e.id, name, date, priority, kind, minutes: timed, intensity, startTime: startTime || null, division, category, goalSeconds };
 }
 
 function checkPlan(state: EventState, p: PlanFields, old: SavedPlan | null): SavedPlan {
@@ -334,6 +348,8 @@ function eventFields(g: Goal): ProposalPreview["fields"] {
   return [
     { label: "Priority", value: PRIORITY_NOTES[g.priority] },
     { label: "Kind", value: [GOAL_KIND_LABELS[g.kind], `${goalMinutes(g)} min`, ...(g.intensity ? [intensityWord(g.intensity)] : [])].join(" · ") },
+    ...(g.division && g.category ? [{ label: "Division", value: `${HYROX_DIVISION_LABELS[g.division]} ${HYROX_CATEGORY_LABELS[g.category]}` }] : []),
+    ...(g.goalSeconds ? [{ label: "Goal", value: clock(g.goalSeconds) }] : []),
     ...(g.startTime ? [{ label: "Start", value: g.startTime }] : []),
   ];
 }
@@ -347,6 +363,9 @@ function editedFields(a: Goal, b: Goal): NonNullable<ProposalPreview["fields"]> 
   if (goalMinutes(a) !== goalMinutes(b)) out.push({ label: "Duration", value: `${goalMinutes(a)} → ${goalMinutes(b)} min` });
   add("Effort", a.intensity ? intensityWord(a.intensity) : "", b.intensity ? intensityWord(b.intensity) : "");
   add("Start", a.startTime ?? "", b.startTime ?? "");
+  const division = (g: Goal) => (g.division && g.category ? `${HYROX_DIVISION_LABELS[g.division]} ${HYROX_CATEGORY_LABELS[g.category]}` : "");
+  add("Division", division(a), division(b));
+  add("Goal", a.goalSeconds ? clock(a.goalSeconds) : "", b.goalSeconds ? clock(b.goalSeconds) : "");
   return out;
 }
 

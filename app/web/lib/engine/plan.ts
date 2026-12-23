@@ -7,10 +7,11 @@ import { addDays, fitnessSeries, type FitnessDay } from "./pmc";
 import { pickTemplate, WORK_TOTAL, type Focus } from "./templates";
 import type { Pack } from "./course/pacing";
 import { courseShape, type CourseDemands } from "./course/shape";
+import type { HyroxCategory, HyroxDivision } from "./hyrox";
 import { libraryFits, librarySession, type LibraryWorkout } from "./workout-library";
 
 export const RIDE_KINDS = ["roadRace", "criterium", "cyclocross", "mountainBike", "track", "timeTrial", "gravel", "granFondo", "hillClimb"] as const;
-export const RUN_KINDS = ["run5k", "run10k", "halfMarathon", "marathon", "trailRun", "ultra"] as const;
+export const RUN_KINDS = ["run5k", "run10k", "halfMarathon", "marathon", "trailRun", "ultra", "hyrox"] as const;
 export const GOAL_KINDS = [...RIDE_KINDS, ...RUN_KINDS] as const;
 export type GoalKind = (typeof GOAL_KINDS)[number];
 export type RunKind = (typeof RUN_KINDS)[number];
@@ -34,6 +35,7 @@ export const GOAL_KIND_LABELS: Record<GoalKind, string> = {
   marathon: "Marathon",
   trailRun: "Trail race",
   ultra: "Ultramarathon",
+  hyrox: "Hyrox",
 };
 
 /**
@@ -78,6 +80,7 @@ const PATTERN: Record<GoalKind, "steady" | "mixed" | "surgy"> = {
   marathon: "steady",
   trailRun: "mixed",
   ultra: "steady",
+  hyrox: "mixed",
 };
 
 /** What the event form starts with for each kind. */
@@ -97,6 +100,7 @@ export const KIND_DEFAULTS: Record<GoalKind, { minutes: number; intensity: Inten
   marathon: { minutes: 240, intensity: "hard" },
   trailRun: { minutes: 150, intensity: "moderate" },
   ultra: { minutes: 480, intensity: "moderate" },
+  hyrox: { minutes: 90, intensity: "hard" },
 };
 
 /** A: the event the plan peaks for. B: a mini taper around it. C: ridden through as training. */
@@ -120,6 +124,11 @@ export interface Goal {
   pack?: Pack | null;
   /** A finish time the rider is aiming for and the FTP it takes on the course (course/target.ts). */
   timeTarget?: TimeTarget | null;
+  /** Hyrox: the division and category raced, which set the station weights (hyrox.ts). */
+  division?: HyroxDivision | null;
+  category?: HyroxCategory | null;
+  /** A finish time aimed for, seconds, for events timed without a course (Hyrox). */
+  goalSeconds?: number | null;
 }
 
 export interface TimeTarget {

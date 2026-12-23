@@ -37,6 +37,7 @@ import { createClient } from "@/lib/supabase/server";
 import { courseFromFile, courseFromUrl, saveCourse, saveCourseTarget } from "@/lib/course";
 import { PACKS, type Pack } from "@/lib/engine/course/pacing";
 import { parseFinishTime } from "@/lib/engine/course/target";
+import { isHyroxCategory, isHyroxDivision, parseHyroxTime, teamDivision, type HyroxDivision } from "@/lib/engine/hyrox";
 import { experiments } from "@/lib/experiments";
 import { courseSaved } from "./course-actions";
 import type { ActionResult } from "../actions";
@@ -83,7 +84,28 @@ export async function saveGoal(_: ActionResult | null, form: FormData): Promise<
     if (!INTENSITIES.includes(intensity)) throw new Error("Pick how hard the event is");
     const start = String(form.get("start_time") ?? "");
     if (start && !TIME.test(start)) throw new Error("Start time looks like 10:45");
-    const row = { name, event_date: date, priority, kind, duration_minutes: minutes, intensity, start_time: start || null };
+    // Hyrox: division, category and a goal finish time; cleared for any other kind.
+    const hyrox = kind === "hyrox";
+    const division = String(form.get("division") ?? "");
+    const category = String(form.get("category") ?? "");
+    if (hyrox && !isHyroxDivision(division)) throw new Error("Pick the Hyrox division");
+    if (hyrox && !isHyroxCategory(category)) throw new Error("Pick the Hyrox category");
+    if (hyrox && category === "mixed" && !teamDivision(division as HyroxDivision)) throw new Error("Mixed is for Doubles and Relay");
+    const goalText = String(form.get("goal_time") ?? "").trim();
+    const goalSeconds = hyrox && goalText ? parseHyroxTime(goalText) : null;
+    if (hyrox && goalText && goalSeconds === null) throw new Error("Give the goal time like 1:25:00");
+    const row = {
+      name,
+      event_date: date,
+      priority,
+      kind,
+      duration_minutes: goalSeconds ? Math.round(goalSeconds / 60) : minutes,
+      intensity,
+      start_time: start || null,
+      division: hyrox ? division : null,
+      category: hyrox ? category : null,
+      goal_seconds: goalSeconds,
+    };
     // A course file, when one came with the form: read before anything's saved, so a bad file saves nothing.
     const file = form.get("course");
     const link = String(form.get("course_url") ?? "").trim();

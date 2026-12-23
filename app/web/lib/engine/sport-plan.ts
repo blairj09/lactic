@@ -43,6 +43,8 @@ const LONGER_RUNS = ["long-150", "long-120", ...LONG_RUNS];
 export function runsFor(target: GoalKind | null | undefined): { key: string[]; long: string[] } {
   if (target === "run5k" || target === "run10k") return { key: SHORT_RACE_KEY_RUNS, long: LONG_RUNS };
   if (target === "marathon" || target === "trailRun" || target === "ultra") return { key: LONG_RACE_KEY_RUNS, long: LONGER_RUNS };
+  // Hyrox runs are 1 km at threshold-ish pace between stations: threshold and tempo, long runs to 90 minutes.
+  if (target === "hyrox") return { key: SHORT_RACE_KEY_RUNS, long: LONG_RUNS };
   if (target === "halfMarathon") return { key: KEY_RUNS, long: ["long-120", ...LONG_RUNS] };
   return { key: KEY_RUNS, long: LONG_RUNS };
 }
