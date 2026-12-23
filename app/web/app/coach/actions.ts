@@ -70,7 +70,7 @@ type State = Awaited<ReturnType<typeof loadTrainingState>>;
 /** Adds, changes or removes an event. A moved event takes its plan's end with it, and coach changes in its run-in go back to the plan. */
 async function writeEvent(supabase: Supabase, state: State, effect: EventEffect) {
   const g = effect.goal;
-  const row = { name: g.name, event_date: g.date, priority: g.priority, kind: g.kind, duration_minutes: g.minutes ?? null, intensity: g.intensity ?? null, start_time: g.startTime ?? null };
+  const row = { name: g.name, event_date: g.date, priority: g.priority, kind: g.kind, duration_minutes: g.minutes ?? null, intensity: g.intensity ?? null, start_time: g.startTime ?? null, division: g.division ?? null, category: g.category ?? null, goal_seconds: g.goalSeconds ?? null };
   if (effect.action === "remove") {
     const { error } = await supabase.from("training_goals").delete().eq("id", g.id);
     if (error) throw error;

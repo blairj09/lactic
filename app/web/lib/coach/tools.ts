@@ -3,6 +3,7 @@
 // shown to you with an Apply button; the coach can't write anything itself.
 
 import { RUN_LIBRARY } from "@/lib/engine/run-workouts";
+import { HYROX_CATEGORIES, HYROX_DIVISIONS, HYROX_STATIONS, clock, goalSplits, parseHyroxTime, stationLine, type HyroxCategory, type HyroxDivision } from "../engine/hyrox";
 import type { ExtraKind } from "../engine/extras";
 import { ALL_FEATURES, FEATURE_LABELS, type Feature, type Features } from "../features";
 import { ALL_SPORTS, picked, SPORT_LABELS, SPORTS, trainsKind, type Sports } from "../sports";
@@ -18,7 +19,7 @@ import { checkTweaks, FOCUS_LABELS, FOCUSES, templateById, TEMPLATES, type Focus
 import { isWorkoutKey, pickFits, type WorkoutPick } from "../engine/picks";
 import { customKey, customLibraryWorkout, keyOf, libraryKey, librarySession, WORKOUT_LIBRARY, workoutByKey } from "../engine/workout-library";
 import { dayOptions } from "../engine/overrides";
-import { BREAK_KIND_LABELS, BREAK_RIDING_LABELS, SAFETY_RULE_LABELS, SAFETY_RULE_NOTES, describeDay, GOAL_KIND_LABELS, GOAL_KINDS, goalIntensity, goalMinutes, INTENSITIES, PHASE_LABELS, PLAN_GOAL_LABELS, PLAN_GOALS, type Availability, type Break, type GoalKind, type Intensity, type PlanDay, type PlanGoal, type Priority } from "../engine/plan";
+import { BREAK_KIND_LABELS, BREAK_RIDING_LABELS, SAFETY_RULE_LABELS, SAFETY_RULE_NOTES, describeDay, GOAL_KIND_LABELS, GOAL_KINDS, goalIntensity, goalMinutes, INTENSITIES, PHASE_LABELS, PLAN_GOAL_LABELS, PLAN_GOALS, type Availability, type Break, type Goal, type GoalKind, type Intensity, type PlanDay, type PlanGoal, type Priority } from "../engine/plan";
 import { addDays } from "../engine/pmc";
 import { MINIMUM_BASELINE_DAYS } from "../engine/recovery";
 import { MIN_COVERED_MINUTES } from "../engine/exertion";
@@ -206,6 +207,9 @@ export const TOOLS = [
       minutes: { type: "integer", minimum: 10, maximum: 1440, description: "Expected time, riding or running; the kind's usual when not given" },
       intensity: { type: "string", enum: [...INTENSITIES] },
       start_time: { type: "string", description: "Local start, HH:MM" },
+      division: { type: "string", enum: [...HYROX_DIVISIONS], description: "Hyrox only; sets the station weights" },
+      category: { type: "string", enum: [...HYROX_CATEGORIES], description: "Hyrox only; mixed is for doubles and relay" },
+      goal_time: { type: "string", description: "Hyrox only: goal finish time, H:MM:SS" },
       reason,
     },
     ["action", "reason"],
@@ -370,6 +374,9 @@ export function runTool(data: CoachData, name: string, args: Record<string, unkn
           minutes: optionalInt(args.minutes),
           intensity: optionalString(args.intensity) as Intensity | undefined,
           startTime: optionalString(args.start_time),
+          division: optionalString(args.division) as HyroxDivision | undefined,
+          category: optionalString(args.category) as HyroxCategory | undefined,
+          goalSeconds: args.goal_time === undefined ? undefined : args.goal_time === null || args.goal_time === "" ? null : (parseHyroxTime(String(args.goal_time)) ?? -1),
         };
         return propose(data, { kind: "event", action, id: optionalString(args.event_id), event }, args.reason);
       }
@@ -706,7 +713,25 @@ function pastDays(data: CoachData, from: string, to: string) {
 
 function getEvents(data: CoachData) {
   const { today, goals } = data.state;
-  return { events: goals.map((g) => ({ ...g, daysAway: daysBetween(today, g.date), past: g.date < today || undefined })) };
+  return {
+    events: goals.map((g) => ({
+      ...g,
+      daysAway: daysBetween(today, g.date),
+      past: g.date < today || undefined,
+      ...(g.kind === "hyrox" ? hyroxSummary(g) : {}),
+    })),
+  };
+}
+
+/** A Hyrox event's stations at its weights, and the splits its goal time asks for. */
+function hyroxSummary(g: Goal) {
+  const division = g.division ?? "open";
+  const category = g.category ?? "men";
+  const splits = g.goalSeconds ? goalSplits(g.goalSeconds) : null;
+  return {
+    stations: HYROX_STATIONS.map((s, i) => ({ order: i + 1, name: s.name, does: stationLine(s, division, category), goalTime: splits ? clock(splits.stations[i].seconds) : undefined })),
+    goal: splits ? { finish: clock(g.goalSeconds!), perKm: clock(splits.runSeconds), stations: clock(splits.stationSeconds), roxzone: clock(splits.roxzoneSeconds) } : undefined,
+  };
 }
 
 /** Today's exertion so far against its target, and where the session still to ride should land it. */

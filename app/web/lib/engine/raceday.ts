@@ -43,6 +43,7 @@ const STYLE: Record<GoalKind, "full" | "medium" | "spin"> = {
   marathon: "spin",
   trailRun: "spin",
   ultra: "spin",
+  hyrox: "medium",
 };
 
 const band = (ftp: number | null, low: number, high: number): [number, number] | null =>
@@ -71,6 +72,12 @@ function runWarmup(style: "full" | "medium" | "spin"): WarmupStep[] {
 }
 
 export function warmup(kind: GoalKind, ftp: number | null): WarmupStep[] {
+  if (kind === "hyrox")
+    return [
+      { minutes: 8, label: "Easy jog", watts: null },
+      { minutes: 4, label: "Drills, then 5 burpees and 10 light wall balls", watts: null },
+      { minutes: 3, label: "3 × 20 s strides at race pace, walk back", watts: null },
+    ];
   if (isRunKind(kind)) return runWarmup(STYLE[kind]);
   switch (STYLE[kind]) {
     case "full":
