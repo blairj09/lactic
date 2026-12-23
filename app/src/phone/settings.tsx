@@ -15,6 +15,7 @@ import { readNotices, saveNotices, type NoticeSettings } from "./notices";
 import { updateWidget, WIDGET_STATUS, type WidgetStatus } from "./widget";
 import { onLinkState, otherNetwork, resetLink, syncWithComputer, type LinkState } from "./link";
 import { pair, phoneStatus, readable, send, unpair, type PhoneStatus } from "./plugin";
+import { IPHONE_BETA } from "@/lib/coach/app-guide";
 
 interface Device {
   id: string;
@@ -54,8 +55,6 @@ export const quiet = (lastSeen: number | null | undefined) => Boolean(lastSeen &
 /** The computer's first IPv4 address, the one a phone's Wi-Fi address should look like. */
 export const ipv4 = (hosts: string[] | undefined) => hosts?.find((h) => /^\d+\.\d+\.\d+\.\d+$/.test(h)) ?? null;
 
-/** Where to get the iPhone app while it's in beta. */
-const IPHONE_BETA = "https://testflight.apple.com/join/nDjt8pAG";
 
 // --- on the computer -------------------------------------------------------------------------------
 

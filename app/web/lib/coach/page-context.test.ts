@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { coachChat } from "./chat";
 import type { ChatMessage } from "./openrouter";
 import { data } from "./fixture";
-import { describePage } from "./page-context";
+import { describeDevice, describePage, readDevice } from "./page-context";
 
 describe("describePage", () => {
   it("names the page and what it shows", () => {
@@ -27,5 +27,12 @@ describe("describePage", () => {
     const seen: ChatMessage[][] = [];
     await coachChat(async (m) => (seen.push([...m]), { role: "assistant", content: "Looks good." }), data, [{ role: "user", content: "How's this range?" }], "", {}, describePage("/progress"));
     expect(seen[0][0].content).toContain("Progress: fitness, fatigue and form, power curve");
+  });
+
+  it("says which device the athlete is on, and ignores anything else", () => {
+    expect(describeDevice(readDevice("phone"))).toContain("on their phone");
+    expect(describeDevice(readDevice("computer"))).toContain("on their computer");
+    expect(describeDevice(readDevice("toaster"))).toBeNull();
+    expect(describeDevice(readDevice(undefined))).toBeNull();
   });
 });
