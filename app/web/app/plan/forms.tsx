@@ -7,12 +7,14 @@ import {
   BREAK_KINDS,
   BREAK_RIDING,
   BREAK_RIDING_LABELS,
+  defaultGoalKind,
   GOAL_KIND_LABELS,
-  GOAL_KINDS,
   goalIntensity,
+  goalKindGroups,
   goalMinutes,
   INTENSITIES,
   INTENSITY_LABELS,
+  isRunKind,
   KIND_DEFAULTS,
   PHASE_LABELS,
   PLAN_GOAL_LABELS,
@@ -28,6 +30,7 @@ import {
 import { Field, Result, button, fileInput, input } from "@/components/ui";
 import { ExperimentalTag } from "@/components/experimental-tag";
 import { useExperiments } from "@/lib/use-experiments";
+import { useSports } from "@/lib/use-sports";
 import type { ActionResult } from "../actions";
 import PhaseStrip from "./phase-strip";
 import CourseField from "./course-field";
@@ -38,6 +41,22 @@ import { AutoTextarea } from "@/components/auto-textarea";
 import Select from "@/components/select";
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+/** The event kinds as <option>s for a Select, under a heading per sport when there's more than one. */
+export function kindOptions(groups: { label: string; kinds: GoalKind[] }[]) {
+  const options = (kinds: GoalKind[]) =>
+    kinds.map((k) => (
+      <option key={k} value={k}>
+        {GOAL_KIND_LABELS[k]}
+      </option>
+    ));
+  if (groups.length === 1) return options(groups[0].kinds);
+  return groups.map((g) => (
+    <optgroup key={g.label} label={g.label}>
+      {options(g.kinds)}
+    </optgroup>
+  ));
+}
+
 /** Add an event, or edit one when `goal` is given. Picking a kind fills in its typical duration and intensity. */
 export function GoalForm({ today, goal, onDone }: { today: string; goal?: Goal; onDone?: () => void }) {
   const [state, action, pending] = useActionState(async (previous: ActionResult | null, form: FormData) => {
@@ -45,21 +64,26 @@ export function GoalForm({ today, goal, onDone }: { today: string; goal?: Goal; 
     if (result.ok) onDone?.();
     return result;
   }, null);
-  const [kind, setKind] = useState<GoalKind>(goal?.kind ?? "roadRace");
-  const [minutes, setMinutes] = useState(goal ? goalMinutes(goal) : KIND_DEFAULTS.roadRace.minutes);
-  const [intensity, setIntensity] = useState<Intensity>(goal ? goalIntensity(goal) : KIND_DEFAULTS.roadRace.intensity);
+  const trains = useSports();
+  const [kind, setKind] = useState<GoalKind>(() => goal?.kind ?? defaultGoalKind(trains));
+  const [minutes, setMinutes] = useState(() => (goal ? goalMinutes(goal) : KIND_DEFAULTS[defaultGoalKind(trains)].minutes));
+  const [intensity, setIntensity] = useState<Intensity>(() => (goal ? goalIntensity(goal) : KIND_DEFAULTS[defaultGoalKind(trains)].intensity));
+  const groups = goalKindGroups(trains, goal?.kind);
   const pickKind = (k: GoalKind) => {
     setKind(k);
     setMinutes(KIND_DEFAULTS[k].minutes);
     setIntensity(KIND_DEFAULTS[k].intensity);
   };
   const hours = Math.floor(minutes / 60);
-  const courses = useExperiments().course_prep;
+  // Course files, BikeReg search and the pre-race report are for rides.
+  const coursePrep = useExperiments().course_prep;
+  const courses = coursePrep && !isRunKind(kind);
+  const searches = coursePrep && groups.some((g) => g.label === "Cycling");
   const [found, setFound] = useState<{ event: EventHit; course: CourseLink | null } | null>(null);
   const filled = found ? { name: found.event.name, date: found.event.date, startTime: found.event.startTime } : goal ? { name: goal.name, date: goal.date, startTime: goal.startTime ?? null } : null;
   return (
     <div className="space-y-3">
-    {!goal && courses && (
+    {!goal && searches && (
       <EventSearch
         onPick={(event, course) => {
           setFound({ event, course });
@@ -77,11 +101,7 @@ export function GoalForm({ today, goal, onDone }: { today: string; goal?: Goal; 
       </div>
       <div className="flex flex-wrap gap-2">
         <Select name="kind" className={input} value={kind} onChange={(v) => pickKind(v as GoalKind)}>
-          {GOAL_KINDS.map((k) => (
-            <option key={k} value={k}>
-              {GOAL_KIND_LABELS[k]}
-            </option>
-          ))}
+          {kindOptions(groups)}
         </Select>
         <Select name="priority" className={input} defaultValue={goal?.priority ?? "A"}>
           <option value="A">A: peak for it</option>

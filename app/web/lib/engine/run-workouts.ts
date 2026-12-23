@@ -60,6 +60,8 @@ export const RUN_LIBRARY: RunWorkout[] = [
   { id: "easy-60", name: "Easy run", about: "You can talk in full sentences.", blocks: [warm(5), once(at("work", 50, "easy")), cool(5)] },
   { id: "long-75", name: "Long run", about: "Easy all the way. Slow down rather than let heart rate climb.", blocks: [warm(5), once(at("work", 65, "easy")), cool(5)] },
   { id: "long-90", name: "Long run", about: "Easy all the way. Slow down rather than let heart rate climb.", blocks: [warm(5), once(at("work", 80, "easy")), cool(5)] },
+  { id: "long-120", name: "Long run", about: "Easy all the way. Slow down rather than let heart rate climb. Practise race-day fuel.", blocks: [warm(5), once(at("work", 110, "easy")), cool(5)] },
+  { id: "long-150", name: "Long run", about: "Easy all the way. Slow down rather than let heart rate climb. Practise race-day fuel.", blocks: [warm(5), once(at("work", 140, "easy")), cool(5)] },
   {
     id: "strides-35",
     name: "Easy run with strides",

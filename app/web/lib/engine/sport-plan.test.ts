@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildPlan, DEFAULT_AVAILABILITY } from "./plan";
 import { STARTING_LEVELS } from "./library";
-import { LIFT_DAYS, runFor, sportSessions, weekSessions, withoutRides } from "./sport-plan";
+import { LIFT_DAYS, runFor, runsFor, sportSessions, weekSessions, withoutRides } from "./sport-plan";
 import { addDays } from "./pmc";
 
 const today = "2026-12-21";
@@ -70,3 +70,32 @@ describe("plans for athletes who don't ride", () => {
     expect(weekSessions([{ done: true, minutes: 40, stress: 30 }, { done: false, minutes: 50, stress: 20.4 }])).toEqual({ done: 1, planned: 2, hours: 1.5, stress: 50 });
   });
 });
+
+describe("plans toward a running race", () => {
+  const race = (kind: "run5k" | "marathon") =>
+    buildPlan({
+      today,
+      goals: [{ id: "g", name: "Spring race", date: addDays(today, 84), priority: "A", kind }],
+      availability: [0, 60, 45, 60, 0, 180, 60],
+      fitness: 40,
+      fatigue: 40,
+      levels: STARTING_LEVELS,
+    });
+  const runner = { cycling: false, running: true, strength: false };
+
+  it("builds long runs past 90 minutes for a marathon, not a 5K", () => {
+    const longest = (kind: "run5k" | "marathon") => Math.max(...sportSessions(race(kind), runner, today).map((s) => s.minutes));
+    expect(longest("marathon")).toBeGreaterThan(90);
+    expect(longest("run5k")).toBeLessThanOrEqual(90);
+  });
+
+  it("leans a 5K's hard runs to threshold and hills", () => {
+    expect(runsForKey("run5k")).toContain("threshold-45");
+    expect(runsForKey("run5k")).not.toContain("progression-45");
+    expect(runsForKey("marathon")).toContain("progression-45");
+  });
+});
+
+function runsForKey(kind: "run5k" | "marathon") {
+  return runsFor(kind).key;
+}

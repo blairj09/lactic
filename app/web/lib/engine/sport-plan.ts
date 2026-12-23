@@ -6,7 +6,7 @@
 
 import { extraWarning, type ExtraKind } from "./extras";
 import { runById, runSeconds, type RunWorkout } from "./run-workouts";
-import type { DayRole, Plan, PlanDay } from "./plan";
+import type { DayRole, GoalKind, Plan, PlanDay } from "./plan";
 import { fitnessSeries } from "./pmc";
 
 export interface SportsPicked {
@@ -30,8 +30,22 @@ export const LIFT_DAYS = { withRuns: 2, alone: 3 } as const;
 
 /** The harder runs a key day rotates through, a different one each week. */
 const KEY_RUNS = ["progression-45", "tempo-40", "hills-40", "threshold-45"];
+/** For a 5K or 10K: more threshold and hills, the speed those races run at. */
+const SHORT_RACE_KEY_RUNS = ["threshold-45", "hills-40", "tempo-40", "threshold-45"];
+/** For a marathon, trail race or ultra: steady and tempo running, the pace they're held at. */
+const LONG_RACE_KEY_RUNS = ["progression-45", "tempo-40", "progression-45", "hills-40"];
 const EASY_RUNS = ["easy-60", "easy-40", "easy-30", "recovery-20"];
 const LONG_RUNS = ["long-90", "long-75", "easy-60", "easy-40"];
+/** Long runs build past 90 minutes only toward a race that long. */
+const LONGER_RUNS = ["long-150", "long-120", ...LONG_RUNS];
+
+/** The key runs and long runs a plan uses, from the race it builds to (any, for a run race). */
+export function runsFor(target: GoalKind | null | undefined): { key: string[]; long: string[] } {
+  if (target === "run5k" || target === "run10k") return { key: SHORT_RACE_KEY_RUNS, long: LONG_RUNS };
+  if (target === "marathon" || target === "trailRun" || target === "ultra") return { key: LONG_RACE_KEY_RUNS, long: LONGER_RUNS };
+  if (target === "halfMarathon") return { key: KEY_RUNS, long: ["long-120", ...LONG_RUNS] };
+  return { key: KEY_RUNS, long: LONG_RUNS };
+}
 
 const minutesOf = (id: string) => Math.round(runSeconds(runById(id)!) / 60);
 /** The first run in `ids` that fits in `minutes`, else the shortest. */
@@ -46,13 +60,14 @@ function weekIndex(date: string) {
   return Math.floor(Date.parse(`${date}T00:00:00Z`) / (7 * 86_400_000));
 }
 
-/** The run for a day of the plan. */
-export function runFor(role: DayRole, minutes: number, date: string): string {
+/** The run for a day of the plan, toward a race of kind `target` when it has one. */
+export function runFor(role: DayRole, minutes: number, date: string, target?: GoalKind | null): string {
+  const runs = runsFor(target);
   if (role === "key") {
-    const pick = KEY_RUNS[weekIndex(date) % KEY_RUNS.length];
+    const pick = runs.key[weekIndex(date) % runs.key.length];
     return minutesOf(pick) <= minutes + 5 ? pick : fitting(["strides-35", ...EASY_RUNS], minutes);
   }
-  if (role === "long") return fitting(LONG_RUNS, minutes);
+  if (role === "long") return fitting(runs.long, minutes);
   if (role === "openers") return fitting(["strides-35", "easy-30"], minutes);
   return fitting(EASY_RUNS, minutes);
 }
@@ -104,7 +119,7 @@ export function sportSessions(plan: Plan, trains: SportsPicked, from: string): P
       if (d.date < from) continue;
       const minutes = Math.max(20, dayMinutes(d));
       if (trains.running) {
-        const run = runFor(role(d), minutes, d.date);
+        const run = runFor(role(d), minutes, d.date, plan.target?.kind);
         out.push({ date: d.date, kind: "run", minutes: minutesOf(run), run, position: "before" });
         if (liftDays.has(d.date)) out.push({ date: d.date, kind: "strength", minutes: 40, run: null, position: "after" });
       } else if (liftDays.has(d.date)) {

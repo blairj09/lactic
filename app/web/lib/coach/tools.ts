@@ -203,7 +203,7 @@ export const TOOLS = [
       date: date("The event's date"),
       priority: { type: "string", enum: ["A", "B", "C"], description: "A: the plan peaks for it. B: short taper. C: ridden as training" },
       kind: { type: "string", enum: [...GOAL_KINDS] },
-      minutes: { type: "integer", minimum: 10, maximum: 1440, description: "Expected riding time; the kind's usual when not given" },
+      minutes: { type: "integer", minimum: 10, maximum: 1440, description: "Expected time, riding or running; the kind's usual when not given" },
       intensity: { type: "string", enum: [...INTENSITIES] },
       start_time: { type: "string", description: "Local start, HH:MM" },
       reason,

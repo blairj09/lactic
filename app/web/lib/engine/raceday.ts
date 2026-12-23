@@ -2,7 +2,7 @@
 // your FTP and weight. Standard sports-nutrition and warm-up practice, scaled to you; the coach's
 // brief adds the pacing and strategy.
 
-import { goalIntensity, goalMinutes, type Goal, type GoalKind } from "./plan";
+import { goalIntensity, goalMinutes, isRunKind, type Goal, type GoalKind } from "./plan";
 
 export interface WarmupStep {
   minutes: number;
@@ -37,12 +37,41 @@ const STYLE: Record<GoalKind, "full" | "medium" | "spin"> = {
   roadRace: "medium",
   gravel: "spin",
   granFondo: "spin",
+  run5k: "full",
+  run10k: "full",
+  halfMarathon: "medium",
+  marathon: "spin",
+  trailRun: "spin",
+  ultra: "spin",
 };
 
 const band = (ftp: number | null, low: number, high: number): [number, number] | null =>
   ftp ? [Math.round((ftp * low) / 5) * 5, Math.round((ftp * high) / 5) * 5] : null;
 
+/** A runner's warm-up: jogging, drills and strides, by feel (no watts). */
+function runWarmup(style: "full" | "medium" | "spin"): WarmupStep[] {
+  switch (style) {
+    case "full":
+      return [
+        { minutes: 10, label: "Easy jog", watts: null },
+        { minutes: 4, label: "Drills: high knees, skips, leg swings", watts: null },
+        { minutes: 4, label: "4 × 20 s strides at race pace, walk back", watts: null },
+      ];
+    case "medium":
+      return [
+        { minutes: 8, label: "Easy jog", watts: null },
+        { minutes: 3, label: "3 × 20 s strides, walk back", watts: null },
+      ];
+    case "spin":
+      return [
+        { minutes: 5, label: "Brisk walk, then a very easy jog", watts: null },
+        { minutes: 2, label: "2 short pick-ups", watts: null },
+      ];
+  }
+}
+
 export function warmup(kind: GoalKind, ftp: number | null): WarmupStep[] {
+  if (isRunKind(kind)) return runWarmup(STYLE[kind]);
   switch (STYLE[kind]) {
     case "full":
       return [
@@ -72,6 +101,8 @@ export function warmup(kind: GoalKind, ftp: number | null): WarmupStep[] {
 export function carbsPerHour(goal: Goal): number | null {
   const minutes = goalMinutes(goal);
   if (minutes < 75) return null;
+  // Running jostles the gut, so runners take less: 30 g/h, 60 g/h past two and a half hours.
+  if (isRunKind(goal.kind)) return minutes >= 150 ? 60 : 30;
   const hard = goalIntensity(goal) === "hard" || goalIntensity(goal) === "max";
   return minutes >= 150 && hard ? 90 : 60;
 }
@@ -94,6 +125,7 @@ export function raceDay(goal: Goal, ftp: number | null, weightKg: number | null)
   const minutes = goalMinutes(goal);
   const perHour = carbsPerHour(goal);
   const grams = (perKg: number, fallback: string) => (weightKg ? `about ${Math.round((weightKg * perKg) / 10) * 10} g of carbohydrate` : fallback);
+  const run = isRunKind(goal.kind);
   const offroad = goal.kind === "cyclocross" || goal.kind === "gravel" || goal.kind === "mountainBike";
   // Warm-ups finish 10 minutes before the start, leaving time to get to the line.
   const warmupStart = -(warmupMinutes + 10);
@@ -106,16 +138,24 @@ export function raceDay(goal: Goal, ftp: number | null, weightKg: number | null)
       detail:
         goal.kind === "cyclocross"
           ? "A lap or two at easy pace when the course is open: lines, run-ups, where to pass. Set tyre pressure after."
-          : offroad
-            ? "Pin your number, check tyre pressure and bottles."
-            : "Pin your number, check the bike and your bottles.",
+          : run
+            ? "Pin your number, check your shoe laces and where your gels are."
+            : offroad
+              ? "Pin your number, check tyre pressure and bottles."
+              : "Pin your number, check the bike and your bottles.",
     },
     { offset: -60, label: "Snack", detail: `${cap(grams(0.4, "a banana or bar"))} and a few sips of fluid.` },
-    { offset: warmupStart, label: `Warm up, ${warmupMinutes} min`, detail: "On the trainer or rollers if you have them." },
+    { offset: warmupStart, label: `Warm up, ${warmupMinutes} min`, detail: run ? "Near the start, so you aren't standing around after." : "On the trainer or rollers if you have them." },
     {
       offset: -10,
       label: "To the start",
-      detail: minutes < 75 ? "A gel (about 25 g) with water as you roll to the line." : "Last sips; bottles and food in your pockets.",
+      detail: run
+        ? minutes < 75
+          ? "A gel (about 25 g) with water as you walk to the line."
+          : "Last sips; gels where you can reach them."
+        : minutes < 75
+          ? "A gel (about 25 g) with water as you roll to the line."
+          : "Last sips; bottles and food in your pockets.",
     },
     { offset: 0, label: "Start" },
   ];
@@ -123,7 +163,9 @@ export function raceDay(goal: Goal, ftp: number | null, weightKg: number | null)
     timeline.push({
       offset: 20,
       label: "Fuel while racing",
-      detail: `${perHour} g of carbohydrate an hour, about ${Math.round(perHour / 3)} g every 20 minutes, and a bottle an hour (more in heat).`,
+      detail: run
+        ? `${perHour} g of carbohydrate an hour (a gel every ${Math.round((25 / perHour) * 60)} minutes or so) and sips at the aid stations.`
+        : `${perHour} g of carbohydrate an hour, about ${Math.round(perHour / 3)} g every 20 minutes, and a bottle an hour (more in heat).`,
     });
   }
   timeline.push({

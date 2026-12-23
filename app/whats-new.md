@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Event goals now include running races: 5K, 10K, half marathon, marathon, trail race and ultramarathon. Runners see these first; the plan builds toward the race with longer long runs for a marathon and more threshold and hills for a 5K or 10K, and race day gets a runner's warm-up and fuelling.
 - Setup starts by asking what you train: cycling, running, strength or any mix. Lactic then shows only those: no Ride tab or FTP if you don't ride, no runs if you don't run, no lifts if you don't lift. Change it in Settings → Profile → What you train.
 - Holds and carries log what matters: planks, wall sits and dead hangs log a time, with a timer that counts down to last time's hold, and carries and sled pushes log kg × metres. A lift you add yourself can switch between reps, time and distance. Works on Apple Watch too.
 - The overlay now has everything for the ride you're on. At the end of a virtual route it offers End ride, Ride again, Turn around or the new Free ride, which keeps the same ride going on a road whose grade you set (also on the Ride page). Trainer feel changes from the overlay's controls, and after End the overlay asks Save or Discard.

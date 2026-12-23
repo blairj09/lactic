@@ -9,8 +9,14 @@ import type { Pack } from "./course/pacing";
 import { courseShape, type CourseDemands } from "./course/shape";
 import { libraryFits, librarySession, type LibraryWorkout } from "./workout-library";
 
-export const GOAL_KINDS = ["roadRace", "criterium", "cyclocross", "mountainBike", "track", "timeTrial", "gravel", "granFondo", "hillClimb"] as const;
+export const RIDE_KINDS = ["roadRace", "criterium", "cyclocross", "mountainBike", "track", "timeTrial", "gravel", "granFondo", "hillClimb"] as const;
+export const RUN_KINDS = ["run5k", "run10k", "halfMarathon", "marathon", "trailRun", "ultra"] as const;
+export const GOAL_KINDS = [...RIDE_KINDS, ...RUN_KINDS] as const;
 export type GoalKind = (typeof GOAL_KINDS)[number];
+export type RunKind = (typeof RUN_KINDS)[number];
+
+/** Whether an event is a running race (else it's ridden). */
+export const isRunKind = (kind: GoalKind): kind is RunKind => (RUN_KINDS as readonly string[]).includes(kind);
 
 export const GOAL_KIND_LABELS: Record<GoalKind, string> = {
   roadRace: "Road race",
@@ -22,7 +28,27 @@ export const GOAL_KIND_LABELS: Record<GoalKind, string> = {
   gravel: "Gravel race",
   granFondo: "Gran fondo or century",
   hillClimb: "Hill climb",
+  run5k: "5K",
+  run10k: "10K",
+  halfMarathon: "Half marathon",
+  marathon: "Marathon",
+  trailRun: "Trail race",
+  ultra: "Ultramarathon",
 };
+
+/**
+ * The kinds of event to offer, grouped by sport, for an athlete who trains `trains`: runs for runners,
+ * rides for riders, both (riders first) for both, rides for a lifter alone. `keep` stays listed even when
+ * its sport is off, so editing an old event never loses its kind.
+ */
+export function goalKindGroups(trains: { cycling: boolean; running: boolean }, keep?: GoalKind | null): { label: string; kinds: GoalKind[] }[] {
+  const ride = trains.cycling || !trains.running || (!!keep && !isRunKind(keep));
+  const run = trains.running || (!!keep && isRunKind(keep));
+  return [...(ride ? [{ label: "Cycling", kinds: [...RIDE_KINDS] }] : []), ...(run ? [{ label: "Running", kinds: [...RUN_KINDS] }] : [])];
+}
+
+/** The kind a new event starts as: a road race for riders, a half marathon for runners who don't ride. */
+export const defaultGoalKind = (trains: { cycling: boolean; running: boolean }): GoalKind => (!trains.cycling && trains.running ? "halfMarathon" : "roadRace");
 
 /** How hard the event is ridden, overall. */
 export const INTENSITIES = ["easy", "moderate", "hard", "max"] as const;
@@ -46,6 +72,12 @@ const PATTERN: Record<GoalKind, "steady" | "mixed" | "surgy"> = {
   gravel: "mixed",
   granFondo: "steady",
   hillClimb: "steady",
+  run5k: "steady",
+  run10k: "steady",
+  halfMarathon: "steady",
+  marathon: "steady",
+  trailRun: "mixed",
+  ultra: "steady",
 };
 
 /** What the event form starts with for each kind. */
@@ -59,6 +91,12 @@ export const KIND_DEFAULTS: Record<GoalKind, { minutes: number; intensity: Inten
   gravel: { minutes: 300, intensity: "moderate" },
   granFondo: { minutes: 300, intensity: "moderate" },
   hillClimb: { minutes: 25, intensity: "max" },
+  run5k: { minutes: 25, intensity: "max" },
+  run10k: { minutes: 55, intensity: "max" },
+  halfMarathon: { minutes: 120, intensity: "hard" },
+  marathon: { minutes: 240, intensity: "hard" },
+  trailRun: { minutes: 150, intensity: "moderate" },
+  ultra: { minutes: 480, intensity: "moderate" },
 };
 
 /** A: the event the plan peaks for. B: a mini taper around it. C: ridden through as training. */
@@ -71,7 +109,7 @@ export interface Goal {
   date: string;
   priority: Priority;
   kind: GoalKind;
-  /** Expected riding time; the kind's default when not given. */
+  /** Expected time, riding or running; the kind's default when not given. */
   minutes?: number | null;
   intensity?: Intensity | null;
   /** Local start time, "HH:MM", once set. */

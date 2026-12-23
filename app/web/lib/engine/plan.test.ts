@@ -3,7 +3,7 @@ import { checkin } from "./checkin";
 import { localDate } from "./activity";
 import { applyOutcomes, bestPowerAt, seedLevels } from "./levels";
 import { buildSession, openers, STARTING_LEVELS, type Session } from "./library";
-import { buildPlan, eventStress, phaseLengths, specialtyZones, weekStart, type Availability, type Break, type Goal, type PlanFrame } from "./plan";
+import { buildPlan, defaultGoalKind, goalKindGroups, eventStress, phaseLengths, specialtyZones, weekStart, type Availability, type Break, type Goal, type PlanFrame } from "./plan";
 import { workoutDuration } from "./workout";
 
 const availability: Availability = [0, 60, 90, 60, 0, 180, 120];
@@ -446,5 +446,23 @@ describe("localDate", () => {
       expect(localDate(instant, "Asia/Tokyo")).toBe("2026-03-01");
     }
     expect(() => localDate(instant, "Not/AZone")).toThrow();
+  });
+});
+
+describe("event kinds by sport", () => {
+  it("offers runners running races and riders rides", () => {
+    expect(goalKindGroups({ cycling: false, running: true }).map((g) => g.label)).toEqual(["Running"]);
+    expect(goalKindGroups({ cycling: true, running: false }).map((g) => g.label)).toEqual(["Cycling"]);
+    expect(goalKindGroups({ cycling: true, running: true }).map((g) => g.label)).toEqual(["Cycling", "Running"]);
+    expect(goalKindGroups({ cycling: false, running: false }).map((g) => g.label)).toEqual(["Cycling"]);
+  });
+
+  it("keeps an old event's kind when its sport is off", () => {
+    expect(goalKindGroups({ cycling: false, running: true }, "granFondo").map((g) => g.label)).toEqual(["Cycling", "Running"]);
+  });
+
+  it("starts runners on a half marathon", () => {
+    expect(defaultGoalKind({ cycling: false, running: true })).toBe("halfMarathon");
+    expect(defaultGoalKind({ cycling: true, running: true })).toBe("roadRace");
   });
 });
