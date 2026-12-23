@@ -16,6 +16,7 @@ struct LacticWatchApp: App {
   @StateObject private var model = WatchModel.shared
   @StateObject private var ride = RideSession.shared
   @StateObject private var lift = LiftSession.shared
+  @StateObject private var hyrox = HyroxSession.shared
 
   var body: some Scene {
     WindowGroup {
@@ -23,8 +24,10 @@ struct LacticWatchApp: App {
         RideView(session: ride)
       } else if lift.active || lift.summary != nil {
         LiftView(lift: lift)
+      } else if hyrox.active || hyrox.summary != nil {
+        HyroxView(hyrox: hyrox)
       } else {
-        RecoveryView(entry: model.entry, lift: lift)
+        RecoveryView(entry: model.entry, lift: lift, hyrox: hyrox)
       }
     }
   }
@@ -114,7 +117,10 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 
   private func take(_ context: [String: Any]) {
     if let kit = context["lift"] as? String {
-      Task { @MainActor in LiftSession.shared.takeKit(kit) }
+      Task { @MainActor in
+        LiftSession.shared.takeKit(kit)
+        HyroxSession.shared.takeKit(kit)
+      }
     }
     guard let json = context["widget"] as? String, let data = json.data(using: .utf8),
           let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data)
@@ -132,11 +138,16 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 struct RecoveryView: View {
   let entry: Entry
   @ObservedObject var lift: LiftSession
+  @ObservedObject var hyrox: HyroxSession
 
   var body: some View {
     let s = entry.current ? entry.snapshot : nil
     ScrollView {
       VStack(alignment: .leading, spacing: 8) {
+        if hyrox.planned != nil {
+          HyroxStartCard(hyrox: hyrox)
+          Divider()
+        }
         if lift.planned != nil {
           LiftStartCard(lift: lift)
           Divider()
