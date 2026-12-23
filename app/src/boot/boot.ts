@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { createElement } from "react";
 import { applyContrast, readTheme, setTheme, watchAppearance } from "@shared/theme";
 import { setSql } from "~/db/sql";
+import { cachedReads } from "~/db/read-cache";
 import { migrate } from "~/db/migrate";
 import { isDesktop, appInfo, invoke, setOs } from "~/platform/native";
 import { tauriSql } from "~/platform/tauri-sql";
@@ -52,7 +53,8 @@ async function start(root: ReturnType<typeof createRoot>) {
     await migrate(db);
     // Notes each change for a paired iPhone (src-tauri/src/sync.rs).
     if (isDesktop) await invoke("sync_prepare").catch((e) => console.error("sync_prepare", e));
-    setSql(db);
+    // Reads are answered from memory until something writes (db/read-cache.ts).
+    setSql(cachedReads(db));
     // The coach's plugin tools read installed plugins from the database (only ones shared with it).
     installPluginSource();
     // Units and a few ride habits follow the rider to a paired iPhone (settings/shared-prefs.ts).

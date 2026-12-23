@@ -149,7 +149,15 @@ export function targetWattsAt(workout: Workout, elapsed: number, ftp: number): n
 export function plannedStress(workout: Workout): number {
   const seconds = Math.floor(workoutDuration(workout));
   if (seconds < 30) return 0;
-  const samples = Array.from({ length: seconds }, (_, t) => targetAt(workout, t) ?? 0);
+  // The same targets targetAt gives, second by second, walking the segments once instead of from the start each second.
+  const samples = new Array<number>(seconds);
+  let index = 0;
+  let start = 0;
+  const segments = workout.segments;
+  for (let t = 0; t < seconds; t++) {
+    while (index < segments.length && !(t < start + segments[index].duration)) start += segments[index++].duration;
+    samples[t] = index < segments.length ? (segmentTarget(segments[index], t - start) ?? 0) : 0;
+  }
   let sum = 0;
   for (let i = 0; i < 30; i++) sum += samples[i];
   let fourth = (sum / 30) ** 4;

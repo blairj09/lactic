@@ -19,6 +19,15 @@ export function setSql(sql: Sql) {
   current = sql;
 }
 
+/**
+ * A count that changes whenever anything writes to the database (db/read-cache.ts). NaN when it can't be told, which
+ * never equals itself, so nothing is reused on it.
+ */
+export async function dataVersion(): Promise<number> {
+  const version = (current as { version?: () => Promise<number> } | null)?.version;
+  return version ? version().catch(() => NaN) : NaN;
+}
+
 export function sql(): Sql {
   if (!current) throw new Error("The database isn't open yet");
   return current;

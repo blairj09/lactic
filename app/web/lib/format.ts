@@ -8,8 +8,15 @@ export function formatDuration(seconds: number): string {
   return h ? `${h}h${String(m).padStart(2, "0")}` : `${m} min`;
 }
 
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+
 export function formatDay(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric" }).format(date);
+  let format = dayFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric" });
+    dayFormats.set(timeZone, format);
+  }
+  return format.format(date);
 }
 
 export const SOURCE_LABEL: Record<string, string> = {

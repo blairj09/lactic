@@ -146,15 +146,37 @@ export function ftpOn(date: string, history: FtpChange[], fallback: number | nul
 /** One date formatter per time zone: making one costs far more than using it, and every ride's date needs one. */
 const dayFormats = new Map<string, Intl.DateTimeFormat>();
 
+/**
+ * Days already worked out, by time zone and instant. The same rides' days are asked for many times on every load
+ * (once per plan day in some loops), and formatting is slow next to a lookup. Cleared when it gets large.
+ */
+const knownDays = new Map<string, Map<number, string>>();
+const KNOWN_DAYS_MAX = 50_000;
+let knownDayCount = 0;
+
 /** Calendar day (YYYY-MM-DD) of an instant in the given IANA time zone. */
 export function localDate(instant: Date, timeZone: string): string {
+  const ms = instant.getTime();
+  let days = knownDays.get(timeZone);
+  const known = days?.get(ms);
+  if (known !== undefined) return known;
   let format = dayFormats.get(timeZone);
   if (!format) {
     // en-CA formats as YYYY-MM-DD.
     format = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
     dayFormats.set(timeZone, format);
   }
-  return format.format(instant);
+  const day = format.format(instant);
+  // An invalid date throws in format(), so only real instants are kept.
+  if (knownDayCount >= KNOWN_DAYS_MAX) {
+    knownDays.clear();
+    knownDayCount = 0;
+    days = undefined;
+  }
+  if (!days) knownDays.set(timeZone, (days = new Map()));
+  days.set(ms, day);
+  knownDayCount++;
+  return day;
 }
 
 /** Sums each day's training stress, by local calendar day, for the fitness chart. */
