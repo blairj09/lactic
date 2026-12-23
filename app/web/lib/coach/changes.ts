@@ -3,6 +3,7 @@
 // works out the sessions and their effect. Nothing is written until you press Apply, and applying
 // works the change out again from fresh data.
 
+import { HYROX_LIBRARY, hyroxById, hyroxMinutes, type HyroxWorkout } from "../engine/hyrox-workouts";
 import { RUN_LIBRARY, runById, runSeconds, type RunWorkout } from "@/lib/engine/run-workouts";
 import { addDays } from "../engine/pmc";
 import { BREAK_KIND_LABELS, BREAK_KINDS, BREAK_RIDING, BREAK_RIDING_LABELS, buildPlan, describeDay, type Availability, type Break, type Plan, type PlanDay } from "../engine/plan";
@@ -63,7 +64,7 @@ export type ChangeEffect =
   | { kind: "days"; days: { date: string; session: Session | null | "reset" }[]; summary: string }
   | { kind: "settings"; availability: Availability; rampRate: number; summary: string }
   | { kind: "break"; break: Omit<Break, "id">; summary: string }
-  | { kind: "extra"; date: string; extra: ExtraKind; minutes: number; run?: RunWorkout; via: ExtraVia; position: "before" | "after"; summary: string }
+  | { kind: "extra"; date: string; extra: ExtraKind; minutes: number; run?: RunWorkout; hyrox?: HyroxWorkout; via: ExtraVia; position: "before" | "after"; summary: string }
   | { kind: "app"; setting: AppSetting; summary: string }
   | EventEffect
   | PlanEffect;
@@ -246,19 +247,22 @@ function resolveExtra(state: State, change: Extract<PlanChange, { kind: "extra" 
   if (!(EXTRA_KINDS as readonly string[]).includes(change.extra)) throw new Error(`The session should be one of ${EXTRA_KINDS.join(", ")}`);
   const run = change.extra === "run" ? runById(change.run ?? "") : null;
   if (change.extra === "run" && !run) throw new Error(`Pick a run: ${RUN_LIBRARY.map((r) => r.id).join(", ")}`);
-  const minutes = Math.round(run ? runSeconds(run) / 60 : change.minutes);
+  const hyrox = change.extra === "hyrox" ? hyroxById(change.run ?? "") : null;
+  if (change.extra === "hyrox" && !hyrox) throw new Error(`Pick a Hyrox session: ${HYROX_LIBRARY.map((w) => w.id).join(", ")}`);
+  const minutes = Math.round(run ? runSeconds(run) / 60 : hyrox ? hyroxMinutes(hyrox) : change.minutes);
   if (!(minutes >= 5 && minutes <= 240)) throw new Error("Minutes should be 5 to 240");
-  const via: ExtraVia = change.via === "fitness_plus" && !run ? "fitness_plus" : "lactic";
+  const via: ExtraVia = change.via === "fitness_plus" && !run && !hyrox ? "fitness_plus" : "lactic";
   const position = change.position === "before" ? "before" : "after";
   const days = state.plan.weeks.flatMap((w) => w.days).map((d) => ({ date: d.date, role: d.role, priority: d.goal?.priority ?? null }));
   const warning = extraWarning({ date: change.date, kind: change.extra, run }, days);
-  const what = `${via === "fitness_plus" ? "Fitness+ " : ""}${(run?.name ?? EXTRA_LABELS[change.extra]).toLowerCase()} ${minutes} min`;
+  const what = `${via === "fitness_plus" ? "Fitness+ " : ""}${(run?.name ?? hyrox?.name ?? EXTRA_LABELS[change.extra]).toLowerCase()} ${minutes} min`;
   return {
     kind: "extra",
     date: change.date,
     extra: change.extra,
     minutes,
     ...(run ? { run } : {}),
+    ...(hyrox ? { hyrox } : {}),
     via,
     position,
     summary: `${label(change.date)}: add ${what} ${position} the ride${warning ? ` (${EXTRA_WARNINGS[warning]})` : ""}`,

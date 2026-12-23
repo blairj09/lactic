@@ -31,7 +31,7 @@ import { loadRecovery, type RecoveryToday } from "./recovery-data";
 import { features } from "./features";
 import { sports } from "./sports";
 import { syncSportPlan } from "./sport-plan-data";
-import { withoutRides } from "./engine/sport-plan";
+import { hyroxPlan, withoutRides } from "./engine/sport-plan";
 import { loadDaytime } from "./daytime-data";
 import { exertionNormal, type DayExertion, type ExertionNormal } from "./engine/exertion";
 import type { createClient } from "./supabase/server";
@@ -372,9 +372,11 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
   // the days keep their roles and lose their rides. A rider's leftover plan sessions are cleared the same way.
   const trains = sports();
   await outsideHistory(() => syncSportPlan(supabase, athlete.userId, ridePlan, trains, today));
-  const plan = trains.cycling ? ridePlan : withoutRides(ridePlan, trains, yesterday);
+  // A Hyrox build is runs, lifts and Hyrox sessions for riders too, keeping some easy rides.
+  const ridesOnly = trains.cycling && !hyroxPlan(ridePlan);
+  const plan = ridesOnly ? ridePlan : withoutRides(ridePlan, trains, yesterday);
   const baseDays = new Map(basePlan.weeks.flatMap((w) => w.days).map((d) => [d.date, d.session]));
-  const changedDays = (trains.cycling ? plan : ridePlan).weeks
+  const changedDays = (ridesOnly ? plan : ridePlan).weeks
     .flatMap((w) => w.days)
     .filter((d) => d.date >= today && baseDays.has(d.date) && !sameSession(d.session, baseDays.get(d.date)!))
     .map((d) => d.date);

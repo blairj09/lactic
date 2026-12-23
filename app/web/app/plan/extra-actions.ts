@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { recordChange } from "~/history/changes";
 import { loadAthlete } from "@/lib/activities";
 import { effortStress } from "@/lib/engine/all-training";
+import { hyroxById, hyroxMinutes, readHyrox } from "@/lib/engine/hyrox-workouts";
 import { EXTRA_KINDS, EXTRA_LABELS, EXTRA_SPORT, type ExtraKind, type ExtraVia } from "@/lib/engine/extras";
 import { runById, runSeconds } from "@/lib/engine/run-workouts";
 import { localDate } from "@/lib/engine/activity";
@@ -35,9 +36,11 @@ const wholeMinutes = (minutes: number) => {
 export async function addExtra(input: { date: string; kind: ExtraKind; minutes: number; via: ExtraVia; position?: "before" | "after"; run?: string }): Promise<ActionResult> {
   return attempt(async () => {
     if (!DATE.test(input.date)) throw new Error("Pick a day");
-    if (!(EXTRA_KINDS as readonly string[]).includes(input.kind)) throw new Error("Pick a run, strength, core or yoga");
+    if (!(EXTRA_KINDS as readonly string[]).includes(input.kind)) throw new Error("Pick a run, Hyrox, strength, core or yoga");
     const run = input.kind === "run" ? runById(input.run ?? "") : null;
     if (input.kind === "run" && !run) throw new Error("Pick a run");
+    const hyrox = input.kind === "hyrox" ? hyroxById(input.run ?? "") : null;
+    if (input.kind === "hyrox" && !hyrox) throw new Error("Pick a Hyrox session");
     const supabase = await createClient();
     const athlete = await loadAthlete(supabase);
     if (input.date < localDate(new Date(), athlete.timezone)) throw new Error("That day has passed");
@@ -45,13 +48,13 @@ export async function addExtra(input: { date: string; kind: ExtraKind; minutes: 
       user_id: athlete.userId,
       day: input.date,
       kind: input.kind,
-      minutes: run ? Math.round(runSeconds(run) / 60) : wholeMinutes(input.minutes),
+      minutes: run ? Math.round(runSeconds(run) / 60) : hyrox ? hyroxMinutes(hyrox) : wholeMinutes(input.minutes),
       position: input.position === "before" ? "before" : "after",
-      via: input.via === "fitness_plus" && !run ? "fitness_plus" : "lactic",
-      ...(run ? { steps: run } : {}),
+      via: input.via === "fitness_plus" && !run && !hyrox ? "fitness_plus" : "lactic",
+      ...(run ? { steps: run } : hyrox ? { steps: hyrox, effort: hyrox.effort } : {}),
     });
     if (error) throw error;
-    return `Added ${(run?.name ?? EXTRA_LABELS[input.kind]).toLowerCase()}.`;
+    return `Added ${(run?.name ?? hyrox?.name ?? EXTRA_LABELS[input.kind]).toLowerCase()}.`;
   });
 }
 
@@ -80,7 +83,7 @@ export async function logExtra(id: string, minutes: number, effort: number): Pro
     const m = wholeMinutes(minutes);
     const supabase = await createClient();
     const athlete = await loadAthlete(supabase);
-    const { data: extra, error } = await supabase.from("plan_extras").select("day, kind, activity_id").eq("id", id).single();
+    const { data: extra, error } = await supabase.from("plan_extras").select("day, kind, activity_id, steps").eq("id", id).single();
     if (error) throw error;
     if (extra.activity_id) throw new Error("Already logged");
     const kind = extra.kind as ExtraKind;
@@ -94,7 +97,7 @@ export async function logExtra(id: string, minutes: number, effort: number): Pro
         user_id: athlete.userId,
         source: "app",
         sport: EXTRA_SPORT[kind],
-        name: EXTRA_LABELS[kind],
+        name: kind === "hyrox" ? (readHyrox(extra.steps)?.name ?? "Hyrox") : EXTRA_LABELS[kind],
         started_at: startedAt.toISOString(),
         duration_seconds: m * 60,
         training_stress: effortStress(m * 60, e),

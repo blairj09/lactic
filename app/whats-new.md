@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- A plan that builds to a Hyrox trains for it: a compromised run each week (race pace straight off the stations), station work, a half and then a full simulation in the last month, and a short taper. Riders keep some easy rides. Hyrox sessions can be added to any day too, and the coach can suggest them.
 - Hyrox is an event type: pick your division and category and Lactic lists the eight stations at your weights. Add a goal time to see the run pace and station time it takes. The lift list adds the stations it was missing: ski erg, rowing machine, sled pull, burpee broad jumps, sandbag lunges and wall balls.
 - Event goals now include running races: 5K, 10K, half marathon, marathon, trail race and ultramarathon. Runners see these first; the plan builds toward the race with longer long runs for a marathon and more threshold and hills for a 5K or 10K, and race day gets a runner's warm-up and fuelling.
 - Setup starts by asking what you train: cycling, running, strength or any mix. Lactic then shows only those: no Ride tab or FTP if you don't ride, no runs if you don't run, no lifts if you don't lift. Change it in Settings → Profile → What you train.

@@ -4,7 +4,7 @@
 // day, kind and run, so a computer and its phone writing the same session store one row.
 
 import type { Plan } from "./engine/plan";
-import { plannedRun, sportSessions, type PlannedSession, type SportsPicked } from "./engine/sport-plan";
+import { plannedSteps, sportSessions, type PlannedSession, type SportsPicked } from "./engine/sport-plan";
 import type { createClient } from "./supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -32,7 +32,7 @@ async function sync(supabase: Supabase, userId: string, plan: Plan, trains: Spor
   const wanted = sportSessions(plan, trains, today);
   const { data, error } = await supabase.from("plan_extras").select("id, day, kind, minutes, steps, activity_id, planned_by").gte("day", today).in("planned_by", ["plan", "removed"]);
   if (error) throw error;
-  const stored = (data ?? []).map((r) => ({ ...r, run: r.kind === "run" ? ((r.steps as { id?: string } | null)?.id ?? null) : null }));
+  const stored = (data ?? []).map((r) => ({ ...r, run: r.kind === "run" || r.kind === "hyrox" ? ((r.steps as { id?: string } | null)?.id ?? null) : null }));
   const storedKeys = new Set(stored.map((r) => keyOf({ date: r.day, kind: r.kind, run: r.run })));
   const wantedKeys = new Set(wanted.map(keyOf));
   // Tomorrow on, sessions the plan no longer wants go (unless done); today's stay once there.
@@ -45,7 +45,7 @@ async function sync(supabase: Supabase, userId: string, plan: Plan, trains: Spor
   const fresh = wanted.filter((s) => !storedKeys.has(keyOf(s)) && (s.date > today || !todayHas));
   if (!fresh.length) return;
   const rows = await Promise.all(fresh.map(async (s: PlannedSession) => {
-    const run = plannedRun(s);
+    const run = plannedSteps(s);
     return {
       id: await plannedId(s),
       user_id: userId,

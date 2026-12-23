@@ -99,3 +99,40 @@ describe("plans toward a running race", () => {
 function runsForKey(kind: "run5k" | "marathon") {
   return runsFor(kind).key;
 }
+
+describe("a Hyrox build", () => {
+  const race = addDays(today, 7 * 11 + 5);
+  const hplan = buildPlan({
+    today,
+    goals: [{ id: "h", name: "Hyrox", date: race, priority: "A", kind: "hyrox", goalSeconds: 85 * 60 }],
+    availability: DEFAULT_AVAILABILITY,
+    fitness: 40,
+    fatigue: 40,
+    levels: STARTING_LEVELS,
+  });
+  const weekStartOf = (date: string) => hplan.weeks.find((w) => w.days.some((d) => d.date === date))!.start;
+
+  it("puts a Hyrox session in every week and station work until the last two", () => {
+    const s = sportSessions(hplan, { cycling: false, running: true, strength: true }, today);
+    const hyrox = s.filter((x) => x.kind === "hyrox");
+    // Every week with an easy day; race week is openers and the race.
+    const weeks = new Set(hplan.weeks.filter((w) => w.days.some((d) => d.date >= today && d.date < race && d.session && d.role === "easy")).map((w) => w.start));
+    for (const w of weeks) expect(hyrox.some((x) => x.run !== "hyrox-stations" && weekStartOf(x.date) === w)).toBe(true);
+    expect(hyrox.some((x) => x.run === "hyrox-stations")).toBe(true);
+    expect(hyrox.filter((x) => x.run === "hyrox-stations").every((x) => Date.parse(race) - Date.parse(x.date) > 14 * 86_400_000 - 7 * 86_400_000)).toBe(true);
+    expect(hyrox.some((x) => x.run === "hyrox-full-sim")).toBe(true);
+    expect(hyrox.some((x) => x.run === "hyrox-half-sim")).toBe(true);
+    // Never a lift on a Hyrox day.
+    for (const h of hyrox) expect(s.some((x) => x.kind === "strength" && x.date === h.date)).toBe(false);
+  });
+
+  it("plans one for riders too, keeping some easy rides", () => {
+    const rider = { cycling: true, running: false, strength: false };
+    const s = sportSessions(hplan, rider, today);
+    expect(s.some((x) => x.kind === "hyrox")).toBe(true);
+    expect(s.some((x) => x.kind === "run")).toBe(true);
+    const kept = withoutRides(hplan, rider, { fitness: 40, fatigue: 40 }).weeks.flatMap((w) => w.days).filter((d) => d.session);
+    expect(kept.length).toBeGreaterThan(0);
+    for (const d of kept) expect(s.some((x) => x.date === d.date && (x.kind === "run" || x.kind === "hyrox"))).toBe(false);
+  });
+});

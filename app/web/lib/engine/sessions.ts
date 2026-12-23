@@ -42,6 +42,7 @@ const LABELS: Record<string, string> = {
 export function sessionKind(sport: string): Exclude<ExtraKind, "run"> {
   if (sport === "strength") return "strength";
   if (sport === "core") return "core";
+  if (sport === "hyrox") return "hyrox";
   return "yoga";
 }
 

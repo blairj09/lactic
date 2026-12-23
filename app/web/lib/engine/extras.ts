@@ -4,17 +4,18 @@
 
 import { effortStress, sportGroup } from "./all-training";
 import { addDays, fitnessSeries } from "./pmc";
+import { readHyrox, type HyroxWorkout } from "./hyrox-workouts";
 import { readRun, runSeconds, runSteps, runStress, type RunWorkout } from "./run-workouts";
 
-export const EXTRA_KINDS = ["run", "strength", "core", "yoga"] as const;
+export const EXTRA_KINDS = ["run", "strength", "core", "yoga", "hyrox"] as const;
 export type ExtraKind = (typeof EXTRA_KINDS)[number];
-export const EXTRA_LABELS: Record<ExtraKind, string> = { run: "Run", strength: "Strength", core: "Core", yoga: "Yoga" };
+export const EXTRA_LABELS: Record<ExtraKind, string> = { run: "Run", strength: "Strength", core: "Core", yoga: "Yoga", hyrox: "Hyrox" };
 
 /**
  * A typical whole-session effort (1-10) for each kind, used until you rate the session: a gym lift is hard
  * work with rests, core is shorter and steady, yoga is easy on the heart. A run only uses it without a workout.
  */
-export const DEFAULT_EFFORT: Record<ExtraKind, number> = { run: 5, strength: 7, core: 6, yoga: 3 };
+export const DEFAULT_EFFORT: Record<ExtraKind, number> = { run: 5, strength: 7, core: 6, yoga: 3, hyrox: 8 };
 
 export type ExtraVia = "lactic" | "fitness_plus";
 
@@ -32,6 +33,8 @@ export interface PlanExtra {
   note: string;
   /** The run's steps and targets; null for other kinds. */
   run: RunWorkout | null;
+  /** A Hyrox session's runs and stations; null for other kinds. */
+  hyrox: HyroxWorkout | null;
   /** Planned stress, an estimate: from a run's heart rate targets, else effort × time. */
   stress: number;
   /** The activity that did it, once done. */
@@ -54,7 +57,8 @@ export function readExtra(row: {
   if (!(EXTRA_KINDS as readonly string[]).includes(row.kind) || !(row.minutes > 0)) return null;
   const kind = row.kind as ExtraKind;
   const run = kind === "run" ? readRun(row.steps) : null;
-  const effort = row.effort && row.effort >= 1 && row.effort <= 10 ? row.effort : DEFAULT_EFFORT[kind];
+  const hyrox = kind === "hyrox" ? readHyrox(row.steps) : null;
+  const effort = row.effort && row.effort >= 1 && row.effort <= 10 ? row.effort : (hyrox?.effort ?? DEFAULT_EFFORT[kind]);
   return {
     id: row.id,
     date: row.day,
@@ -65,13 +69,14 @@ export function readExtra(row: {
     via: row.via === "fitness_plus" ? "fitness_plus" : "lactic",
     note: row.note ?? "",
     run,
+    hyrox,
     stress: run ? runStress(run) : effortStress(row.minutes * 60, effort),
     activityId: row.activity_id ?? null,
   };
 }
 
 /** The sport an extra is stored as when you log it, which all-training.ts groups. */
-export const EXTRA_SPORT: Record<ExtraKind, string> = { run: "run", strength: "strength", core: "core", yoga: "yoga" };
+export const EXTRA_SPORT: Record<ExtraKind, string> = { run: "run", strength: "strength", core: "core", yoga: "yoga", hyrox: "hyrox" };
 
 /** Whether an activity's sport does an extra of this kind. */
 export function doesKind(sport: string | null | undefined, kind: ExtraKind): boolean {
@@ -79,6 +84,8 @@ export function doesKind(sport: string | null | undefined, kind: ExtraKind): boo
   if (kind === "run") return sportGroup(s || "other") === "run";
   if (kind === "yoga") return s === "yoga" || s === "pilates" || s === "mobility" || s === "flexibility" || s === "mindandbody";
   if (kind === "core") return s === "core" || s === "coretraining";
+  // Watches log a Hyrox session as Hyrox, cross training or HIIT.
+  if (kind === "hyrox") return s === "hyrox" || s === "crosstraining" || s === "hiit" || s === "highintensityintervaltraining" || s === "mixedcardio";
   return sportGroup(s) === "strength" && s !== "core";
 }
 
