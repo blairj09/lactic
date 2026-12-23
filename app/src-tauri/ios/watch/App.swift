@@ -185,7 +185,7 @@ struct RecoveryView: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
         }
-        if lift.planned == nil, lift.kit != nil {
+        if lift.planned == nil, let kit = lift.kit, kit.off != true {
           Divider()
           LiftStartCard(lift: lift)
         }

@@ -1,4 +1,4 @@
-// This week's basics on Health: cardio minutes and strength days against WHO's weekly guideline, and
+// This week's basics on Health: cardio minutes and (for those who train strength) strength days against WHO's weekly guideline, and
 // the last week's sleep against your need. Numbers come from engine/all-training.ts.
 
 import { CARDIO_MINUTES, STRENGTH_DAYS, type WeeklyBasics } from "@/lib/engine/all-training";
@@ -19,15 +19,15 @@ export default function WeeklyBasicsPanel({ basics, sleep }: { basics: WeeklyBas
           target={CARDIO_MINUTES.min / CARDIO_MINUTES.max}
           met={basics.cardioMinutes >= CARDIO_MINUTES.min}
         />
-        <Row
+        {sports().strength && <Row
           label="Strength days"
           note={`${STRENGTH_DAYS} or more a week (WHO)`}
           value={`${basics.strengthDays} of ${STRENGTH_DAYS}`}
           share={basics.strengthDays / STRENGTH_DAYS}
           target={1}
           met={basics.strengthDays >= STRENGTH_DAYS}
-          action={sports().strength ? { href: "/lift", label: "Log a lift" } : undefined}
-        />
+          action={{ href: "/lift", label: "Log a lift" }}
+        />}
         {sleep && sleepShare !== null && (
           <Row
             label="Sleep"

@@ -488,7 +488,9 @@ describe("what the athlete trains", () => {
   const runner = { ...data, sports: { cycling: false, running: true, strength: false } };
   it("tells the coach and keeps other sports' sessions out", () => {
     expect(String(status(runner).trains)).toMatch(/trains running in Lactic, not cycling or strength/);
-    expect(status(data).trains).toBeUndefined();
+    expect(status({ ...data, sports: { cycling: true, running: true, strength: true } }).trains).toBeUndefined();
+    // No saved choice: a rider from before it existed, cycling only.
+    expect(String(status(data).trains)).toMatch(/trains cycling in Lactic, not running or strength/);
     expect(runTool(runner, "propose_extra", { date: "2026-10-31", session: "strength", minutes: 40, reason: "x" }).content).toMatch(/^Error: The athlete doesn't do strength/);
   });
 });

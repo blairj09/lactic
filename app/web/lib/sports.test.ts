@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { ALL_SPORTS, parseSports, picked, trainsKind } from "./sports";
+import { DEFAULT_SPORTS, parseSports, picked, trainsKind } from "./sports";
 
 describe("sports", () => {
-  it("counts a missing choice as everything", () => {
-    expect(parseSports(null)).toEqual(ALL_SPORTS);
+  it("keeps riders with no saved choice on cycling only", () => {
+    expect(parseSports(null)).toEqual({ cycling: true, running: false, strength: false });
+    expect(parseSports(undefined)).toEqual(DEFAULT_SPORTS);
     expect(parseSports({ running: false })).toEqual({ cycling: true, running: false, strength: true });
   });
   it("never leaves the rider with nothing", () => {
-    expect(parseSports({ cycling: false, running: false, strength: false })).toEqual(ALL_SPORTS);
+    expect(parseSports({ cycling: false, running: false, strength: false })).toEqual(DEFAULT_SPORTS);
   });
   it("lists the picked sports in order", () => {
     expect(picked({ cycling: false, running: true, strength: true })).toEqual(["running", "strength"]);
