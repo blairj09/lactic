@@ -13,6 +13,7 @@ import { setNavigator } from "~/shims/next-navigation";
 import { refreshCoachMode, useCoachMode, useMcpOn } from "./coach-mode";
 import { getSetting } from "~/settings/store";
 import { loadFeatures } from "~/settings/features";
+import { loadSports } from "~/settings/sports";
 import { loadLayout } from "@/lib/layout-data";
 import { setCurrentTabs } from "@/lib/layout-tabs";
 import { createClient as createDb } from "~/db/supabase-client";
@@ -93,7 +94,7 @@ function Shell() {
     if (isPhone()) void getSetting<boolean>(SOLO, false).then(setSolo);
     void refreshCoachMode();
     // What the rider tracks and their tab order are read before the first screen, so nothing they turned off flashes up.
-    void Promise.all([loadFeatures(), loadExperiments(), loadLayout(createDb() as never).then((l) => setCurrentTabs(l.tabs))])
+    void Promise.all([loadFeatures(), loadSports(), loadExperiments(), loadLayout(createDb() as never).then((l) => setCurrentTabs(l.tabs))])
       .catch(() => {})
       .then(() => getSetting("onboarding.done", false))
       .then(setOnboarded);
@@ -101,6 +102,8 @@ function Shell() {
       const key = (e as CustomEvent<string>).detail;
       if (key === "onboarding.done") void getSetting("onboarding.done", false).then(setOnboarded);
       if (key === "coach.setup") void refreshCoachMode();
+      // Picked on the paired computer or phone.
+      if (key === "sports") void loadSports();
       // A coach setup or key that arrives from the paired computer or phone turns the built-in coach on or off.
       if (key === "coach.setup" || key === "secrets") void import("~/boot/env").then((m) => m.applyEnv());
       if (key === SOLO && isPhone()) void getSetting<boolean>(SOLO, false).then(setSolo);

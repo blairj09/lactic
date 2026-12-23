@@ -2,6 +2,7 @@
 
 import type { CoachMode } from "~/ai/settings";
 import { ALL_FEATURES, hasHealth, type Features } from "@/lib/features";
+import { ALL_SPORTS, type Sports } from "@/lib/sports";
 
 export interface TourStep {
   id: string;
@@ -104,9 +105,14 @@ export const TOUR_STEPS: TourStep[] = [
 export const FIRST_STOP = 1;
 
 /** The stops for this coach mode and device, without Health when the rider tracks neither recovery nor weight. */
-export const stepsFor = (mode: CoachMode, tracking: Features = ALL_FEATURES, phone = false) =>
+/** The Ride stops are left out for riders who don't cycle. */
+export const stepsFor = (mode: CoachMode, tracking: Features = ALL_FEATURES, phone = false, trains: Sports = ALL_SPORTS) =>
   TOUR_STEPS.filter(
-    (s) => (!s.coach || s.coach.includes(mode)) && (s.id !== "health" || hasHealth(tracking)) && !(phone && s.computerOnly),
+    (s) =>
+      (!s.coach || s.coach.includes(mode)) &&
+      (s.id !== "health" || hasHealth(tracking)) &&
+      !(phone && s.computerOnly) &&
+      (trains.cycling || !s.id.startsWith("ride")),
   ).map((s) =>
     s.id === "health" && !(tracking.recovery && tracking.weight)
       ? { ...s, body: tracking.recovery ? "Sleep, HRV and resting heart rate over time." : "Your weight over time." }

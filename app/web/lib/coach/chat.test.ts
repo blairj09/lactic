@@ -5,7 +5,7 @@ import { coachChat, morningBrief, planWeek, summarize } from "./chat";
 import type { ChatMessage } from "./openrouter";
 import { data, plan, state } from "./fixture";
 import { libraryFits, WORKOUT_LIBRARY } from "../engine/workout-library";
-import { runTool } from "./tools";
+import { runTool, status } from "./tools";
 import { NO_EXPERIMENTS, setCurrentExperiments } from "../experiments";
 
 const call = (name: string, args: unknown, id = name): ChatMessage => ({
@@ -481,5 +481,14 @@ describe("feedback offers", () => {
     let seen: unknown[] = [];
     await morningBrief(async (_m, tools) => ((seen = tools), say("A good day for it.")), data, []);
     expect(offered(seen)).toBe(false);
+  });
+});
+
+describe("what the athlete trains", () => {
+  const runner = { ...data, sports: { cycling: false, running: true, strength: false } };
+  it("tells the coach and keeps other sports' sessions out", () => {
+    expect(String(status(runner).trains)).toMatch(/trains running in Lactic, not cycling or strength/);
+    expect(status(data).trains).toBeUndefined();
+    expect(runTool(runner, "propose_extra", { date: "2026-10-31", session: "strength", minutes: 40, reason: "x" }).content).toMatch(/^Error: The athlete doesn't do strength/);
   });
 });

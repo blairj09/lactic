@@ -15,6 +15,7 @@ import { PageHeader, Panel, Segmented } from "@/components/ui";
 import SportLoadChart from "@/components/sport-load-chart";
 import { weekStart } from "@/lib/engine/plan";
 import { useFeatures } from "@/lib/use-features";
+import { useSports } from "@/lib/use-sports";
 
 const DATE = /^\d{4}-\d\d-\d\d$/;
 
@@ -75,6 +76,8 @@ export default function ProgressView({
   };
 
   const tracking = useFeatures();
+  // Ride counts, power and ride levels are for riders (Settings → What you train).
+  const ride = useSports().cycling;
   const current = summarizeRange(data.rides, range);
   const compared = compare ? summarizeRange(data.rides, compareRange(range, compare)) : null;
   const summaries = compared ? [current, compared] : [current];
@@ -90,7 +93,7 @@ export default function ProgressView({
         title="Progress"
         line={
           <>
-            Fitness and power over time.{" "}
+            {ride ? "Fitness and power over time." : "Fitness over time."}{" "}
             <span className="pointer-coarse:hidden">Drag across a chart to zoom in, double-click to zoom out.</span>
             <span className="hidden pointer-coarse:inline">Touch a chart to read it, double tap to zoom out.</span>
             {tracking.recovery && (
@@ -114,13 +117,13 @@ export default function ProgressView({
         <RangePicker range={range} onChange={pickRange} today={today} earliest={earliest} compare={compare} onCompareChange={setCompare} />
       </div>
 
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {ride && <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {summaries.map((s, i) => (
           <Stat key={i} label={`${labels[i]} · ${formatRange(s.range)}`} value={`${s.rides} ${s.rides === 1 ? "ride" : "rides"}`} detail={hoursMinutes(s.seconds)} />
         ))}
-      </section>
+      </section>}
 
-      {data.missingHistograms > 0 && (
+      {ride && data.missingHistograms > 0 && (
         <p className="text-sm text-warning">
           {data.missingHistograms} ride{data.missingHistograms === 1 ? "" : "s"} {data.missingHistograms === 1 ? "has" : "have"} no power distribution
           yet. Re-import from intervals.icu in <Link href="/settings#connections" className="underline underline-offset-4">Settings</Link> to fill {data.missingHistograms === 1 ? "it" : "them"} in.
@@ -130,7 +133,7 @@ export default function ProgressView({
       <Panel
         title="Fitness, fatigue and form"
         meta={
-          data.rideDays && (
+          data.rideDays && ride && (
             <Segmented
               label="Training counted"
               value={scope}
@@ -158,6 +161,7 @@ export default function ProgressView({
         </Panel>
       )}
 
+      {ride && <>
       <Panel title="Power curve" className="min-w-0">
         <PowerCurveChart series={summaries.map((s, i) => ({ label: labels[i], curve: s.curve }))} />
       </Panel>
@@ -166,13 +170,15 @@ export default function ProgressView({
         <PowerProfile series={summaries.map((s, i) => ({ label: labels[i], curve: s.curve }))} weightKg={data.weightKg} sex={data.sex} />
       </Panel>
 
+      </>}
+
       {fitness}
 
-      {levels}
+      {ride && levels}
 
-      <Panel title="Power distribution" className="min-w-0">
+      {ride && <Panel title="Power distribution" className="min-w-0">
         <PowerDistributionChart series={summaries.map((s, i) => ({ label: labels[i], histogram: s.histogram, zones: s.zones }))} ftp={data.ftp} />
-      </Panel>
+      </Panel>}
     </div>
   );
 }

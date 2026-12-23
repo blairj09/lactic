@@ -8,10 +8,14 @@ import { hrZones, type ZoneRange } from "./zones";
 /** Threshold heart rate usually sits a little higher running than riding, so an unset one is guessed from the cycling one. */
 export const RUN_THRESHOLD_ABOVE_RIDE = 5;
 
-/** The threshold heart rate runs are measured against: the rider's own, else a guess from the cycling one. */
-export function runThresholdHr(athlete: { thresholdHr: number | null; runThresholdHr: number | null }): number | null {
+/** Threshold heart rate sits near 90% of max for most runners (Friel): a start for runners who only know their max. */
+export const RUN_THRESHOLD_OF_MAX = 0.9;
+
+/** The threshold heart rate runs are measured against: the rider's own, else a guess from the cycling one, else from max heart rate. */
+export function runThresholdHr(athlete: { thresholdHr: number | null; runThresholdHr: number | null; maxHr?: number | null }): number | null {
   if (athlete.runThresholdHr) return athlete.runThresholdHr;
-  return athlete.thresholdHr ? athlete.thresholdHr + RUN_THRESHOLD_ABOVE_RIDE : null;
+  if (athlete.thresholdHr) return athlete.thresholdHr + RUN_THRESHOLD_ABOVE_RIDE;
+  return athlete.maxHr ? Math.round(athlete.maxHr * RUN_THRESHOLD_OF_MAX) : null;
 }
 
 /** Running form as the watch measured it, averages over the run. Any may be missing. */

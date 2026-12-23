@@ -173,7 +173,7 @@ export async function setupDemo() {
   rememberDevice("heartRate", grant("sim:hr", "Lactic Sim HR"));
 
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  await saveProfile({ ftp: String(FTP), ftpUnknown: false, weight: "74", units: "metric", maxHr: "188", birthDate: "1988-05-14", sex: "", height: "180", timezone: zone });
+  await saveProfile({ ftp: String(FTP), ftpUnknown: false, weight: "74", units: "metric", maxHr: "188", runThresholdHr: "", birthDate: "1988-05-14", sex: "", height: "180", timezone: zone });
   await seedHistory();
   await saveWeek({ ...defaultWeek(), goal: "ftp" });
   // A steady ramp the default week has time for.

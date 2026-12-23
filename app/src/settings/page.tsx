@@ -31,6 +31,7 @@ import { TakeTour } from "~/tour/take-tour";
 import { FeedbackSetting } from "~/feedback/dialog";
 import { AboutSetting } from "~/updates/check-button";
 import { FeatureSetting } from "~/setup/features";
+import { SportSetting } from "~/setup/sports";
 import { ExperimentsSetting } from "./experiments";
 import { features } from "@/lib/features";
 import { SettingsShell, type SettingBlock } from "./shell";
@@ -66,6 +67,16 @@ export default async function SettingsPage() {
   const pairedFor = (connected: boolean) =>
     connected ? "Connected on your computer. Rides it brings in come across when this iPhone syncs." : "Connect intervals.icu in Lactic on your computer.";
   const blocks: (SettingBlock | false)[] = [
+    {
+      key: "sports",
+      section: "profile",
+      text: "What you train sports cycling running strength lifting yoga core turn off",
+      node: (
+        <Section id="sports" title="What you train" description="Off hides it and stops plans and the coach suggesting it. Your history stays.">
+          <SportSetting />
+        </Section>
+      ),
+    },
     {
       key: "profile",
       section: "profile",
@@ -233,7 +244,7 @@ export default async function SettingsPage() {
       section: "health",
       text: "What you track sleep recovery weight turn off",
       node: (
-        <Section id="tracking" title="What you track" description="Besides rides and your plan. Off hides it; saved data stays.">
+        <Section id="tracking" title="What you track" description="Besides your training and plan. Off hides it; saved data stays.">
           <FeatureSetting />
         </Section>
       ),

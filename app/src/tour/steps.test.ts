@@ -19,4 +19,8 @@ describe("tour stops", () => {
     expect(ids("none", none)).not.toContain("coach");
     expect(ids("external")).toContain("coach-external");
   });
+
+  it("leaves the Ride screen out for riders who don't cycle", () => {
+    expect(ids("builtin", ALL_FEATURES, false, { cycling: false, running: true, strength: true })).toEqual(["hello", "today", "plan", "progress", "health", "coach", "settings"]);
+  });
 });

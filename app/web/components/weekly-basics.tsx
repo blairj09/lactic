@@ -4,6 +4,7 @@
 import { CARDIO_MINUTES, STRENGTH_DAYS, type WeeklyBasics } from "@/lib/engine/all-training";
 import Link from "next/link";
 import { Panel } from "./ui";
+import { sports } from "@/lib/sports";
 
 export default function WeeklyBasicsPanel({ basics, sleep }: { basics: WeeklyBasics; sleep: boolean }) {
   const sleepShare = basics.sleepHours === null ? null : basics.sleepHours / basics.sleepNeedHours;
@@ -25,7 +26,7 @@ export default function WeeklyBasicsPanel({ basics, sleep }: { basics: WeeklyBas
           share={basics.strengthDays / STRENGTH_DAYS}
           target={1}
           met={basics.strengthDays >= STRENGTH_DAYS}
-          action={{ href: "/lift", label: "Log a lift" }}
+          action={sports().strength ? { href: "/lift", label: "Log a lift" } : undefined}
         />
         {sleep && sleepShare !== null && (
           <Row

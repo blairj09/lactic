@@ -15,6 +15,8 @@ import { Result, Segmented, button, input } from "./ui";
 import Select from "./select";
 import RunProfile from "./run-profile";
 import WatchRunNote from "~/phone/watch-run-note";
+import { trainsKind } from "@/lib/sports";
+import { useSports } from "@/lib/use-sports";
 
 const title = (e: Pick<DayExtra, "kind" | "minutes" | "via" | "run">) => e.run ? `${e.run.name} ${e.minutes} min` : `${e.via === "fitness_plus" ? "Fitness+ " : ""}${EXTRA_LABELS[e.kind]} ${e.minutes} min`;
 
@@ -172,7 +174,10 @@ function ExtraCard({ extra, today, runThreshold }: { extra: DayExtra; today: str
 /** The day editor's list of extras with Remove, and the form to add one. */
 export function ExtrasEditor({ date, extras, runThreshold }: { date: string; extras: DayExtra[]; runThreshold: number | null }) {
   const router = useRouter();
-  const [kind, setKind] = useState<ExtraKind>("strength");
+  // Only the kinds of sessions the rider trains (Settings → What you train).
+  const trains = useSports();
+  const kinds = EXTRA_KINDS.filter((k) => trainsKind(trains, k));
+  const [kind, setKind] = useState<ExtraKind>(kinds.includes("strength") ? "strength" : (kinds[0] ?? "strength"));
   const [minutes, setMinutes] = useState(40);
   const [runId, setRunId] = useState("easy-40");
   const selected = kind === "run" ? RUN_LIBRARY.find((r) => r.id === runId) : undefined;
@@ -203,12 +208,13 @@ export function ExtrasEditor({ date, extras, runThreshold }: { date: string; ext
           )}
         </div>
       ))}
+      {kinds.length > 0 && <>
       <div className="flex flex-wrap items-center gap-2">
         <Select aria-label="Session" value={kind} onChange={(v) => {
             setKind(v as ExtraKind);
             setMinutes(v === "core" ? 15 : v === "yoga" ? 20 : 40);
           }} className={`${input} h-8 px-2`}>
-          {EXTRA_KINDS.map((k) => (
+          {kinds.map((k) => (
             <option key={k} value={k}>
               {EXTRA_LABELS[k]}
             </option>
@@ -246,6 +252,7 @@ export function ExtrasEditor({ date, extras, runThreshold }: { date: string; ext
       ) : (
         <p className="text-xs text-muted">Planned at effort {DEFAULT_EFFORT[kind]} of 10. Strength before a key ride or an A race gets a warning.</p>
       )}
+      </>}
       {result && <Result ok={result.ok}>{result.message}</Result>}
     </div>
   );

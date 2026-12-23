@@ -24,7 +24,7 @@ export interface SectionInfo {
 }
 
 export const SECTIONS: SectionInfo[] = [
-  { id: "profile", label: "Profile", line: "Your numbers, body and time zone." },
+  { id: "profile", label: "Profile", line: "What you train, your numbers and time zone." },
   { id: "appearance", label: "Appearance", line: "How Lactic looks and what's where." },
   { id: "devices", label: "Trainer and devices", line: "Pair once and your gear reconnects on its own." },
   { id: "coach", label: "Coach", line: "Built-in, an AI app you already use, or none." },
@@ -47,6 +47,7 @@ const ALIASES: Record<string, SectionId> = {
   layout: "appearance",
   units: "appearance",
   tracking: "health",
+  sports: "profile",
   iphone: "phone",
   computer: "phone",
   strava: "connections",

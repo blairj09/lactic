@@ -120,9 +120,12 @@ function useRemembered() {
 export function GearSetup({
   scale = true,
   power = true,
+  only,
 }: {
   scale?: boolean;
   power?: boolean;
+  /** Just these slots (a runner's heart rate strap). */
+  only?: DeviceKey[];
 }) {
   const nearby = useNearby();
   const mine = useRemembered();
@@ -157,7 +160,8 @@ export function GearSetup({
         {SLOTS.filter(
           (slot) =>
             (scale || slot.key !== "scale") &&
-            (power || slot.key !== "powerMeter"),
+            (power || slot.key !== "powerMeter") &&
+            (!only || only.includes(slot.key)),
         ).map((slot) => {
           const chosen = mine[slot.key];
           const taken = new Set(SLOTS.map((x) => mine[x.key]?.id));
@@ -227,8 +231,8 @@ export function GearSetup({
         })}
       </ul>
       <p className="text-sm text-muted">
-        Skip anything you don&apos;t have. Add it later in Settings or on the
-        Ride screen.
+        Skip anything you don&apos;t have. Add it later in Settings
+        {only ? "" : " or on the Ride screen"}.
       </p>
     </div>
   );

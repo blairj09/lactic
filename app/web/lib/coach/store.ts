@@ -1,6 +1,7 @@
 // Database reads and writes for the coach chat: what the coach can see, and the conversation.
 
 import { features } from "../features";
+import { sports } from "../sports";
 import { loadBodyMeasurements } from "../body-data";
 import { addDays } from "../engine/pmc";
 import { loadPlanDays, loadTrainingState } from "../training";
@@ -48,7 +49,7 @@ export async function loadCoachData(supabase: Supabase): Promise<CoachData> {
     loadMemory(supabase),
     loadPersona(supabase),
   ]);
-  return { state, planDays, recoveryDays, body, memory, persona, units: readUnits(), features: features() };
+  return { state, planDays, recoveryDays, body, memory, persona, units: readUnits(), features: features(), sports: sports() };
 }
 
 async function loadRecoveryDays(supabase: Supabase, since: string): Promise<RecoveryDay[]> {
