@@ -3,7 +3,7 @@
 // rider's field pages and what's up next. Turned sideways it lays out like the desktop overlay.
 // The same screen runs a ride on the phone and the remote for the computer's ride.
 
-import KeepOrDiscard from "./keep-or-discard";
+import { useSettledTap } from "./keep-or-discard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { segmentRoles } from "@/lib/engine/segment-roles";
 import { describeTarget, formatTime } from "@/lib/format";
@@ -206,6 +206,11 @@ function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe,
           <AdjustRow data={data} controls={controls} />
         </div>
       )}
+      {asking(data) && (
+        <div className="flex-none border-t border-line bg-surface px-4 pt-3 pb-[max(var(--safe-bottom,0px),env(safe-area-inset-bottom),12px)]">
+          <SaveButton data={data} controls={controls} className="w-full" />
+        </div>
+      )}
     </>
   );
 }
@@ -262,6 +267,7 @@ function Landscape({ data, controls, pages, at, page, onHide, notice, swipe, onD
               <AdjustRow data={data} controls={controls} compact />
             </>
           )}
+          {asking(data) && <SaveButton data={data} controls={controls} className="ml-auto h-12 w-[clamp(180px,30vw,280px)] flex-none" />}
         </div>
         {!data.ended && !data.finished && <Dots pages={pages} at={at} onDot={onDot} bare />}
         <EndButton data={data} controls={controls} />
@@ -541,20 +547,62 @@ function UpNext({ data }: { data: PlayerData }) {
   );
 }
 
+/** Whether the ride that's over still waits on Save or Discard. */
+const asking = (data: PlayerData) => data.ended && (data.keep === "ask" || data.keep === "saving");
+
+/**
+ * The ride's over: what it came to, and Discard as a quiet link in the middle. Save sits where the
+ * ride controls (and End) were, so a second tap meant for End saves the ride rather than throwing it away.
+ */
 function Ended({ data, controls }: { data: PlayerData; controls: PlayerControls }) {
   const keep = data.keep;
+  const [sure, setSure] = useState(false);
+  const counts = useSettledTap(sure);
+  const { power, tss } = data.totals;
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
       <div className="text-lg font-semibold">Ride ended</div>
-      <div className="num text-muted">{formatTime(data.elapsed)}</div>
-      {(keep === "ask" || keep === "saving") && (
-        <div className="mt-4 w-full max-w-xs">
-          <KeepOrDiscard saving={keep === "saving"} onSave={() => controls.onSave()} onDiscard={() => controls.onDiscard()} stacked />
-        </div>
-      )}
+      <div className="num text-muted">{[formatTime(data.elapsed), power !== null && `${power} W avg`, tss !== null && `Stress ${tss}`].filter(Boolean).join(" · ")}</div>
+      {asking(data) &&
+        (sure ? (
+          <div className="mt-4 w-full max-w-xs space-y-3">
+            <p className="text-[15px]">Discard this ride? It can't be brought back.</p>
+            <div className="flex gap-2">
+              <button type="button" className="inline-flex h-11 flex-1 items-center justify-center rounded-lg border border-control text-[15px] text-ink hover:bg-raised" onClick={() => setSure(false)}>
+                Keep it
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-11 flex-1 items-center justify-center rounded-lg bg-negative text-[15px] font-medium text-on-primary hover:opacity-85"
+                onClick={() => counts() && controls.onDiscard()}
+              >
+                Discard ride
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className="mt-3 px-3 py-2 text-[15px] text-muted underline decoration-rule underline-offset-4 disabled:opacity-40" disabled={keep === "saving"} onClick={() => counts() && setSure(true)}>
+            Discard ride
+          </button>
+        ))}
       {keep === "saved" && <div className="text-muted">Saved</div>}
       {keep === "discarded" && <div className="text-muted">Discarded</div>}
     </div>
+  );
+}
+
+/** Save ride, big, in the ride controls' place. */
+function SaveButton({ data, controls, className = "" }: { data: PlayerData; controls: PlayerControls; className?: string }) {
+  const saving = data.keep === "saving";
+  return (
+    <button
+      type="button"
+      className={`inline-flex h-14 items-center justify-center rounded-xl bg-primary text-lg font-medium text-on-primary transition-opacity hover:opacity-85 disabled:opacity-50 ${className}`}
+      disabled={saving}
+      onClick={() => controls.onSave()}
+    >
+      {saving ? "Saving..." : "Save ride"}
+    </button>
   );
 }
 
