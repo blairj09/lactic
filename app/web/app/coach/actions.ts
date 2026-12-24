@@ -8,6 +8,7 @@ import { addDays } from "@/lib/engine/pmc";
 import { MAX_INSTRUCTIONS, toPersona, type Persona } from "@/lib/coach/persona";
 import { deleteConversation, loadMessage, newConversation, saveProposals } from "@/lib/coach/store";
 import { pushChangedPlan, writeDays } from "@/lib/plan-changes";
+import { swapDayExtras } from "@/lib/day-move";
 import { loadTrainingState } from "@/lib/training";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "../actions";
@@ -55,6 +56,7 @@ export async function applyChange(supabase: Awaited<ReturnType<typeof createClie
     if (error) throw error;
   } else if (effect.kind === "days") {
     await writeDays(supabase, state, effect.days);
+    if (change.kind === "swap") await swapDayExtras(supabase, change.date, change.otherDate);
   } else if (effect.kind === "event") {
     await writeEvent(supabase, state, effect);
   } else if (effect.kind === "plan") {

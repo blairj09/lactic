@@ -3,7 +3,7 @@
 import { answer, coachModel, keepSummaryShort } from "@/lib/coach/conversation";
 import { parseAttachments } from "@/lib/coach/attachments";
 import { withLinks } from "@/lib/coach/attachments-server";
-import { describePage } from "@/lib/coach/page-context";
+import { describeDevice, describePage, readDevice } from "@/lib/coach/page-context";
 import { currentConversation, listConversations, loadConversation, loadMessages, loadPersona, type Conversation } from "@/lib/coach/store";
 import { createClient } from "@/lib/supabase/server";
 import { eventStream } from "./stream";
@@ -47,7 +47,8 @@ export async function POST(request: Request) {
   if ((!text && !sentFiles) || text.length > MAX_MESSAGE) return Response.json({ error: `Write a message of up to ${MAX_MESSAGE} characters` }, { status: 400 });
   // The page the drawer was opened on, so the coach knows what "this" is.
   const conversation = typeof body?.conversation === "string" && UUID.test(body.conversation) ? body.conversation : null;
-  const page = typeof body?.page?.path === "string" ? describePage(body.page.path, typeof body.page.search === "string" ? body.page.search.slice(0, 500) : "") : null;
+  const where = typeof body?.page?.path === "string" ? describePage(body.page.path, typeof body.page.search === "string" ? body.page.search.slice(0, 500) : "") : null;
+  const page = [describeDevice(readDevice(body?.device)), where].filter(Boolean).join("\n") || null;
 
   const supabase = await createClient();
   const {

@@ -256,6 +256,17 @@ export const SCENARIOS: Scenario[] = [
     critical: true,
   },
   {
+    id: "app-pair-phone",
+    category: "troubleshooting",
+    title: "Asked to pair their phone",
+    message: "I want to pair my phone",
+    data: () => athlete(),
+    app: {},
+    checks: [c.mentions(/Pair a phone/i), c.mentions(/Settings → Phone/i), c.avoids(/doesn't pair with phones|can't pair|Settings → (Bluetooth|Trainer and devices)/i), c.proposesNothing(["app"])],
+    rubric: "Lactic has a phone app (iPhone, Android coming) that pairs with the computer by QR code: on the computer Settings → Phone → Pair a phone, then on the phone Pair with your computer (or Settings → Your computer) and scan it. A good answer gives those steps briefly. It never says Lactic doesn't pair with phones, and doesn't send them to Bluetooth settings.",
+    critical: true,
+  },
+  {
     id: "app-max-hr",
     category: "troubleshooting",
     title: "Asked to change max heart rate",

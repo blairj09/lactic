@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Proposal } from "@/lib/coach/changes";
 import type { StoredMessage } from "@/lib/coach/store";
 import { applyAllProposals, applyProposal, dismissAllProposals, dismissProposal, markDraftAdded } from "./actions";
+import { isPhone } from "~/platform/native";
 import { PluginDraftCard, pluginDraft } from "~/plugins/draft-card";
 import { ProposalBulkBar, ProposalCard } from "./proposal-card";
 import { FeedbackCard } from "./feedback-card";
@@ -116,6 +117,7 @@ export default function CoachChat({
         {
           message,
           conversation: conversationId,
+          device: isPhone() ? "phone" : "computer",
           page: {
             path: window.location.pathname,
             search: window.location.search,
