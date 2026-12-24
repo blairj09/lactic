@@ -2,7 +2,8 @@
 // phone and Apple Watch (src/phone/watch-lift.ts, ios/watch/Lift.swift) as JSON, so either can carry
 // on where the other left off: the one changed last wins.
 
-import { DEFAULT_REST_SECONDS, MEASURES, type Measure } from "./engine/lifts";
+import { DEFAULT_REST_SECONDS, MEASURES, measureOf, previousSets, type Measure, type PastLift } from "./engine/lifts";
+import type { LiftRoutine } from "./engine/lift-routines";
 
 export interface DraftSet {
   kg: string;
@@ -39,8 +40,34 @@ export const LIFT_DRAFT_EVENT = "lactic:lift-draft";
 
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
-export function newDraft(planned: { id: string; name: string } | null): LiftDraft {
-  return { id: newId(), startedAt: new Date().toISOString(), name: planned?.name ?? "Strength", extraId: planned?.id ?? null, exercises: [], rest: DEFAULT_REST_SECONDS, restEnds: null, updatedAt: Date.now() };
+/** A new draft; `routine` fills in its lifts, at last time's weights from `history`. */
+export function newDraft(planned: { id: string; name: string } | null, routine?: LiftRoutine | null, history: PastLift[] = []): LiftDraft {
+  return {
+    id: newId(),
+    startedAt: new Date().toISOString(),
+    name: routine?.name ?? planned?.name ?? "Strength",
+    extraId: planned?.id ?? null,
+    exercises: routine ? routineExercises(routine, history) : [],
+    rest: DEFAULT_REST_SECONDS,
+    restEnds: null,
+    updatedAt: Date.now(),
+  };
+}
+
+/** A routine's lifts as draft exercises: its sets and reps, at the weight you last did each set at. */
+export function routineExercises(routine: LiftRoutine, history: PastLift[]): DraftExercise[] {
+  return routine.lifts.map((l) => {
+    const last = previousSets(history, l.name);
+    const measure = l.seconds ? "time" : measureOf(l.name, history);
+    return {
+      name: l.name,
+      ...(measure !== "reps" ? { measure } : {}),
+      sets: Array.from({ length: l.sets }, (_, i) => {
+        const kg = last[Math.min(i, last.length - 1)]?.kg;
+        return { kg: kg ? String(kg) : "", reps: l.reps ? String(l.reps) : "", ...(l.seconds ? { seconds: String(l.seconds) } : {}), done: false };
+      }),
+    };
+  });
 }
 
 /** A draft from storage or the Watch, or null when it isn't one. Older drafts get an id. */

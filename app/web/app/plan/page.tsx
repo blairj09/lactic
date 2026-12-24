@@ -29,6 +29,8 @@ import { customKey, customLibraryWorkout, keyOf, type LibraryWorkout } from "@/l
 import { formatTime } from "../ride/player";
 import EditableEvent from "./event-editor";
 import Workouts from "./workouts";
+import type { PlanSlot } from "@/lib/engine/workout-browse";
+import { loadLiftHistory } from "@/lib/lifts-data";
 import { CHANGE_WINDOW_DAYS } from "@/lib/coach/changes";
 
 export const metadata = { title: "Plan · My Coach" };
@@ -45,8 +47,8 @@ const TABS = [
   { id: "setup", label: "Setup" },
 ] as const;
 
-export default async function PlanPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const asked = (await searchParams).tab;
+export default async function PlanPage({ searchParams }: { searchParams: Promise<{ tab?: string; sport?: string }> }) {
+  const { tab: asked, sport: askedSport } = await searchParams;
   const tab = asked === "setup" || asked === "workouts" ? asked : "calendar";
   const supabase = await createClient();
   const state = await loadTrainingState(supabase);
@@ -57,6 +59,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // The plan forecasts its rides; planned runs, lifts and the like count too.
   const forecast = forecastWithExtras(plan.forecast, extras);
   const coach = Boolean(process.env.OPENROUTER_API_KEY);
+  // Athletes who train more than one sport can pick one to see on the calendar; the rest fade.
+  const sportTabs = SPORT_FOCI.filter((f) => f === "all" || (f === "rides" ? sports().cycling : f === "runs" ? sports().running : sports().strength));
+  const focus: SportFocus = sportTabs.length > 2 && (sportTabs as string[]).includes(askedSport ?? "") ? (askedSport as SportFocus) : "all";
+  const lastLift = tab === "workouts" && sports().strength ? ((await loadLiftHistory(supabase, { since: new Date(Date.now() - 120 * 86_400_000) })).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null) : null;
   const weekHours = athlete.availability.reduce((a, b) => a + b, 0) / 60;
   const current = plan.weeks[0];
   const weeksToGo = plan.target ? plan.weeks.length - 1 : null;
@@ -116,7 +122,18 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       </nav>
 
       {tab === "workouts" ? (
-        <Workouts saved={state.customWorkouts} favorites={state.favorites} ftp={athlete.ftp} days={moveTargets} />
+        <Workouts
+          saved={state.customWorkouts}
+          favorites={state.favorites}
+          ftp={athlete.ftp}
+          days={moveTargets}
+          levels={state.levels}
+          slots={rideSlots(state)}
+          show={{ rides: sports().cycling, runs: sports().running, lifts: sports().strength, hyrox: goals.some((g) => g.kind === "hyrox" && g.date >= today) }}
+          runThreshold={runThresholdHr(athlete)}
+          plannedRuns={extras.flatMap((e) => (e.run && !e.done && e.date >= today && e.date <= addDays(today, 6) ? [{ id: e.run.id, label: shortDay(e.date, today) }] : []))}
+          lastLift={lastLift}
+        />
       ) : tab === "calendar" ? (
       <>
       <StatStrip cols={4} phone={2}>
@@ -178,8 +195,22 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       </Panel>
 
       <section className="space-y-4">
+        {sportTabs.length > 2 && (
+          <nav aria-label="Sport" className="inline-flex gap-0.5 rounded-md bg-raised p-0.5">
+            {sportTabs.map((f) => (
+              <Link
+                key={f}
+                href={f === "all" ? "/plan" : `/plan?sport=${f}`}
+                aria-current={focus === f ? "page" : undefined}
+                className="rounded px-3 py-1 text-sm text-muted transition-colors hover:text-ink aria-[current=page]:bg-active aria-[current=page]:text-ink"
+              >
+                {SPORT_FOCUS_LABELS[f]}
+              </Link>
+            ))}
+          </nav>
+        )}
         {plan.weeks.slice(0, DETAIL_WEEKS).map((week) => (
-          <WeekView key={week.start} week={week} state={state} moveTargets={moveTargets} choices={choices} extras={extras} />
+          <WeekView key={week.start} week={week} state={state} moveTargets={moveTargets} choices={choices} extras={extras} focus={focus} multi={sportTabs.length > 2} />
         ))}
         {plan.weeks.length > DETAIL_WEEKS && (
           <details className="rounded-lg border border-line bg-surface">
@@ -308,6 +339,21 @@ function editableDays(state: TrainingState) {
     .map((d) => ({ date: d.date, label: formatDate(d.date, true) }));
 }
 
+/** "Thu" within the coming week, else "Jan 3": how a workout's tag names the day it fits. */
+function shortDay(date: string, today: string) {
+  const d = new Date(`${date}T12:00:00`);
+  return date <= addDays(today, 6) ? d.toLocaleDateString("en-US", { weekday: "short" }) : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+/** Coming days with a ride the plan built, for tagging workouts that could stand in for one: the next two weeks. */
+function rideSlots(state: TrainingState): PlanSlot[] {
+  const last = addDays(state.today, 13);
+  return state.plan.weeks
+    .flatMap((w) => w.days)
+    .filter((d) => d.date >= state.today && d.date <= last && d.session && (d.role === "key" || d.role === "long" || d.role === "easy"))
+    .map((d) => ({ date: d.date, label: shortDay(d.date, state.today), zone: d.session!.zone, level: d.session!.level, duration: d.session!.duration }));
+}
+
 /** The day popup's own menu groups: your favorites (starter and yours), then My workouts. */
 function workoutChoices(state: TrainingState): WorkoutChoices {
   const label = (w: LibraryWorkout) => `${w.workout.name} (${ZONE_LABELS[w.zone]}, ${formatTime(w.duration)})`;
@@ -326,11 +372,17 @@ function WeekView({
   moveTargets,
   choices,
   extras = [],
+  focus = "all",
+  multi = false,
 }: {
   week: PlanWeek;
   state: TrainingState;
   moveTargets: { date: string; label: string }[];
   choices: WorkoutChoices;
+  /** The sport picked to see; the others fade. */
+  focus?: SportFocus;
+  /** Whether the athlete trains more than one sport: the week line splits by sport. */
+  multi?: boolean;
   /** Lifts, core and yoga beside the rides (engine/extras.ts). */
   extras?: DayExtra[];
 }) {
@@ -353,7 +405,7 @@ function WeekView({
           {sports().cycling ? (
             <>
               {" "}· {(weekSeconds(week) / 3600).toFixed(1)} h · {week.stress} TSS
-              {extraStress > 0 && ` · ${extraLabel(weekExtras)} +${extraStress}`}
+              {multi ? sportsLine(weekExtras) : extraStress > 0 && ` · ${extraLabel(weekExtras)} +${extraStress}`}
             </>
           ) : (
             sessionLine(weekExtras)
@@ -387,6 +439,7 @@ function WeekView({
               extras={dayExtras(extras, day.date)}
               runs={day.date <= state.today ? state.runs.filter((r) => localDate(r.startedAt, tz) === day.date) : []}
               runThreshold={runThreshold}
+              focus={focus}
             />
           );
           if (day.role === "event" && day.goal && !past) {
@@ -477,7 +530,9 @@ function DayCell({
   extras = [],
   runs = [],
   runThreshold,
+  focus = "all",
 }: {
+  focus?: SportFocus;
   day: PlanDay;
   past: boolean;
   today: boolean;
@@ -516,6 +571,7 @@ function DayCell({
       </div>
       <div className="min-w-0 space-y-1">
       {day.break && <div className="text-xs text-muted">{BREAK_KIND_LABELS[day.break.kind]} · {ridingLabel(day.break)}</div>}
+      <div className={focus !== "all" && focus !== "rides" ? "space-y-1 opacity-30" : "space-y-1"}>
       {past ? (
         <>
           {mark && <MarkPill mark={mark} />}
@@ -574,7 +630,8 @@ function DayCell({
           {day.rule && <RuleLine rule={day.rule} />}
         </>
       )}
-      <ExtraLines extras={extras} runThreshold={runThreshold} />
+      </div>
+      <ExtraLines extras={extras} runThreshold={runThreshold} focus={focus} />
       {runs.length > 0 && <DayRides rides={runs} day={day.date} timeZone={timeZone} />}
       {today && rides.length > 0 && (
         <div className="space-y-1 border-t border-rule pt-2">
@@ -600,6 +657,18 @@ function DayRides({ rides, day, timeZone }: { rides: TrainingState["rides"]; day
     </Link>
     );
   });
+}
+
+const SPORT_FOCI = ["all", "rides", "runs", "lifts"] as const;
+type SportFocus = (typeof SPORT_FOCI)[number];
+const SPORT_FOCUS_LABELS: Record<SportFocus, string> = { all: "All", rides: "Rides", runs: "Runs", lifts: "Lifts" };
+
+/** A week's runs and lifts beside its rides, for athletes who train more than one sport: " · runs 2 · lifts 2". */
+function sportsLine(extras: DayExtra[]) {
+  const runs = extras.filter((e) => e.kind === "run" || e.kind === "hyrox");
+  const lifts = extras.filter((e) => e.kind !== "run" && e.kind !== "hyrox");
+  const part = (label: string, list: DayExtra[]) => (list.length ? ` · ${label} ${list.length} (${formatTime(list.reduce((t, e) => t + e.minutes * 60, 0))})` : "");
+  return part("runs", runs) + part("lifts", lifts);
 }
 
 /** A week of runs and lifts for athletes who don't ride: " · 5 sessions · 4.5 h · 231 TSS". */

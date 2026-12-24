@@ -29,13 +29,16 @@ import { endLiftOnWatch, pushDraftToWatch, startLiftOnWatch } from "~/phone/watc
 import { useUnits } from "@/lib/use-units";
 import { liftKgFromText, liftWeightText, weightUnit, type UnitSystem } from "@/lib/units";
 import { finishLift } from "./actions";
+import type { LiftRoutine } from "@/lib/engine/lift-routines";
 
 /** The draft to carry on with, or a new one (`fresh`) when there's none for this planned session. */
-function loadDraft(planned: { id: string; name: string } | null): { draft: Draft; fresh: boolean } {
+function loadDraft(planned: Planned | null, routine: LiftRoutine | null, history: PastLift[]): { draft: Draft; fresh: boolean } {
   const saved = storedDraft();
   if (saved && (!planned || saved.extraId === planned.id)) return { draft: saved, fresh: false };
-  return { draft: newDraft(planned), fresh: true };
+  return { draft: newDraft(planned, planned?.routine ?? routine, history), fresh: true };
 }
+
+type Planned = { id: string; name: string; minutes: number; routine?: LiftRoutine | null };
 
 const clock = (seconds: number) => {
   const s = Math.max(0, Math.round(seconds));
@@ -101,7 +104,7 @@ function WeightInput({ kg, units, label, onKg }: { kg: string; units: UnitSystem
   );
 }
 
-export default function Logger({ history, planned }: { history: PastLift[]; planned: { id: string; name: string; minutes: number } | null }) {
+export default function Logger({ history, planned, routine = null }: { history: PastLift[]; planned: Planned | null; routine?: LiftRoutine | null }) {
   const router = useRouter();
   const units = useUnits();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -118,10 +121,11 @@ export default function Logger({ history, planned }: { history: PastLift[]; plan
   // Set while taking the Watch's draft, so it isn't sent straight back.
   const fromWatch = useRef(false);
   useEffect(() => {
-    const { draft: d, fresh } = loadDraft(planned);
+    const { draft: d, fresh } = loadDraft(planned, routine, history);
     setDraft(d);
     if (fresh) void startLiftOnWatch(d);
-  }, [planned]);
+    // Once per planned session or routine; history only fills the first draft.
+  }, [planned, routine]);
   useEffect(() => {
     if (!draft) return;
     storeDraft(draft);

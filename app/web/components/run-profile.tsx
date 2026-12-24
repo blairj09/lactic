@@ -4,7 +4,8 @@ import { formatTime } from "@/lib/format";
 const KIND = { warmup: "Warm up", work: "Run", rest: "Recover", cooldown: "Cool down" } as const;
 
 /** A run workout as blocks (width is time, height and color are effort), with its parts in words. */
-export default function RunProfile({ run, thresholdHr, height = 48 }: { run: RunWorkout; thresholdHr: number | null; height?: number }) {
+/** `bare` draws the blocks alone, for a row in a list. */
+export default function RunProfile({ run, thresholdHr, height = 48, bare = false }: { run: RunWorkout; thresholdHr: number | null; height?: number; bare?: boolean }) {
   const steps = runSteps(run);
   return (
     <div className="space-y-2">
@@ -13,7 +14,7 @@ export default function RunProfile({ run, thresholdHr, height = 48 }: { run: Run
           <span key={i} className="block min-w-px rounded-xs" style={{ flex: `${s.seconds} 1 0`, height: `${Math.min(100, ((s.effort - 0.4) / 0.65) * 100)}%`, background: `var(--zone-${stepZone(s) + 1})` }} />
         ))}
       </div>
-      <ul className="num space-y-0.5 text-xs text-muted">
+      {!bare && <ul className="num space-y-0.5 text-xs text-muted">
         {run.blocks.map((b, i) => (
           <li key={i}>
             {b.repeat > 1 && `${b.repeat} × `}
@@ -25,7 +26,7 @@ export default function RunProfile({ run, thresholdHr, height = 48 }: { run: Run
               .join(", then ")}
           </li>
         ))}
-      </ul>
+      </ul>}
     </div>
   );
 }

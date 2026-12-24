@@ -2,6 +2,7 @@
 // a ride and then any of these, in order; each counts toward the day's load by effort × time
 // (all-training.ts), a run by its heart rate targets (run-workouts.ts). Pure, so the plan, Today and the coach all read the same thing.
 
+import { readRoutine, type LiftRoutine } from "./lift-routines";
 import { effortStress, sportGroup } from "./all-training";
 import { addDays, fitnessSeries } from "./pmc";
 import { readHyrox, type HyroxWorkout } from "./hyrox-workouts";
@@ -35,6 +36,8 @@ export interface PlanExtra {
   run: RunWorkout | null;
   /** A Hyrox session's runs and stations; null for other kinds. */
   hyrox: HyroxWorkout | null;
+  /** The routine picked for a lift or core session (lift-routines.ts); null when it's open. */
+  routine: LiftRoutine | null;
   /** Planned stress, an estimate: from a run's heart rate targets, else effort × time. */
   stress: number;
   /** The activity that did it, once done. */
@@ -58,6 +61,7 @@ export function readExtra(row: {
   const kind = row.kind as ExtraKind;
   const run = kind === "run" ? readRun(row.steps) : null;
   const hyrox = kind === "hyrox" ? readHyrox(row.steps) : null;
+  const routine = kind === "strength" || kind === "core" ? readRoutine(row.steps) : null;
   const effort = row.effort && row.effort >= 1 && row.effort <= 10 ? row.effort : (hyrox?.effort ?? DEFAULT_EFFORT[kind]);
   return {
     id: row.id,
@@ -70,6 +74,7 @@ export function readExtra(row: {
     note: row.note ?? "",
     run,
     hyrox,
+    routine,
     stress: run ? runStress(run) : effortStress(row.minutes * 60, effort),
     activityId: row.activity_id ?? null,
   };

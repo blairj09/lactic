@@ -51,7 +51,7 @@ export async function deleteCustomWorkout(id: string): Promise<{ ok: boolean; me
   });
 }
 
-const FAVORITE_KEY = /^(library:[a-z0-9-]{1,60}|custom:[0-9a-f-]{36})$/i;
+const FAVORITE_KEY = /^((library|run|lift|hyrox):[a-z0-9-]{1,60}|custom:[0-9a-f-]{36})$/i;
 
 /** Adds a workout to favorites or takes it off. `key` is `library:<id>` or `custom:<id>`. */
 export async function setFavorite(key: string, favorite: boolean): Promise<{ ok: boolean; message: string }> {

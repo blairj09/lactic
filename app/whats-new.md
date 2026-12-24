@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Plan → Workouts has a filter sidebar: pick from the library, favorites or your own, by type, length and level against yours, and sort with workouts that fit a coming day first (tagged "Thu on your plan"). If you also run or lift, switch between Rides, Runs and Lifts there (and Hyrox before a Hyrox); Lifts has eight starter routines to start now or put on a day, with last time's weights filled in. The Plan calendar can show one sport at a time.
 - Faster everywhere: going back to a tab you just looked at is instant when nothing has changed, and screens that load all your rides do it with much less work, which matters most on phones and with years of rides.
 - Before a Hyrox, Today's race readiness adds the goal's run pace and station time, the station you lost most on last time, and your last simulation. On race day, time the race split by split from Today; its page shows your finish against your goal, and the coach can read your splits.
 - Do a Hyrox session step by step on your phone or computer: tap Done after each run and station, see each split against what your goal time asks, then save it with how hard it was. Its page shows every split and where you lost the most time. On Apple Watch, start today's planned session from the Lactic app and tap Done (or double-tap your fingers) after each step; it records heart rate and the splits save on your iPhone.
