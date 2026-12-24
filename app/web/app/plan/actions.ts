@@ -42,6 +42,7 @@ import { experiments } from "@/lib/experiments";
 import { courseSaved } from "./course-actions";
 import type { ActionResult } from "../actions";
 import { recordChange } from "~/history/changes";
+import { swapDayExtras } from "@/lib/day-move";
 
 /** Runs an action as one App history entry (src/history), unless `record` is false. */
 async function attempt(work: () => Promise<string>, record = true): Promise<ActionResult> {
@@ -452,7 +453,7 @@ export async function resetPlanDay(date: string): Promise<ActionResult> {
 
 /**
  * Moves a day's session to another day, and that day's to it (a rest day swaps too, so dropping a
- * workout on a rest day moves the rest). Riding outside moves with the workout.
+ * workout on a rest day moves the rest). Riding outside and the sessions added beside it move with the workout.
  */
 export async function moveDay(from: string, to: string): Promise<ActionResult> {
   return attempt(async () => {
@@ -465,17 +466,7 @@ export async function moveDay(from: string, to: string): Promise<ActionResult> {
       { date: from, session: b.session },
       { date: to, session: a.session },
     ]);
-    await swapOutdoor(supabase, from, to);
+    await swapDayExtras(supabase, from, to);
     return `Moved.${await pushChangedPlan(supabase)}`;
   });
-}
-
-async function swapOutdoor(supabase: Awaited<ReturnType<typeof createClient>>, a: string, b: string) {
-  const { data, error } = await supabase.from("outdoor_rides").select("day, workout").in("day", [a, b]);
-  // Nothing to carry over without the table.
-  if (error || data.length === 0) return;
-  const { error: removed } = await supabase.from("outdoor_rides").delete().in("day", [a, b]);
-  if (removed) throw removed;
-  const { error: added } = await supabase.from("outdoor_rides").insert(data.map((r) => ({ day: r.day === a ? b : a, workout: r.workout })));
-  if (added) throw added;
 }

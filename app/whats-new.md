@@ -7,6 +7,7 @@ Write for riders: what they can now do or what works better, one short line each
 ## Next
 
 - Coach knows the whole app again, phone and Apple Watch included: ask it how to pair your phone, log a lift or ride a virtual route and it walks you through it. When it isn't sure Lactic does something, it says so instead of telling you it can't.
+- Moving a workout to another day (dragging it, Move to, or a coach swap) now brings along the core, yoga, strength or runs you added before or after it, and riding outside.
 - Faster everywhere: going back to a tab you just looked at is instant when nothing has changed, and screens that load all your rides do it with much less work, which matters most on phones and with years of rides.
 - Before a Hyrox, Today's race readiness adds the goal's run pace and station time, the station you lost most on last time, and your last simulation. On race day, time the race split by split from Today; its page shows your finish against your goal, and the coach can read your splits.
 - Do a Hyrox session step by step on your phone or computer: tap Done after each run and station, see each split against what your goal time asks, then save it with how hard it was. Its page shows every split and where you lost the most time. On Apple Watch, start today's planned session from the Lactic app and tap Done (or double-tap your fingers) after each step; it records heart rate and the splits save on your iPhone.
