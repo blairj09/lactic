@@ -194,7 +194,7 @@ describe("app tools", () => {
   it("say when a device isn't paired", async () => {
     const r = JSON.parse((await runSupportTool("reconnect_device", { device: "heartRate" })).content);
     expect(r).toMatchObject({ ok: false });
-    expect(r.message).toContain("Settings → Bluetooth");
+    expect(r.message).toContain("Settings → Trainer and devices");
   });
 });
 

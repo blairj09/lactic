@@ -66,7 +66,7 @@ export interface CoachData {
   units?: UnitSystem;
   /** What the rider tracks besides rides and the plan (Settings); everything when missing. */
   features?: Features;
-  /** What the rider trains (Settings → What you train); all three when missing. */
+  /** What the rider trains (Settings → Profile → What you train); all three when missing. */
   sports?: Sports;
 }
 
@@ -312,7 +312,7 @@ export type ToolResult = { content: string; proposal?: Proposal; memory?: Memory
 export function runTool(data: CoachData, name: string, args: Record<string, unknown>): ToolResult {
   try {
     const needs = FEATURE_TOOLS[name];
-    if (needs && !(data.features ?? ALL_FEATURES)[needs]) throw new Error(`The athlete doesn't track ${FEATURE_LABELS[needs]} in Lactic (Settings → What you track)`);
+    if (needs && !(data.features ?? ALL_FEATURES)[needs]) throw new Error(`The athlete doesn't track ${FEATURE_LABELS[needs]} in Lactic (Settings → Health → What you track)`);
     const out = (value: unknown) => ({ content: JSON.stringify(value) });
     switch (name) {
       case "get_rides":
@@ -404,7 +404,7 @@ export function runTool(data: CoachData, name: string, args: Record<string, unkn
         const str = (v: unknown) => (typeof v === "string" ? v : "");
         const trains = data.sports ?? DEFAULT_SPORTS;
         if (!trainsKind(trains, str(args.session)))
-          throw new Error(`The athlete doesn't do ${str(args.session) === "run" || str(args.session) === "hyrox" ? "running" : "strength, core or yoga"} in Lactic (Settings → What you train)`);
+          throw new Error(`The athlete doesn't do ${str(args.session) === "run" || str(args.session) === "hyrox" ? "running" : "strength, core or yoga"} in Lactic (Settings → Profile → What you train)`);
         return propose(
           data,
           {
@@ -491,11 +491,11 @@ export function status(data: CoachData) {
     units: unitsNote(data),
     ...(notTrained.length
       ? {
-          trains: `The athlete trains ${picked(trains).map((s) => SPORT_LABELS[s].toLowerCase()).join(" and ")} in Lactic, not ${notTrained.map((s) => SPORT_LABELS[s].toLowerCase()).join(" or ")}. Only suggest sessions of what they train; they can add more in Settings → What you train.`,
+          trains: `The athlete trains ${picked(trains).map((s) => SPORT_LABELS[s].toLowerCase()).join(" and ")} in Lactic, not ${notTrained.map((s) => SPORT_LABELS[s].toLowerCase()).join(" or ")}. Only suggest sessions of what they train; they can add more in Settings → Profile → What you train.`,
         }
       : {}),
     ...(off.length
-      ? { notTracked: `The athlete chose not to track ${off.map((f) => FEATURE_LABELS[f]).join(" or ")} in Lactic. Don't mention it, ask for it or wait for it; they can turn it on in Settings → What you track.` }
+      ? { notTracked: `The athlete chose not to track ${off.map((f) => FEATURE_LABELS[f]).join(" or ")} in Lactic. Don't mention it, ask for it or wait for it; they can turn it on in Settings → Health → What you track.` }
       : {}),
     ftp: athlete.ftp,
     weightKg: weight,

@@ -156,7 +156,7 @@ async function bluetoothReport() {
 async function intervalsReport() {
   const connection = await loadConnection(createClient()).catch(() => null);
   const last = syncStatus();
-  if (!connection) return { connected: false, note: "Connect in Settings → intervals.icu with an API key." };
+  if (!connection) return { connected: false, note: "Connect in Settings → Connections → intervals.icu with an API key." };
   return {
     connected: true,
     keySaved: connection.apiKey.startsWith("keychain:") ? Boolean(await secretStatus(connection.apiKey.slice("keychain:".length)).catch(() => null)) : Boolean(connection.apiKey),
@@ -199,10 +199,10 @@ export async function checkApp(area: Area | "all" = "all") {
   for (const a of areas) report[a] = await build[a]().catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
   report.riding = isRiding();
   // Riders choose whether to track recovery and weight; what's off is hidden on purpose, not broken.
-  report.tracking = { ...features(), note: "Off means hidden by the rider's choice (Settings → What you track), not a fault." };
+  report.tracking = { ...features(), note: "Off means hidden by the rider's choice (Settings → Health → What you track), not a fault." };
   // The rider's tab order and Today cards (review U10), since a customized layout changes what they see.
   report.layout = await loadLayout(createClient() as never)
-    .then((l) => ({ ...layoutSummary(l), note: "Hidden tabs and cards were taken off by the rider (Settings → Layout, Customize Today), not missing." }))
+    .then((l) => ({ ...layoutSummary(l), note: "Hidden tabs and cards were taken off by the rider (Settings → Appearance → Layout, Customize Today), not missing." }))
     .catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
   // Bluetooth's own log sits in its report, so it isn't repeated here.
   report.activityLog = (area === "bluetooth" ? [] : recentEvents({ area: area === "all" ? undefined : (area as LogArea), except: "bluetooth", limit: area === "all" ? 40 : 30 })).map(logLine);
@@ -214,7 +214,7 @@ export async function checkApp(area: Area | "all" = "all") {
 async function testConnection(service: string) {
   if (service === "intervals") {
     const connection = await loadConnection(createClient());
-    if (!connection) return { ok: false, message: "intervals.icu isn't connected. Connect it in Settings → intervals.icu." };
+    if (!connection) return { ok: false, message: "intervals.icu isn't connected. Connect it in Settings → Connections → intervals.icu." };
     try {
       const { athleteId } = await testKey(connection.apiKey);
       return { ok: true, message: `intervals.icu accepted the key (athlete ${athleteId}).` };
@@ -239,7 +239,7 @@ async function syncService(service: string) {
 
 async function reconnect(key: DeviceKey) {
   const saved = remembered(key);
-  if (!saved) return { ok: false, message: `No ${GEAR_LABELS[key]} is paired. Pair one in Settings → Bluetooth.` };
+  if (!saved) return { ok: false, message: `No ${GEAR_LABELS[key]} is paired. Pair one in Settings → Trainer and devices.` };
   const live = liveRide();
   if (live && key !== "scale") {
     try {
@@ -250,7 +250,7 @@ async function reconnect(key: DeviceKey) {
     }
   }
   const target = await findRemembered(key);
-  if (!target) return { ok: false, message: `${saved.name} is paired but Lactic can't reach it from here. Pair it again in Settings → Bluetooth.` };
+  if (!target) return { ok: false, message: `${saved.name} is paired but Lactic can't reach it from here. Pair it again in Settings → Trainer and devices.` };
   try {
     await connectGatt(target, { attempts: 2 });
     target.gatt?.disconnect();
