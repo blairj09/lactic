@@ -10,13 +10,14 @@ import type { FieldShown } from "@/lib/ride/fields";
 import { fieldKey } from "@/lib/ride/fields";
 import { stepsTo } from "@/lib/ride/page-switch";
 import { DEFAULT_RIDE_PAGE, pageSlots, type FieldRef, type RidePage } from "@/lib/sdk/layout";
-import { Big, ChangeArrow, FieldChart, FieldGrid, FieldValuesCompact, chartOwnsNumber, PageDots, PluginMark, TONE, hasChart, swipeHandlers, usePageKeys, useWheelSwipe, type Shown, type Tone } from "./field-grid";
+import { ChangeArrow, FieldChart, FieldGrid, FieldValuesCompact, chartOwnsNumber, PageDots, PluginMark, TONE, hasChart, swipeHandlers, usePageKeys, useWheelSwipe, type Shown, type Tone } from "./field-grid";
 import type { FieldLook, FieldValue, RideChart } from "@/lib/sdk/plugin-fields";
 import { zoneStyle } from "./blocks";
 import WorkoutChart, { type TracePoint } from "./workout-chart";
 import { PartsLine } from "./route-card";
 import { feelLabel } from "./route-bike";
 import ClimbView from "./climb-view";
+import { useSettledTap } from "./keep-or-discard";
 
 const OverlayRouteMap = lazy(() => import("./overlay-route-map"));
 
@@ -1524,13 +1525,17 @@ function MiniRouteEnd({ data, controls }: { data: PlayerData; controls: PlayerCo
   );
 }
 
-/** The overlay's middle after End: Save or Discard (a second tap), so the ride's kept or not without going back to Lactic. */
+/**
+ * The overlay's middle after End: Save or Discard (a second tap), so the ride's kept or not without going back to Lactic.
+ * Save sits where End was (Paused's right-hand button) and Discard ignores taps for a moment, so a stray second tap on End can't throw the ride away.
+ */
 function MiniKeep({ data, controls }: { data: PlayerData; controls: PlayerControls }) {
   const h = `${MINI_H} end-wide:h-[clamp(28px,34vh,72px)]`;
   const text = `${MINI_TEXT} end-wide:text-[clamp(13px,11vh,26px)]`;
   const base = `inline-flex ${h} flex-1 items-center justify-center whitespace-nowrap rounded-md px-[0.8em] ${text} font-medium transition-colors disabled:opacity-40`;
   const saving = data.keep === "saving";
   const [confirm, setConfirm] = useState(false);
+  const counts = useSettledTap(confirm);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const win = ref.current?.ownerDocument.defaultView;
@@ -1548,16 +1553,16 @@ function MiniKeep({ data, controls }: { data: PlayerData; controls: PlayerContro
         </div>
       </div>
       <div className="flex gap-1.5 end-wide:shrink-0 end-wide:basis-[60%]">
-        <button className={`${base} bg-primary text-on-primary hover:opacity-85`} disabled={saving} onClick={() => controls.onSave()}>
-          {saving ? "Saving…" : "Save"}
-        </button>
         <button
           className={`${base} ${confirm ? "bg-negative text-on-primary hover:opacity-85" : "bg-raised text-ink hover:bg-active"}`}
           disabled={saving}
-          onClick={() => (confirm ? controls.onDiscard() : setConfirm(true))}
+          onClick={() => counts() && (confirm ? controls.onDiscard() : setConfirm(true))}
           title="Throw this ride away"
         >
           {confirm ? "Tap to discard" : "Discard"}
+        </button>
+        <button className={`${base} bg-primary text-on-primary hover:opacity-85`} disabled={saving} onClick={() => controls.onSave()}>
+          {saving ? "Saving…" : "Save"}
         </button>
       </div>
     </div>
