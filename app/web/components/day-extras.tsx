@@ -20,19 +20,23 @@ import WatchRunNote from "~/phone/watch-run-note";
 import { trainsKind } from "@/lib/sports";
 import { useSports } from "@/lib/use-sports";
 
-const title = (e: Pick<DayExtra, "kind" | "minutes" | "via" | "run" | "hyrox">) => e.run ? `${e.run.name} ${e.minutes} min` : e.hyrox ? `${e.hyrox.name} ${e.minutes} min` : `${e.via === "fitness_plus" ? "Fitness+ " : ""}${EXTRA_LABELS[e.kind]} ${e.minutes} min`;
+const title = (e: Pick<DayExtra, "kind" | "minutes" | "via" | "run" | "hyrox" | "routine">) => e.run ? `${e.run.name} ${e.minutes} min` : e.hyrox ? `${e.hyrox.name} ${e.minutes} min` : e.routine ? `${e.routine.name} ${e.minutes} min` : `${e.via === "fitness_plus" ? "Fitness+ " : ""}${EXTRA_LABELS[e.kind]} ${e.minutes} min`;
 
 /** The Fitness app on an iPhone; elsewhere there's nothing to open. */
 const FITNESS_URL = "fitnessapp://";
 const onIphone = () => typeof navigator !== "undefined" && /iPhone|iPad/.test(navigator.userAgent);
 
 /** A Plan day's extras, one line each under its ride. */
-export function ExtraLines({ extras, runThreshold }: { extras: DayExtra[]; runThreshold: number | null }) {
+export function ExtraLines({ extras, runThreshold, focus = "all" }: { extras: DayExtra[]; runThreshold: number | null; focus?: "all" | "rides" | "runs" | "lifts" }) {
   const ride = useSports().cycling;
   if (!extras.length) return null;
+  // With one sport picked on the Plan calendar, the others fade.
+  const faded = (e: DayExtra) => focus !== "all" && focus !== (e.kind === "run" || e.kind === "hyrox" ? "runs" : "lifts");
   return (
     <div className="space-y-0.5 text-xs">
-      {extras.map((e) => e.kind === "run" ? (
+      {extras.map((e) => (
+        <div key={e.id} className={faded(e) ? "opacity-30" : undefined}>
+          {e.kind === "run" ? (
         <div key={e.id} className="rounded-md bg-pill-positive px-2 py-1.5" title={e.warning ? EXTRA_WARNINGS[e.warning] : undefined}>
           <div className="font-medium">
             {e.run?.name ?? "Run"}
@@ -57,6 +61,8 @@ export function ExtraLines({ extras, runThreshold }: { extras: DayExtra[]; runTh
           {ride && <span className="text-faint">{e.position === "before" ? "first " : "then "}</span>}
           <span className="font-medium">{title(e)}</span>
           {e.warning && <span className="text-warning"> · !</span>}
+        </div>
+      )}
         </div>
       ))}
     </div>

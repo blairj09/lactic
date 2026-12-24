@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Plan → Workouts has a filter sidebar: pick from the library, favorites or your own, by type, length and level against yours, and sort with workouts that fit a coming day first (tagged "Thu on your plan"). If you also run or lift, switch between Rides, Runs and Lifts there (and Hyrox before a Hyrox); Lifts has eight starter routines to start now or put on a day, with last time's weights filled in. The Plan calendar can show one sport at a time.
 - Coach knows the whole app again, phone and Apple Watch included: ask it how to pair your phone, log a lift or ride a virtual route and it walks you through it. When it isn't sure Lactic does something, it says so instead of telling you it can't.
 - Moving a workout to another day (dragging it, Move to, or a coach swap) now brings along the core, yoga, strength or runs you added before or after it, and riding outside.
 - Faster everywhere: going back to a tab you just looked at is instant when nothing has changed, and screens that load all your rides do it with much less work, which matters most on phones and with years of rides.

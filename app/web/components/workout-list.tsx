@@ -15,10 +15,16 @@ export function WorkoutRow({
   current = false,
   onOpen,
   actions,
+  tag,
+  shape,
 }: {
   name: string;
   line: string;
-  workout: Workout;
+  /** A ride's; other sessions pass their own `shape`. */
+  workout?: Workout;
+  /** A short note beside the name ("Thu on your plan"). */
+  tag?: string | null;
+  shape?: React.ReactNode;
   /** The one loaded or picked, in bold. */
   current?: boolean;
   onOpen: () => void;
@@ -28,13 +34,16 @@ export function WorkoutRow({
     <li className="py-2.5">
       <div className="flex items-center gap-3">
         <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
-          <span className={`block truncate text-[15px] ${current ? "font-medium" : ""}`}>{name}</span>
+          <span className={`block truncate text-[15px] ${current ? "font-medium" : ""}`}>
+            {name}
+            {tag && <span className="ml-2 rounded bg-accent-soft px-1.5 py-0.5 align-[2px] text-[11px] font-medium text-accent">{tag}</span>}
+          </span>
           <span className="num block text-sm text-muted">{line}</span>
         </button>
         {actions && <span className="flex shrink-0 items-center gap-2">{actions}</span>}
       </div>
       <button type="button" onClick={onOpen} className="mt-2 block w-full" aria-label={`Open ${name}`} tabIndex={-1}>
-        <WorkoutProfile workout={workout} height={28} fit />
+        {shape ?? (workout && <WorkoutProfile workout={workout} height={28} fit />)}
       </button>
     </li>
   );
@@ -52,10 +61,13 @@ export function WorkoutSheet({
   ftp,
   onClose,
   children,
+  body,
 }: {
   name: string;
   line: string;
-  workout: Workout;
+  /** A ride's, drawn big; other sessions pass their own `body`. */
+  workout?: Workout;
+  body?: React.ReactNode;
   description?: string;
   ftp?: number | null;
   onClose: () => void;
@@ -106,7 +118,7 @@ export function WorkoutSheet({
         {description && <p className="text-[15px]">{description}</p>}
         <div className="flex flex-wrap items-center gap-2">{children}</div>
         {/* Last, with room below for the details a tap opens. */}
-        <WorkoutProfile workout={workout} height={96} details ftp={ftp} className="!mt-6 mb-28" />
+        {workout ? <WorkoutProfile workout={workout} height={96} details ftp={ftp} className="!mt-6 mb-28" /> : body}
       </div>
     </div>
   );

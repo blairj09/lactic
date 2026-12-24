@@ -10,6 +10,7 @@ import { effortStress } from "@/lib/engine/all-training";
 import { hyroxById, hyroxMinutes, readHyrox } from "@/lib/engine/hyrox-workouts";
 import { EXTRA_KINDS, EXTRA_LABELS, EXTRA_SPORT, type ExtraKind, type ExtraVia } from "@/lib/engine/extras";
 import { runById, runSeconds } from "@/lib/engine/run-workouts";
+import { readRoutine, routineById, type LiftRoutine } from "@/lib/engine/lift-routines";
 import { localDate } from "@/lib/engine/activity";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "../actions";
@@ -33,7 +34,7 @@ const wholeMinutes = (minutes: number) => {
 };
 
 /** Adds a run (`run` is its id in the run library), lift, core or yoga session to a day, before or after its ride. */
-export async function addExtra(input: { date: string; kind: ExtraKind; minutes: number; via: ExtraVia; position?: "before" | "after"; run?: string }): Promise<ActionResult> {
+export async function addExtra(input: { date: string; kind: ExtraKind; minutes: number; via: ExtraVia; position?: "before" | "after"; run?: string; routine?: string | LiftRoutine }): Promise<ActionResult> {
   return attempt(async () => {
     if (!DATE.test(input.date)) throw new Error("Pick a day");
     if (!(EXTRA_KINDS as readonly string[]).includes(input.kind)) throw new Error("Pick a run, Hyrox, strength, core or yoga");
@@ -41,6 +42,8 @@ export async function addExtra(input: { date: string; kind: ExtraKind; minutes: 
     if (input.kind === "run" && !run) throw new Error("Pick a run");
     const hyrox = input.kind === "hyrox" ? hyroxById(input.run ?? "") : null;
     if (input.kind === "hyrox" && !hyrox) throw new Error("Pick a Hyrox session");
+    const routine = input.routine && (input.kind === "strength" || input.kind === "core") ? (typeof input.routine === "string" ? routineById(input.routine) : readRoutine(input.routine)) : null;
+    if (input.routine && !routine) throw new Error("Pick a routine");
     const supabase = await createClient();
     const athlete = await loadAthlete(supabase);
     if (input.date < localDate(new Date(), athlete.timezone)) throw new Error("That day has passed");
@@ -48,13 +51,13 @@ export async function addExtra(input: { date: string; kind: ExtraKind; minutes: 
       user_id: athlete.userId,
       day: input.date,
       kind: input.kind,
-      minutes: run ? Math.round(runSeconds(run) / 60) : hyrox ? hyroxMinutes(hyrox) : wholeMinutes(input.minutes),
+      minutes: run ? Math.round(runSeconds(run) / 60) : hyrox ? hyroxMinutes(hyrox) : routine ? routine.minutes : wholeMinutes(input.minutes),
       position: input.position === "before" ? "before" : "after",
-      via: input.via === "fitness_plus" && !run && !hyrox ? "fitness_plus" : "lactic",
-      ...(run ? { steps: run } : hyrox ? { steps: hyrox, effort: hyrox.effort } : {}),
+      via: input.via === "fitness_plus" && !run && !hyrox && !routine ? "fitness_plus" : "lactic",
+      ...(run ? { steps: run } : hyrox ? { steps: hyrox, effort: hyrox.effort } : routine ? { steps: routine } : {}),
     });
     if (error) throw error;
-    return `Added ${(run?.name ?? hyrox?.name ?? EXTRA_LABELS[input.kind]).toLowerCase()}.`;
+    return `Added ${run || hyrox ? (run?.name ?? hyrox!.name).toLowerCase() : (routine?.name ?? EXTRA_LABELS[input.kind].toLowerCase())}.`;
   });
 }
 
