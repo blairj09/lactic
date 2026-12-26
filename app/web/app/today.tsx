@@ -72,6 +72,8 @@ import { HistoryImporting, HistoryOffer } from "./history-offer";
 import { BringRidesButton } from "~/setup/bring-rides";
 import { firstRideDay } from "@/lib/first-ride";
 import ThisWeek from "./this-week";
+import PlanAdjusted from "./plan-adjusted";
+import type { AdaptSuggestion } from "@/lib/engine/recorded-adapt";
 import type { RaceFollowUp } from "@/lib/engine/race/followup";
 import type { RecoverySourceInfo } from "@/lib/recovery-source";
 import { ExertionBar, RecoverySummary } from "./last-night";
@@ -102,6 +104,7 @@ export default function TodayView({
   todayStream = null,
   intervalsConnected = false,
   raceFollowUp = null,
+  adjust = null,
   layout = DEFAULT_LAYOUT,
   customize = false,
   history = null,
@@ -139,6 +142,8 @@ export default function TodayView({
   intervalsConnected?: boolean;
   /** A recent event's race, for a race report (race reports on). */
   raceFollowUp?: (RaceFollowUp & { rideName: string | null }) | null;
+  /** Today's offer to swap the key ride after a hard recorded workout (recorded-adapt.ts). */
+  adjust?: AdaptSuggestion | null;
   /** The rider's layout (web/lib/sdk/layout.ts); the default draws Today as it always was. */
   layout?: Layout;
   /** Customize Today: the cards as tiles to move, size and remove (customize-today.tsx). */
@@ -390,6 +395,8 @@ export default function TodayView({
       {history?.offer && <HistoryOffer />}
 
       {raceFollowUp && <RaceReportPrompt followUp={raceFollowUp} />}
+
+      {adjust && <PlanAdjusted suggestion={adjust} />}
 
       {athlete.ftp && sports().cycling && (
         <FtpBanner

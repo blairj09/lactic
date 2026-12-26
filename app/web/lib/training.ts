@@ -1,6 +1,7 @@
 // Everything the plan, the check-in and the coach read, loaded once per request: rides, fitness,
 // recovery, goals, levels and the plan computed from them.
 
+import { sportGroup } from "./engine/all-training";
 import { loadCourseSummaries, loadCourseTrack } from "./course";
 import { courseProfile } from "./engine/course/profile";
 import { targetPlan } from "./engine/course/target";
@@ -86,6 +87,8 @@ export interface TrainingState {
   rides: StoredRide[];
   /** Runs, newest first. They count toward fitness and fatigue, not toward the plan's rides. */
   runs: StoredRide[];
+  /** Everything recorded that isn't a ride, lift, core or flexibility session (runs, hikes, swims…), newest first: what the ride plan adapts to (recorded-adapt.ts). */
+  otherWorkouts?: StoredRide[];
   /** Hyrox sessions, newest first, with their splits in details.hyrox. */
   hyrox?: StoredRide[];
   /** Fitness series through today. */
@@ -390,6 +393,7 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
     today,
     rides,
     runs: onlyRuns(activities),
+    otherWorkouts: activities.filter((a) => ["run", "other"].includes(sportGroup(a.sport))),
     hyrox: activities.filter((a) => a.sport === "hyrox"),
     series,
     fitness: yesterday.fitness,

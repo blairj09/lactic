@@ -27,6 +27,7 @@ import { loadLayout } from "@/lib/layout-data";
 import { experiments } from "@/lib/experiments";
 import { loadRaceFollowUp, RACE_PROMPTS_SETTING } from "@/lib/race-glance";
 import { getSetting } from "~/settings/store";
+import { adaptToRecorded, PLAN_ADJUST_KEPT } from "@/lib/engine/recorded-adapt";
 import { HISTORY_OFFER_DISMISSED } from "../history-offer";
 import { FINISH_SETUP } from "@/lib/finish-setup";
 
@@ -53,7 +54,7 @@ export default async function Today({ searchParams }: { searchParams?: Promise<R
     ] as const);
   });
   dated.catch(() => {}); // Reported by loadTrainingState, which loads the same athlete.
-  const [state, icu, body, healthToken, recoverySetup, [briefDay, earlyBrief, earlyReview], layout, offerDismissed, finishSetup] = await Promise.all([
+  const [state, icu, body, healthToken, recoverySetup, [briefDay, earlyBrief, earlyReview], layout, offerDismissed, finishSetup, adjustKept] = await Promise.all([
     loadTrainingState(supabase),
     optional(loadIntervals(supabase)),
     optional(loadBodyMeasurements(supabase, new Date(Date.now() - 40 * 86_400_000))),
@@ -63,10 +64,19 @@ export default async function Today({ searchParams }: { searchParams?: Promise<R
     loadLayout(supabase),
     getSetting<boolean>(HISTORY_OFFER_DISMISSED, false).catch(() => true),
     getSetting<boolean>(FINISH_SETUP, false).catch(() => false),
+    getSetting<string[]>(PLAN_ADJUST_KEPT, []).catch(() => [] as string[]),
   ]);
   const { athlete, rides, today } = state;
   const monday = weekStart(today);
   const ridden = ridesOn(state, today);
+  // A hard run (or hike, swim…) before today's key ride: offer to swap it with an easier day.
+  const adjust = adaptToRecorded({
+    today,
+    days: state.plan.weeks.flatMap((w) => w.days),
+    recorded: (state.otherWorkouts ?? []).map((a) => ({ id: a.id, day: localDate(a.startedAt, athlete.timezone), sport: a.sport, name: a.name, stress: a.trainingStress })),
+    riddenToday: Boolean(ridden),
+    kept: adjustKept,
+  });
   // Past midnight between the two clocks, the date-keyed loads are redone for the state's day.
   const sameDay = briefDay === today;
   // Each ridden day this week, by its main ride, for the ride's shape in This week.
@@ -120,6 +130,7 @@ export default async function Today({ searchParams }: { searchParams?: Promise<R
           rideShapes={rideShapes}
           todayStream={todayStream}
           raceFollowUp={raceFollowUp}
+          adjust={adjust}
           intervalsConnected={Boolean(icu)}
           history={history}
           extras={extras.filter((e) => e.date === today)}
