@@ -8,7 +8,7 @@ import { HYROX_LIBRARY } from "../engine/hyrox-workouts";
 import { HYROX_CATEGORIES, HYROX_DIVISIONS, HYROX_STATIONS, clock, goalSplits, parseHyroxTime, stationLine, type HyroxCategory, type HyroxDivision } from "../engine/hyrox";
 import type { ExtraKind } from "../engine/extras";
 import { ALL_FEATURES, FEATURE_LABELS, type Feature, type Features } from "../features";
-import { DEFAULT_SPORTS, picked, SPORT_LABELS, SPORTS, trainsKind, type Sports } from "../sports";
+import { DEFAULT_SPORTS, RUNNING_OFFERED, SPORT_LABELS, SUPPLEMENTS, trainsKind, type Sports } from "../sports";
 import { ftpOn, localDate } from "../engine/activity";
 import { paceOf, runThresholdHr } from "../engine/runs";
 import { ageOn, bodyTrend } from "../engine/body";
@@ -21,7 +21,7 @@ import { checkTweaks, FOCUS_LABELS, FOCUSES, templateById, TEMPLATES, type Focus
 import { isWorkoutKey, pickFits, type WorkoutPick } from "../engine/picks";
 import { customKey, customLibraryWorkout, keyOf, libraryKey, librarySession, WORKOUT_LIBRARY, workoutByKey } from "../engine/workout-library";
 import { dayOptions } from "../engine/overrides";
-import { BREAK_KIND_LABELS, BREAK_RIDING_LABELS, SAFETY_RULE_LABELS, SAFETY_RULE_NOTES, describeDay, GOAL_KIND_LABELS, GOAL_KINDS, goalIntensity, goalMinutes, INTENSITIES, PHASE_LABELS, PLAN_GOAL_LABELS, PLAN_GOALS, type Availability, type Break, type Goal, type GoalKind, type Intensity, type PlanDay, type PlanGoal, type Priority } from "../engine/plan";
+import { BREAK_KIND_LABELS, BREAK_RIDING_LABELS, SAFETY_RULE_LABELS, SAFETY_RULE_NOTES, describeDay, GOAL_KIND_LABELS, GOAL_KINDS, RIDE_KINDS, goalIntensity, goalMinutes, INTENSITIES, PHASE_LABELS, PLAN_GOAL_LABELS, PLAN_GOALS, type Availability, type Break, type Goal, type GoalKind, type Intensity, type PlanDay, type PlanGoal, type Priority } from "../engine/plan";
 import { addDays } from "../engine/pmc";
 import { MINIMUM_BASELINE_DAYS } from "../engine/recovery";
 import { MIN_COVERED_MINUTES } from "../engine/exertion";
@@ -66,7 +66,7 @@ export interface CoachData {
   units?: UnitSystem;
   /** What the rider tracks besides rides and the plan (Settings); everything when missing. */
   features?: Features;
-  /** What the rider trains (Settings → Profile → What you train); all three when missing. */
+  /** What the rider trains: riding plus the supplements switched on (Settings → Profile → Add to your plan). */
   sports?: Sports;
 }
 
@@ -104,9 +104,14 @@ export const TOOLS = [
     to: date("Last day"),
     limit: { type: "integer", minimum: 1, maximum: 100, description: "Default 20" },
   }),
-  fn("get_hyrox", "Hyrox sessions and races timed in Lactic, newest first: each split (runs and stations) with the goal time's target and the gap, totals for running and stations, and the slowest gaps. Use it to read how a race or simulation went and what to train next.", {
-    limit: { type: "integer", minimum: 1, maximum: 20, description: "Default 5" },
-  }),
+  // Hidden with running (sports.ts).
+  ...(RUNNING_OFFERED
+    ? [
+        fn("get_hyrox", "Hyrox sessions and races timed in Lactic, newest first: each split (runs and stations) with the goal time's target and the gap, totals for running and stations, and the slowest gaps. Use it to read how a race or simulation went and what to train next.", {
+          limit: { type: "integer", minimum: 1, maximum: 20, description: "Default 5" },
+        }),
+      ]
+    : []),
   fn("get_fitness", "Daily fitness (CTL), fatigue (ATL), form (TSB) and stress. Past days are history; days after today are the plan's forecast if every session is ridden. Ranges over 90 days come back weekly.", {
     from: date("First day, default 6 weeks ago"),
     to: date("Last day, default today"),
@@ -173,12 +178,16 @@ export const TOOLS = [
   ),
   fn(
     "propose_extra",
-    "Propose adding a run, strength, core or yoga session to a day, before or after its ride (or on a rest day), done in Lactic or in Apple Fitness+. Strength fits after easy rides, not the day before a key session or within 7 days of an A event; core (10-20 min) and yoga (15-30 min) fit anywhere, yoga well on easy and rest days. A run is one of Lactic's heart rate workouts (run) and goes to the athlete's Apple Watch; a Hyrox session (compromised runs, station work, simulations) is for athletes training for a Hyrox; suggest runs only to athletes who run or ask to, start new runners on run-walk-30, and keep hard or long runs off the day before a key session.",
+    RUNNING_OFFERED
+      ? "Propose adding a run, strength, core or flexibility (yoga or stretching, session yoga) session to a day, before or after its ride (or on a rest day), done in Lactic or in Apple Fitness+. Strength fits after easy rides, not the day before a key session or within 7 days of an A event; core (10-20 min) and flexibility (10-45 min) fit anywhere, flexibility well on rest days and after long rides. A run is one of Lactic's heart rate workouts (run) and goes to the athlete's Apple Watch; a Hyrox session is for athletes training for a Hyrox; suggest runs only to athletes who run or ask to, and keep hard or long runs off the day before a key session."
+      : "Propose adding a strength, core or flexibility (yoga or stretching, session yoga) session to a day, before or after its ride (or on a rest day), done in Lactic or in Apple Fitness+. Only ones the athlete has switched on (status trains). Strength fits after easy rides, not the day before a key session or within 7 days of an A event; core (10-20 min) and flexibility (10-45 min) fit anywhere, flexibility well on rest days and after long rides. Lactic doesn't plan runs.",
     {
       date: date("The day"),
-      session: { type: "string", enum: ["run", "strength", "core", "yoga", "hyrox"] },
-      minutes: { type: "integer", minimum: 5, maximum: 240, description: "Needed except for runs, whose workout sets it" },
-      run: { type: "string", enum: [...RUN_LIBRARY.map((r) => r.id), ...HYROX_LIBRARY.map((w) => w.id)], description: "Which run, for session run (each id ends in its minutes); which Hyrox session (hyrox-…), for session hyrox" },
+      session: { type: "string", enum: RUNNING_OFFERED ? ["run", "strength", "core", "yoga", "hyrox"] : ["strength", "core", "yoga"] },
+      minutes: { type: "integer", minimum: 5, maximum: 240, description: RUNNING_OFFERED ? "Needed except for runs, whose workout sets it" : "Session length" },
+      ...(RUNNING_OFFERED
+        ? { run: { type: "string", enum: [...RUN_LIBRARY.map((r) => r.id), ...HYROX_LIBRARY.map((w) => w.id)], description: "Which run, for session run (each id ends in its minutes); which Hyrox session (hyrox-…), for session hyrox" } }
+        : {}),
       via: { type: "string", enum: ["lactic", "fitness_plus"], description: "fitness_plus: the athlete picks a class of that kind and length in Apple Fitness+" },
       position: { type: "string", enum: ["after", "before"], description: "Relative to the day's ride; usually after" },
       reason,
@@ -208,7 +217,7 @@ export const TOOLS = [
       name: { type: "string" },
       date: date("The event's date"),
       priority: { type: "string", enum: ["A", "B", "C"], description: "A: the plan peaks for it. B: short taper. C: ridden as training" },
-      kind: { type: "string", enum: [...GOAL_KINDS] },
+      kind: { type: "string", enum: RUNNING_OFFERED ? [...GOAL_KINDS] : [...RIDE_KINDS] },
       minutes: { type: "integer", minimum: 10, maximum: 1440, description: "Expected time, riding or running; the kind's usual when not given" },
       intensity: { type: "string", enum: [...INTENSITIES] },
       start_time: { type: "string", description: "Local start, HH:MM" },
@@ -260,7 +269,7 @@ export function forFeatures<T extends { function: { name: string } }>(tools: T[]
 }
 
 /** Tools that only read, for the weekly planning run. */
-export const READ_TOOL_NAMES = ["get_rides", "get_ride", "get_runs", "get_hyrox", "get_fitness", "get_plan", "get_events", "get_recovery", "get_body", "get_power", "get_athlete", "get_workouts"];
+export const READ_TOOL_NAMES = ["get_rides", "get_ride", "get_runs", ...(RUNNING_OFFERED ? ["get_hyrox"] : []), "get_fitness", "get_plan", "get_events", "get_recovery", "get_body", "get_power", "get_athlete", "get_workouts"];
 
 /** The weekly planning run's own tool: choosing a key day's workout. */
 export const PICK_TOOLS = [
@@ -403,8 +412,12 @@ export function runTool(data: CoachData, name: string, args: Record<string, unkn
       case "propose_extra": {
         const str = (v: unknown) => (typeof v === "string" ? v : "");
         const trains = data.sports ?? DEFAULT_SPORTS;
-        if (!trainsKind(trains, str(args.session)))
-          throw new Error(`The athlete doesn't do ${str(args.session) === "run" || str(args.session) === "hyrox" ? "running" : "strength, core or yoga"} in Lactic (Settings → Profile → What you train)`);
+        if (!trainsKind(trains, str(args.session))) {
+          const session = str(args.session);
+          if (session === "run" || session === "hyrox") throw new Error("Lactic doesn't plan runs or Hyrox: it plans riding. Recorded runs come in and count toward fatigue; adapt the rides around them");
+          const name = session === "yoga" ? "Flexibility" : session === "core" ? "Core" : "Strength";
+          throw new Error(`${name} is off for this athlete (Settings → Profile → Add to your plan)`);
+        }
         return propose(
           data,
           {
@@ -485,15 +498,13 @@ export function status(data: CoachData) {
   const weighIn = tracking.weight ? weighInOn(data.body, today, tz) : undefined;
   const off = (Object.keys(FEATURE_LABELS) as Feature[]).filter((f) => !tracking[f]);
   const trains = data.sports ?? DEFAULT_SPORTS;
-  const notTrained = SPORTS.filter((s) => !trains[s]);
+  const on = SUPPLEMENTS.filter((x) => trains[x]);
+  const offSupps = SUPPLEMENTS.filter((x) => !trains[x]);
   return {
     today: `${today} (${weekday(today)})`,
     units: unitsNote(data),
-    ...(notTrained.length
-      ? {
-          trains: `The athlete trains ${picked(trains).map((s) => SPORT_LABELS[s].toLowerCase()).join(" and ")} in Lactic, not ${notTrained.map((s) => SPORT_LABELS[s].toLowerCase()).join(" or ")}. Only suggest sessions of what they train; they can add more in Settings → Profile → What you train.`,
-        }
-      : {}),
+    trains: `Lactic plans cycling: every session it plans is a ride${on.length ? `, plus ${on.map((x) => SPORT_LABELS[x].toLowerCase()).join(", ")} placed around the rides` : ""}${offSupps.length ? `, not ${offSupps.map((x) => SPORT_LABELS[x].toLowerCase()).join(" or ")} (the athlete can switch them on in Settings → Profile → Add to your plan)` : ""}. It doesn't plan runs or other sports: runs, hikes, swims and other workouts the athlete records come in and count toward fatigue, so adapt the rides around them.`,
+
     ...(off.length
       ? { notTracked: `The athlete chose not to track ${off.map((f) => FEATURE_LABELS[f]).join(" or ")} in Lactic. Don't mention it, ask for it or wait for it; they can turn it on in Settings → Health → What you track.` }
       : {}),

@@ -76,7 +76,7 @@ export default function ProgressView({
   };
 
   const tracking = useFeatures();
-  // Ride counts, power and ride levels are for riders (Settings → What you train).
+  // Ride counts, power and ride levels are for riders.
   const ride = useSports().cycling;
   const current = summarizeRange(data.rides, range);
   const compared = compare ? summarizeRange(data.rides, compareRange(range, compare)) : null;

@@ -901,7 +901,7 @@ function FtpNudge({
   ftp: number | null;
   hasPowerRides: boolean;
 }) {
-  // FTP is for riders (Settings → What you train).
+  // FTP is for riders.
   if (ftp || !sports().cycling) return null;
   return (
     <Stat

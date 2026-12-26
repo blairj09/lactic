@@ -6,14 +6,20 @@
 
 import { extraWarning, type ExtraKind } from "./extras";
 import { runById, runSeconds, type RunWorkout } from "./run-workouts";
+import { flexRoutineById, routineById, type LiftRoutine } from "./lift-routines";
 import { hyroxById, hyroxMinutes, hyroxSessionFor, type HyroxWorkout } from "./hyrox-workouts";
 import type { DayRole, GoalKind, Plan, PlanDay } from "./plan";
 import { fitnessSeries } from "./pmc";
+import { supplementSessions } from "./supplements";
 
 export interface SportsPicked {
   cycling: boolean;
   running: boolean;
   strength: boolean;
+  core?: boolean;
+  flexibility?: boolean;
+  /** Riders' strength, core and flexibility sessions a week (supplements.ts). */
+  perWeek?: { strength: number; core: number; flexibility: number };
 }
 
 /** A session the plan puts on a day, kept as a plan extra (plan_extras, planned_by "plan"). */
@@ -23,6 +29,8 @@ export interface PlannedSession {
   minutes: number;
   /** The workout's id, for runs (run-workouts.ts) and Hyrox sessions (hyrox-workouts.ts). */
   run: string | null;
+  /** The routine's id for a lift, core or flexibility session (lift-routines.ts). */
+  routine?: string | null;
   position: "before" | "after";
 }
 
@@ -137,7 +145,8 @@ export function hyroxRideDays(plan: Plan, trains: SportsPicked): Set<string> {
 }
 
 /**
- * The sessions for days from `from` on. Riders get none (their plan is rides) unless it builds to a Hyrox.
+ * The sessions for days from `from` on. Riders get the strength, core and flexibility they switched on,
+ * around their rides (supplements.ts), unless the plan builds to a Hyrox.
  * Runners get a run on each training day, one of them hard; lifters get lifts on the best days for them;
  * both get lifts after easy runs. A Hyrox build swaps an easy run for a Hyrox session and another for
  * station work, and riders keep some easy days as rides.
@@ -145,7 +154,11 @@ export function hyroxRideDays(plan: Plan, trains: SportsPicked): Set<string> {
 export function sportSessions(plan: Plan, picked: SportsPicked, from: string): PlannedSession[] {
   const hyrox = hyroxPlan(plan);
   const trains = effective(plan, picked);
-  if ((picked.cycling && !hyrox) || !(trains.running || trains.strength)) return [];
+  if (picked.cycling && !hyrox) {
+    const w = picked.perWeek;
+    return w ? supplementSessions(plan, { strength: picked.strength ? w.strength : 0, core: picked.core ? w.core : 0, flexibility: picked.flexibility ? w.flexibility : 0 }, from) : [];
+  }
+  if (!(trains.running || trains.strength)) return [];
   const roles = sportRoles(plan, picked);
   const ctx = plan.weeks.flatMap((w) => w.days).map((d) => ({ date: d.date, role: roles.get(d.date)!, priority: d.goal?.priority ?? null }));
   const out: PlannedSession[] = [];
@@ -229,7 +242,8 @@ export function withoutRides(plan: Plan, trains: SportsPicked, start: { fitness:
 export const plannedRun = (s: PlannedSession): RunWorkout | null => (s.run && s.kind === "run" ? runById(s.run) : null);
 
 /** A planned session's steps to store with it: a run's or a Hyrox session's. */
-export const plannedSteps = (s: PlannedSession): RunWorkout | HyroxWorkout | null => (s.kind === "hyrox" ? hyroxById(s.run) : plannedRun(s));
+export const plannedSteps = (s: PlannedSession): RunWorkout | HyroxWorkout | LiftRoutine | null =>
+  s.kind === "hyrox" ? hyroxById(s.run) : s.routine ? (s.kind === "yoga" ? flexRoutineById(s.routine) : routineById(s.routine)) : plannedRun(s);
 
 /** A week of sessions for athletes who don't ride: how many are done of those planned, their time and stress. */
 export function weekSessions(extras: { done: boolean; minutes: number; stress: number }[]): { done: number; planned: number; hours: number; stress: number } {

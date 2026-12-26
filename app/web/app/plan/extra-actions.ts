@@ -10,7 +10,7 @@ import { effortStress } from "@/lib/engine/all-training";
 import { hyroxById, hyroxMinutes, readHyrox } from "@/lib/engine/hyrox-workouts";
 import { EXTRA_KINDS, EXTRA_LABELS, EXTRA_SPORT, type ExtraKind, type ExtraVia } from "@/lib/engine/extras";
 import { runById, runSeconds } from "@/lib/engine/run-workouts";
-import { readRoutine, routineById, type LiftRoutine } from "@/lib/engine/lift-routines";
+import { flexRoutineById, readRoutine, routineById, type LiftRoutine } from "@/lib/engine/lift-routines";
 import { localDate } from "@/lib/engine/activity";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "../actions";
@@ -42,7 +42,7 @@ export async function addExtra(input: { date: string; kind: ExtraKind; minutes: 
     if (input.kind === "run" && !run) throw new Error("Pick a run");
     const hyrox = input.kind === "hyrox" ? hyroxById(input.run ?? "") : null;
     if (input.kind === "hyrox" && !hyrox) throw new Error("Pick a Hyrox session");
-    const routine = input.routine && (input.kind === "strength" || input.kind === "core") ? (typeof input.routine === "string" ? routineById(input.routine) : readRoutine(input.routine)) : null;
+    const routine = input.routine && (input.kind === "strength" || input.kind === "core" || input.kind === "yoga") ? (typeof input.routine === "string" ? (input.kind === "yoga" ? flexRoutineById(input.routine) : routineById(input.routine)) : readRoutine(input.routine)) : null;
     if (input.routine && !routine) throw new Error("Pick a routine");
     const supabase = await createClient();
     const athlete = await loadAthlete(supabase);

@@ -31,7 +31,7 @@ import {
 } from "@/lib/engine/workout-browse";
 import { RUN_LIBRARY, runSeconds, runStress, runTargetLabel, type RunWorkout } from "@/lib/engine/run-workouts";
 import { HYROX_LIBRARY, hyroxMinutes, stationsOf, type HyroxWorkout } from "@/lib/engine/hyrox-workouts";
-import { LIFT_ROUTINES, ROUTINE_GROUPS, ROUTINE_GROUP_LABELS, routineFromLift, routineLine, routineMuscles, type LiftRoutine, type RoutineGroup } from "@/lib/engine/lift-routines";
+import { FLEX_ROUTINES, LIFT_ROUTINES, ROUTINE_GROUPS, ROUTINE_GROUP_LABELS, routineFromLift, routineLine, routineMuscles, type LiftRoutine, type RoutineGroup } from "@/lib/engine/lift-routines";
 import { EXERCISES, MUSCLES, type LiftSet, type Muscle } from "@/lib/engine/lifts";
 import type { ExtraKind } from "@/lib/engine/extras";
 import type { CustomWorkout } from "@/lib/custom-workouts";
@@ -47,15 +47,15 @@ import { saveDayFixed } from "./actions";
 import { addExtra } from "./extra-actions";
 import type { ActionResult } from "../actions";
 
-type SportTab = "rides" | "runs" | "lifts" | "hyrox";
-const SPORT_TAB_LABELS: Record<SportTab, string> = { rides: "Rides", runs: "Runs", lifts: "Lifts", hyrox: "Hyrox" };
+type SportTab = "rides" | "runs" | "lifts" | "core" | "flexibility" | "hyrox";
+const SPORT_TAB_LABELS: Record<SportTab, string> = { rides: "Rides", runs: "Runs", lifts: "Strength", core: "Core", flexibility: "Flexibility", hyrox: "Hyrox" };
 
 /** Days a workout can go on: today (unless ridden) through the change window. */
 type Day = { date: string; label: string };
 
 /**
  * Plan → Workouts: every workout you can do, with filters to find one, each opening to ride or do now or
- * put on a day. A sport switch shows only for athletes who train more than one thing (or have a Hyrox).
+ * put on a day. A switch shows Strength, Core and Flexibility beside Rides for those the rider has on.
  */
 export default function Workouts({
   saved,
@@ -111,7 +111,11 @@ export default function Workouts({
       ) : sport === "runs" ? (
         <RunWorkouts days={days} runThreshold={runThreshold} planned={plannedRuns} {...fav} />
       ) : sport === "lifts" ? (
-        <LiftWorkouts days={days} lastLift={lastLift} {...fav} />
+        <LiftWorkouts days={days} lastLift={lastLift} focus="strength" {...fav} />
+      ) : sport === "core" ? (
+        <LiftWorkouts days={days} lastLift={null} focus="core" {...fav} />
+      ) : sport === "flexibility" ? (
+        <FlexWorkouts days={days} {...fav} />
       ) : (
         <HyroxWorkouts days={days} {...fav} />
       )}
@@ -438,7 +442,9 @@ const MusclePills = ({ muscles }: { muscles: Muscle[] }) => (
   </div>
 );
 
-function LiftWorkouts({ days, lastLift, favorites, heart }: Fav & { days: Day[]; lastLift: { at: string; sets: LiftSet[] } | null }) {
+function LiftWorkouts({ days, lastLift, focus, favorites, heart }: Fav & { days: Day[]; lastLift: { at: string; sets: LiftSet[] } | null; focus: "strength" | "core" }) {
+  const ROUTINES = LIFT_ROUTINES.filter((r) => (focus === "core") === (r.group === "core"));
+  const GROUPS = ROUTINE_GROUPS.filter((g) => g !== "flexibility" && (focus === "core") === (g === "core"));
   const [groupsPicked, setGroupsPicked] = useState<RoutineGroup[]>([]);
   const [muscles, setMuscles] = useState<Muscle[]>([]);
   const [favOnly, setFavOnly] = useState<"favorites"[]>([]);
@@ -456,13 +462,13 @@ function LiftWorkouts({ days, lastLift, favorites, heart }: Fav & { days: Day[];
     (!muscles.length || routineMuscles(r).some((m) => muscles.includes(m))) &&
     (!favOnly.length || favorites.includes(liftKey(r))) &&
     (!words || r.name.toLowerCase().includes(words) || r.lifts.some((l) => l.name.toLowerCase().includes(words)));
-  const routines = [...(repeat && !groupsPicked.length && !favOnly.length ? [repeat] : []), ...LIFT_ROUTINES].filter(routineHit);
-  const exercises = EXERCISES.filter((e) => (!muscles.length || e.muscles.some((m) => muscles.includes(m))) && (!words || e.name.toLowerCase().includes(words)));
+  const routines = [...(repeat && !groupsPicked.length && !favOnly.length ? [repeat] : []), ...ROUTINES].filter(routineHit);
+  const exercises = EXERCISES.filter((e) => (focus === "strength" || e.muscles.includes("Core")) && (!muscles.length || e.muscles.some((m) => muscles.includes(m))) && (!words || e.name.toLowerCase().includes(words)));
 
   const groups: Group<string>[] = [
     { title: "Show", options: ["favorites"], labels: { favorites: "Favorites" }, picked: favOnly, onPick: (v) => setFavOnly(v as "favorites"[]) },
-    { title: "Routine", options: ROUTINE_GROUPS, labels: ROUTINE_GROUP_LABELS, counts: Object.fromEntries(ROUTINE_GROUPS.map((g) => [g, LIFT_ROUTINES.filter((r) => r.group === g).length])) as Record<RoutineGroup, number>, picked: groupsPicked, onPick: (v) => setGroupsPicked(v as RoutineGroup[]) },
-    { title: "Muscle", options: MUSCLES, labels: Object.fromEntries(MUSCLES.map((m) => [m, m])) as Record<Muscle, string>, counts: Object.fromEntries(MUSCLES.map((m) => [m, EXERCISES.filter((e) => e.muscles.includes(m)).length])) as Record<Muscle, number>, picked: muscles, onPick: (v) => setMuscles(v as Muscle[]) },
+    ...(GROUPS.length > 1 ? [{ title: "Routine", options: GROUPS, labels: ROUTINE_GROUP_LABELS, counts: Object.fromEntries(GROUPS.map((g) => [g, ROUTINES.filter((r) => r.group === g).length])) as Record<RoutineGroup, number>, picked: groupsPicked, onPick: (v: string[]) => setGroupsPicked(v as RoutineGroup[]) }] : []),
+    ...(focus === "core" ? [] : [{ title: "Muscle", options: MUSCLES, labels: Object.fromEntries(MUSCLES.map((m) => [m, m])) as Record<Muscle, string>, counts: Object.fromEntries(MUSCLES.map((m) => [m, EXERCISES.filter((e) => e.muscles.includes(m)).length])) as Record<Muscle, number>, picked: muscles, onPick: (v: string[]) => setMuscles(v as Muscle[]) }]),
   ];
   const kind = (r: LiftRoutine): ExtraKind => (r.group === "core" ? "core" : "strength");
 
@@ -478,7 +484,7 @@ function LiftWorkouts({ days, lastLift, favorites, heart }: Fav & { days: Day[];
         setMuscles([]);
         setFavOnly([]);
       }}
-      top={<Count n={routines.length} of={LIFT_ROUTINES.length + (repeat ? 1 : 0)} noun="routines" />}
+      top={<Count n={routines.length} of={ROUTINES.length + (repeat ? 1 : 0)} noun="routines" />}
     >
       {routines.length ? (
         <List>
@@ -541,6 +547,60 @@ function LiftWorkouts({ days, lastLift, favorites, heart }: Fav & { days: Day[];
           </Link>
           <AddToDay days={days} add={(date) => addExtra({ date, kind: kind(open), minutes: open.minutes, via: "lactic", position: "after", routine: open.id === "repeat" ? open : open.id })} />
           {open.id !== "repeat" && heart(liftKey(open), open.name)}
+        </WorkoutSheet>
+      )}
+    </Browser>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Flexibility: yoga and stretching sessions, to do now or put on a day. Any app or class works too: the
+// session you record comes back in.
+
+function FlexWorkouts({ days, favorites, heart }: Fav & { days: Day[] }) {
+  const [open, setOpen] = useState<LiftRoutine | null>(null);
+  const [favOnly, setFavOnly] = useState<"favorites"[]>([]);
+  const [query, setQuery] = useState("");
+  const words = query.trim().toLowerCase();
+  const routines = FLEX_ROUTINES.filter((r) => (!favOnly.length || favorites.includes(liftKey(r))) && (!words || r.name.toLowerCase().includes(words) || r.lifts.some((l) => l.name.toLowerCase().includes(words))));
+  const line = (r: LiftRoutine) => `${r.minutes} min · ${r.about}`;
+  return (
+    <Browser
+      query={query}
+      onQuery={setQuery}
+      placeholder="Search flexibility"
+      groups={[{ title: "Show", options: ["favorites"], labels: { favorites: "Favorites" }, picked: favOnly, onPick: (v) => setFavOnly(v as "favorites"[]) }]}
+      picked={favOnly.length}
+      onClear={() => setFavOnly([])}
+      top={<Count n={routines.length} of={FLEX_ROUTINES.length} noun="sessions" />}
+    >
+      <List>
+        {routines.map((r) => (
+          <WorkoutRow key={r.id} name={r.name} line={line(r)} onOpen={() => setOpen(r)} actions={heart(liftKey(r), r.name)} />
+        ))}
+      </List>
+      <p className="mt-4 text-sm text-muted">Or use any app or class. The session you record comes back in.</p>
+      {open && (
+        <WorkoutSheet
+          name={open.name}
+          line={`${open.minutes} min`}
+          description={open.about}
+          onClose={() => setOpen(null)}
+          body={
+            <ul className="!mt-6 divide-y divide-rule border-y border-rule text-sm">
+              {open.lifts.map((l) => (
+                <li key={l.name} className="flex justify-between py-2">
+                  <span>{l.name}</span>
+                  <span className="num text-muted">
+                    {l.sets} × {l.seconds} s
+                  </span>
+                </li>
+              ))}
+            </ul>
+          }
+        >
+          <AddToDay days={days} add={(date) => addExtra({ date, kind: "yoga", minutes: open.minutes, via: "lactic", position: "after", routine: open.id })} />
+          {heart(liftKey(open), open.name)}
         </WorkoutSheet>
       )}
     </Browser>

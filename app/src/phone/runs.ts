@@ -13,6 +13,7 @@ import { createClient } from "~/db/supabase-client";
 import { isPhone, os } from "~/platform/native";
 import { getSetting, setSetting } from "~/settings/store";
 import { scheduleRuns, type WatchRunsStatus } from "./plugin";
+import { RUNNING_OFFERED } from "@/lib/sports";
 
 /** The Watch shows scheduled workouts about a week ahead. */
 const DAYS_AHEAD = 7;
@@ -29,7 +30,8 @@ export async function sendRunsToWatch(ask = false): Promise<WatchRunsStatus | nu
   const today = localDate(new Date(), athlete.timezone);
   const planned = await loadExtras(supabase, today, addDays(today, DAYS_AHEAD), athlete.timezone);
   const threshold = runThresholdHr(athlete);
-  const runs = planned.flatMap((e) => (e.run && !e.done ? [watchRun(e.id, e.date, e.run, threshold)] : []));
+  // While running is hidden (sports.ts) none go, which clears any sent before.
+  const runs = planned.flatMap((e) => (RUNNING_OFFERED && e.run && !e.done ? [watchRun(e.id, e.date, e.run, threshold)] : []));
   const status = await scheduleRuns(runs, ask);
   const was = await getSetting<WatchRunsStatus | null>(WATCH_RUNS, null);
   if (JSON.stringify(was) !== JSON.stringify(status)) await setSetting(WATCH_RUNS, status);

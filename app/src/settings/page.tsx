@@ -31,7 +31,7 @@ import { TakeTour } from "~/tour/take-tour";
 import { FeedbackSetting } from "~/feedback/dialog";
 import { AboutSetting } from "~/updates/check-button";
 import { FeatureSetting } from "~/setup/features";
-import { SportSetting } from "~/setup/sports";
+import { SupplementSetting } from "~/setup/sports";
 import { ExperimentsSetting } from "./experiments";
 import { features } from "@/lib/features";
 import { SettingsShell, type SettingBlock } from "./shell";
@@ -70,10 +70,10 @@ export default async function SettingsPage() {
     {
       key: "sports",
       section: "profile",
-      text: "What you train sports cycling running strength lifting yoga core turn off",
+      text: "Add to your plan strength core flexibility yoga stretching lifting sessions a week supplements what you train",
       node: (
-        <Section id="sports" title="What you train" description="Off hides it and stops plans and the coach suggesting it. Your history stays.">
-          <SportSetting />
+        <Section id="sports" title="Add to your plan" description="Placed around your rides. Other workouts you record come in and count toward fatigue.">
+          <SupplementSetting />
         </Section>
       ),
     },

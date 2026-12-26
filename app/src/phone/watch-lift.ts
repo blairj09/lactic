@@ -10,7 +10,7 @@ import { loadAthlete } from "@/lib/activities";
 import { localDate } from "@/lib/engine/activity";
 import { hyroxWatchKit, readWatchHyroxDone } from "@/lib/engine/hyrox-session";
 import { watchLiftKit as buildKit } from "@/lib/engine/lifts";
-import { sports } from "@/lib/sports";
+import { lifts, RUNNING_OFFERED, sports } from "@/lib/sports";
 import { readUnits } from "@/lib/units";
 import { EXTRA_LABELS } from "@/lib/engine/extras";
 import { loadExtras } from "@/lib/extras-data";
@@ -42,9 +42,9 @@ export async function sendLiftKit(): Promise<void> {
   // Targets come from the next Hyrox's goal time, as on the phone's Hyrox screen.
   const session = extras.find((e) => e.kind === "hyrox" && !e.done && e.hyrox);
   const goal = goals.find((g) => g.kind === "hyrox" && g.date >= today && g.goalSeconds);
-  const hyrox = session?.hyrox ? hyroxWatchKit(session.hyrox, session.id, today, goal?.goalSeconds ?? null) : null;
-  // Riders who don't train strength get no Start a lift card on the Watch (Settings → What you train).
-  const off = !sports().strength && !planned;
+  const hyrox = RUNNING_OFFERED && session?.hyrox ? hyroxWatchKit(session.hyrox, session.id, today, goal?.goalSeconds ?? null) : null;
+  // Riders with strength and core off get no Start a lift card on the Watch (Settings → Add to your plan).
+  const off = !lifts(sports()) && !planned;
   await watchLiftKit(JSON.stringify({ ...buildKit(history, planned, today, readUnits() === "imperial" ? "lb" : "kg"), hyrox, off }));
 }
 

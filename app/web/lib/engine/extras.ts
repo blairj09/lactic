@@ -10,7 +10,7 @@ import { readRun, runSeconds, runSteps, runStress, type RunWorkout } from "./run
 
 export const EXTRA_KINDS = ["run", "strength", "core", "yoga", "hyrox"] as const;
 export type ExtraKind = (typeof EXTRA_KINDS)[number];
-export const EXTRA_LABELS: Record<ExtraKind, string> = { run: "Run", strength: "Strength", core: "Core", yoga: "Yoga", hyrox: "Hyrox" };
+export const EXTRA_LABELS: Record<ExtraKind, string> = { run: "Run", strength: "Strength", core: "Core", yoga: "Flexibility", hyrox: "Hyrox" };
 
 /**
  * A typical whole-session effort (1-10) for each kind, used until you rate the session: a gym lift is hard
@@ -61,7 +61,7 @@ export function readExtra(row: {
   const kind = row.kind as ExtraKind;
   const run = kind === "run" ? readRun(row.steps) : null;
   const hyrox = kind === "hyrox" ? readHyrox(row.steps) : null;
-  const routine = kind === "strength" || kind === "core" ? readRoutine(row.steps) : null;
+  const routine = kind === "strength" || kind === "core" || kind === "yoga" ? readRoutine(row.steps) : null;
   const effort = row.effort && row.effort >= 1 && row.effort <= 10 ? row.effort : (hyrox?.effort ?? DEFAULT_EFFORT[kind]);
   return {
     id: row.id,

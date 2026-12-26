@@ -15,7 +15,7 @@ import { loadCustomWorkouts, type CustomWorkout } from "./custom-workouts";
 import { applyOutcomes, outcomeFromRides, seedLevels, type Outcome } from "./engine/levels";
 import { ZONE_LABELS, ZONES, type Levels, type Session } from "./engine/library";
 import { addDays, fitnessSeries, type FitnessDay } from "./engine/pmc";
-import { BREAK_KINDS, BREAK_RIDING, buildPlan, currentPlan, dayMinutes, weekStart, GOAL_KINDS, goalMinutes, INTENSITIES, PLAN_GOALS, type Break, type Goal, type Plan, type PlanDay, type SavedPlan } from "./engine/plan";
+import { BREAK_KINDS, BREAK_RIDING, buildPlan, currentPlan, dayMinutes, weekStart, GOAL_KINDS, goalMinutes, INTENSITIES, isRunKind, PLAN_GOALS, type Break, type Goal, type Plan, type PlanDay, type SavedPlan } from "./engine/plan";
 import { isHyroxCategory, isHyroxDivision } from "./engine/hyrox";
 import { applyOverrides, sameSession } from "./engine/overrides";
 import { applyMoves, refitMissed, type Move } from "./engine/adapt";
@@ -29,7 +29,7 @@ import { readWorkout } from "./engine/workout-edit";
 import type { OptionId } from "./engine/checkin";
 import { loadRecovery, type RecoveryToday } from "./recovery-data";
 import { features } from "./features";
-import { sports } from "./sports";
+import { perWeek, RUNNING_OFFERED, sports } from "./sports";
 import { syncSportPlan } from "./sport-plan-data";
 import { hyroxPlan, withoutRides } from "./engine/sport-plan";
 import { loadDaytime } from "./daytime-data";
@@ -265,8 +265,9 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
   // Events with a course file carry what the course asks of you, so the plan can train for it (course/shape.ts).
   // A target finish time carries the FTP it takes on the course, so the plan can build toward it (course/target.ts).
   const rider = { ftp: athlete.ftp, weightKg: athlete.weightKg };
+  // Running races and Hyrox are hidden while running is (sports.ts): they stay stored but don't shape the plan or show.
   const goals = await Promise.all(
-    eventGoals.map(async (g) => {
+    eventGoals.filter((g) => RUNNING_OFFERED || !isRunKind(g.kind)).map(async (g) => {
       const course = courses?.get(g.id);
       if (!course) return g;
       const withCourse = { ...g, pack: course.pack, course: courseDemands(course.summary, g.kind, { ...g, pack: course.pack }, rider) };
@@ -373,7 +374,7 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
   // Athletes who don't ride train the same days as runs and lifts, kept as the day's sessions (sport-plan.ts);
   // the days keep their roles and lose their rides. A rider's leftover plan sessions are cleared the same way.
   const trains = sports();
-  await outsideHistory(() => syncSportPlan(supabase, athlete.userId, ridePlan, trains, today));
+  await outsideHistory(() => syncSportPlan(supabase, athlete.userId, ridePlan, { ...trains, perWeek: perWeek() }, today));
   // A Hyrox build is runs, lifts and Hyrox sessions for riders too, keeping some easy rides.
   const ridesOnly = trains.cycling && !hyroxPlan(ridePlan);
   const plan = ridesOnly ? ridePlan : withoutRides(ridePlan, trains, yesterday);

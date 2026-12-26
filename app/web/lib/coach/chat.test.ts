@@ -255,7 +255,7 @@ describe("extra session proposals", () => {
     const day = addDays(state.today, 2);
     const effect = resolveChange(state, { kind: "extra", date: day, extra: "yoga", minutes: 20, via: "fitness_plus" });
     expect(effect).toMatchObject({ kind: "extra", via: "fitness_plus", position: "after", minutes: 20 });
-    expect(effect.summary).toMatch(/add Fitness\+ yoga 20 min after the ride/);
+    expect(effect.summary).toMatch(/add Fitness\+ flexibility 20 min after the ride/);
     expect(() => resolveChange(state, { kind: "extra", date: addDays(state.today, -1), extra: "core", minutes: 15 })).toThrow(/Pick a day/);
     expect(() => resolveChange(state, { kind: "extra", date: day, extra: "core", minutes: 2 })).toThrow(/Minutes/);
   });
@@ -485,12 +485,14 @@ describe("feedback offers", () => {
 });
 
 describe("what the athlete trains", () => {
-  const runner = { ...data, sports: { cycling: false, running: true, strength: false } };
-  it("tells the coach and keeps other sports' sessions out", () => {
-    expect(String(status(runner).trains)).toMatch(/trains running in Lactic, not cycling or strength/);
-    expect(status({ ...data, sports: { cycling: true, running: true, strength: true } }).trains).toBeUndefined();
-    // No saved choice: a rider from before it existed, cycling only.
-    expect(String(status(data).trains)).toMatch(/trains cycling in Lactic, not running or strength/);
-    expect(runTool(runner, "propose_extra", { date: "2026-10-31", session: "strength", minutes: 40, reason: "x" }).content).toMatch(/^Error: The athlete doesn't do strength/);
+  const off = { cycling: true, running: false, strength: false, core: true, flexibility: false };
+  it("tells the coach Lactic plans riding plus what's switched on, and keeps the rest out", () => {
+    const t = String(status({ ...data, sports: off }).trains);
+    expect(t).toMatch(/plans cycling/);
+    expect(t).toMatch(/core/);
+    expect(t).toMatch(/not strength or flexibility/);
+    expect(t).toMatch(/doesn't plan runs/);
+    expect(runTool({ ...data, sports: off }, "propose_extra", { date: "2026-10-31", session: "strength", minutes: 40, reason: "x" }).content).toMatch(/^Error: Strength is off/);
+    expect(runTool({ ...data, sports: off }, "propose_extra", { date: "2026-10-31", session: "run", minutes: 40, reason: "x" }).content).toMatch(/^Error: Lactic doesn't plan runs/);
   });
 });

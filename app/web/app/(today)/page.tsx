@@ -84,7 +84,7 @@ export default async function Today({ searchParams }: { searchParams?: Promise<R
       ? optional(getSetting<{ dismissed?: string[] }>(RACE_PROMPTS_SETTING, {}).then((s) => loadRaceFollowUp(supabase, state, s.dismissed ?? [])))
       : null,
     loadWatts(supabase, weekRides.map(([, id]) => id)),
-    loadExtras(supabase, sports().cycling ? today : monday, sports().cycling ? today : addDays(monday, 6), state.athlete.timezone, state.plan),
+    loadExtras(supabase, monday, addDays(monday, 6), state.athlete.timezone, state.plan),
     optional(loadLiftDays(supabase, addDays(today, -28), addDays(today, READINESS_DAYS), state.athlete.timezone)),
   ]);
   // Once a brief after today's ride has taken over, this morning's stays a click away under it.
@@ -123,7 +123,7 @@ export default async function Today({ searchParams }: { searchParams?: Promise<R
           intervalsConnected={Boolean(icu)}
           history={history}
           extras={extras.filter((e) => e.date === today)}
-          weekExtras={sports().cycling ? undefined : extras}
+          weekExtras={extras}
           readiness={raceReadiness({
             today,
             goals: state.goals,
