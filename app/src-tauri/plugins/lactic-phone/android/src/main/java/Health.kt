@@ -3,7 +3,9 @@
 // and hands them over in the same column format the Lactic Shortcut and the iPhone's HealthKit
 // reader use (sleepStart / sleepEnd / sleepValue, hrvDate / hrvValue, ...), so the engine's
 // health-import reads every source the same way. Health Connect keeps HRV as RMSSD (Apple keeps
-// SDNN), which the body says (`hrvKind`). Rides go the other way, as cycling sessions.
+// SDNN), which the body says (`hrvKind`). Workouts from other apps (runs, lifts, hikes, swims...) come in as
+// `workouts` with the iPhone's type names (web/lib/engine/sessions.ts, runs.ts). Rides go the other way, as
+// cycling sessions.
 
 package fit.lactic.phone
 
@@ -26,6 +28,7 @@ import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ChangesTokenRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -56,6 +59,7 @@ object Health {
         StepsRecord::class,
         Vo2MaxRecord::class,
         ExerciseSessionRecord::class,
+        DistanceRecord::class,
     )
 
     private val writeTypes: List<KClass<out Record>> = listOf(
@@ -175,8 +179,80 @@ object Health {
             val withData = groups.mapNotNull { g -> g.result[StepsRecord.COUNT_TOTAL]?.let { g.startTime to it } }
             put("stepsDate", withData.map { dayIso(it.first) }); put("stepsValue", withData.map { it.second.toString() })
         }
+        if (can(ExerciseSessionRecord::class)) {
+            val list = body.putArray("workouts")
+            for (s in all(client, ExerciseSessionRecord::class, since)) {
+                // Lactic's own rides, and rides from elsewhere (Lactic imports those itself), stay out.
+                val type = workoutTypes[s.exerciseType] ?: continue
+                if (s.metadata.dataOrigin.packageName == context.packageName) continue
+                val w = list.addObject()
+                w.put("id", s.metadata.id)
+                w.put("type", type)
+                w.put("start", iso(s.startTime))
+                w.put("duration", Duration.between(s.startTime, s.endTime).seconds.toDouble())
+                w.put("recordedBy", appName(context, s.metadata.dataOrigin.packageName))
+                val range = TimeRangeFilter.between(s.startTime, s.endTime)
+                if (can(HeartRateRecord::class)) {
+                    client.aggregate(AggregateRequest(setOf(HeartRateRecord.BPM_AVG), range))[HeartRateRecord.BPM_AVG]?.let { w.put("averageHeartRate", it.toDouble()) }
+                }
+                if (can(DistanceRecord::class)) {
+                    client.aggregate(AggregateRequest(setOf(DistanceRecord.DISTANCE_TOTAL), range))[DistanceRecord.DISTANCE_TOTAL]?.let { if (it.inMeters > 0) w.put("distance", it.inMeters) }
+                }
+                if (can(StepsRecord::class) && type == "running") {
+                    client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), range))[StepsRecord.COUNT_TOTAL]?.let { if (it > 0) w.put("steps", it.toDouble()) }
+                }
+            }
+        }
         return body
     }
+
+    /** Health Connect's exercise types, by the names the iPhone reader uses (LacticPhonePlugin.swift workoutTypes). */
+    private val workoutTypes: Map<Int, String> = mapOf(
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING to "running",
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL to "running",
+        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING to "strength",
+        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING to "strength",
+        ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS to "strength",
+        ExerciseSessionRecord.EXERCISE_TYPE_YOGA to "yoga",
+        ExerciseSessionRecord.EXERCISE_TYPE_PILATES to "pilates",
+        ExerciseSessionRecord.EXERCISE_TYPE_STRETCHING to "flexibility",
+        ExerciseSessionRecord.EXERCISE_TYPE_HIKING to "hiking",
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING to "walking",
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL to "swimming",
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER to "swimming",
+        ExerciseSessionRecord.EXERCISE_TYPE_ROWING to "rowing",
+        ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE to "rowing",
+        ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL to "elliptical",
+        ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING to "stairs",
+        ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING_MACHINE to "stairs",
+        ExerciseSessionRecord.EXERCISE_TYPE_SKIING to "downhillSkiing",
+        ExerciseSessionRecord.EXERCISE_TYPE_SNOWBOARDING to "snowboarding",
+        ExerciseSessionRecord.EXERCISE_TYPE_SNOWSHOEING to "hiking",
+        ExerciseSessionRecord.EXERCISE_TYPE_SKATING to "skating",
+        ExerciseSessionRecord.EXERCISE_TYPE_ICE_SKATING to "skating",
+        ExerciseSessionRecord.EXERCISE_TYPE_ROLLER_SKATING to "skating",
+        ExerciseSessionRecord.EXERCISE_TYPE_PADDLING to "paddling",
+        ExerciseSessionRecord.EXERCISE_TYPE_SURFING to "paddling",
+        ExerciseSessionRecord.EXERCISE_TYPE_ROCK_CLIMBING to "climbing",
+        ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING to "hiit",
+        ExerciseSessionRecord.EXERCISE_TYPE_BOOT_CAMP to "cardio",
+        ExerciseSessionRecord.EXERCISE_TYPE_BOXING to "cardio",
+        ExerciseSessionRecord.EXERCISE_TYPE_MARTIAL_ARTS to "cardio",
+        ExerciseSessionRecord.EXERCISE_TYPE_DANCING to "dance",
+        ExerciseSessionRecord.EXERCISE_TYPE_TENNIS to "racket",
+        ExerciseSessionRecord.EXERCISE_TYPE_BADMINTON to "racket",
+        ExerciseSessionRecord.EXERCISE_TYPE_SQUASH to "racket",
+        ExerciseSessionRecord.EXERCISE_TYPE_RACQUETBALL to "racket",
+        ExerciseSessionRecord.EXERCISE_TYPE_TABLE_TENNIS to "racket",
+        ExerciseSessionRecord.EXERCISE_TYPE_SOCCER to "team",
+        ExerciseSessionRecord.EXERCISE_TYPE_BASKETBALL to "team",
+        ExerciseSessionRecord.EXERCISE_TYPE_VOLLEYBALL to "team",
+        ExerciseSessionRecord.EXERCISE_TYPE_ICE_HOCKEY to "team",
+        ExerciseSessionRecord.EXERCISE_TYPE_ROLLER_HOCKEY to "team",
+        ExerciseSessionRecord.EXERCISE_TYPE_RUGBY to "team",
+        ExerciseSessionRecord.EXERCISE_TYPE_FOOTBALL_AMERICAN to "team",
+        ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT to "other",
+    )
 
     // --- Changes, for background reads ---------------------------------------------------------
 

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { canImport, matchActivities, missingStravaRides, nextBatch, sameRide, stravaRides, type IntervalsActivity } from "./batch";
+import { canImport, otherSport, matchActivities, missingStravaRides, nextBatch, sameRide, stravaRides, type IntervalsActivity } from "./batch";
 
 const a = (id: string, start: string, type = "Ride", source = "OAUTH_CLIENT"): IntervalsActivity => ({ id, start_date_local: start, type, source });
 
 const listed = [
   a("i3", "2026-10-27T07:00:00"),
   a("i1", "2026-10-20T07:00:00", "VirtualRide", "ZWIFT"),
-  a("i4", "2026-10-28T18:00:00", "Run"),
+  a("i4", "2026-10-28T18:00:00", "Golf"),
   a("i2", "2026-10-25T07:00:00", "Ride", "STRAVA"),
   a("i5", "2026-10-29T07:00:00"),
 ];
@@ -32,8 +32,14 @@ describe("intervals.icu batches", () => {
     expect(nextBatch(listed, { after: "2026-10-29T07:00:00" }, 5)).toEqual({ batch: [], cursor: null, more: false });
   });
 
-  it("imports rides of any cycling type, not runs or Strava copies", () => {
+  it("imports rides of any cycling type, not unread types or Strava copies", () => {
     expect(listed.filter(canImport).map((x) => x.id)).toEqual(["i3", "i1", "i5"]);
+  });
+
+  it("imports runs, hikes, swims and other workouts with the phone's sport names", () => {
+    expect(["Run", "Hike", "Swim", "NordicSki", "WeightTraining", "Golf", "Ride"].map((type) => otherSport({ type }))).toEqual(["run", "hike", "swim", "nordicski", "strength", null, null]);
+    expect(canImport(a("h", "2026-10-28T18:00:00", "Hike"))).toBe(true);
+    expect(canImport(a("h", "2026-10-28T18:00:00", "Hike", "STRAVA"))).toBe(false);
   });
 
   it("counts the Strava rides it can't import", () => {

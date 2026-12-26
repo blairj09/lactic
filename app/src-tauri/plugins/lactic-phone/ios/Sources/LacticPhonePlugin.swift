@@ -359,7 +359,13 @@ enum Health {
       HKQuantityType(.runningStrideLength),
       HKQuantityType(.runningGroundContactTime),
       HKQuantityType(.runningVerticalOscillation),
+      // Distance of swims and ski days (other workouts the rider records).
+      HKQuantityType(.distanceSwimming),
+      HKQuantityType(.distanceDownhillSnowSports),
     ])
+    if #available(iOS 18.0, *) {
+      t.formUnion([HKQuantityType(.distanceCrossCountrySkiing), HKQuantityType(.distanceRowing), HKQuantityType(.distancePaddleSports)])
+    }
     // How hard a lift, core or yoga session felt: the rider's own rating, else the Watch's estimate.
     if #available(iOS 18.0, *) {
       t.insert(HKQuantityType(.workoutEffortScore))
@@ -528,6 +534,45 @@ enum Health {
     .pilates: "pilates",
     .flexibility: "flexibility",
     .mindAndBody: "mindAndBody",
+    // Other workouts the rider records: they count toward fatigue and can adjust the plan (web/lib/engine/sessions.ts).
+    .hiking: "hiking",
+    .walking: "walking",
+    .swimming: "swimming",
+    .rowing: "rowing",
+    .elliptical: "elliptical",
+    .stairClimbing: "stairs",
+    .stairs: "stairs",
+    .stepTraining: "stairs",
+    .crossCountrySkiing: "crossCountrySkiing",
+    .downhillSkiing: "downhillSkiing",
+    .snowSports: "downhillSkiing",
+    .snowboarding: "snowboarding",
+    .skatingSports: "skating",
+    .paddleSports: "paddling",
+    .surfingSports: "paddling",
+    .climbing: "climbing",
+    .highIntensityIntervalTraining: "hiit",
+    .mixedCardio: "cardio",
+    .crossTraining: "cardio",
+    .jumpRope: "cardio",
+    .kickboxing: "cardio",
+    .boxing: "cardio",
+    .martialArts: "cardio",
+    .cardioDance: "dance",
+    .socialDance: "dance",
+    .tennis: "racket",
+    .badminton: "racket",
+    .squash: "racket",
+    .racquetball: "racket",
+    .tableTennis: "racket",
+    .soccer: "team",
+    .basketball: "team",
+    .volleyball: "team",
+    .hockey: "team",
+    .rugby: "team",
+    .americanFootball: "team",
+    .lacrosse: "team",
+    .other: "other",
   ]
 
   /// Workout Effort (1-10) for a workout: the rider's own rating when they gave one, else the Watch's
@@ -589,6 +634,13 @@ enum Health {
     average(.runningGroundContactTime, .secondUnit(with: .milli), "groundContactMs")
     average(.runningVerticalOscillation, .meterUnit(with: .centi), "verticalOscillationCm")
     sum(.distanceWalkingRunning, .meter(), "distance")
+    if o["distance"] == nil { sum(.distanceSwimming, .meter(), "distance") }
+    if o["distance"] == nil { sum(.distanceDownhillSnowSports, .meter(), "distance") }
+    if #available(iOS 18.0, *) {
+      for id in [HKQuantityTypeIdentifier.distanceCrossCountrySkiing, .distanceRowing, .distancePaddleSports] where o["distance"] == nil {
+        sum(id, .meter(), "distance")
+      }
+    }
     sum(.stepCount, .count(), "steps")
     if let heart = await channel(.heartRate, perMinute, of: w) { o["heartRate"] = heart }
     if let speed = await channel(.runningSpeed, metersPerSecond, of: w) { o["speed"] = speed }

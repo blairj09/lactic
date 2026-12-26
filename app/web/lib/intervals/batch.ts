@@ -15,9 +15,62 @@ export interface IntervalsActivity {
   source?: string | null;
   /** Seconds from start to finish, pauses included. */
   elapsed_time?: number | null;
+  /** Seconds moving. */
+  moving_time?: number | null;
+  /** Meters. */
+  distance?: number | null;
+  average_heartrate?: number | null;
 }
 
-export const canImport = (a: IntervalsActivity) => isRide({ sport_type: a.type ?? "" }) && a.source !== "STRAVA";
+/**
+ * intervals.icu's types for workouts that aren't rides, as Lactic's sports (engine/sessions.ts, the same
+ * names the phone's workouts get, so a hike from both is counted once). They come in from the activity
+ * list alone: time, distance and heart rate, with no file to read.
+ */
+const OTHER_SPORTS: Record<string, string> = {
+  Run: "run",
+  TrailRun: "run",
+  VirtualRun: "run",
+  Walk: "walk",
+  Hike: "hike",
+  Snowshoe: "hike",
+  Swim: "swim",
+  OpenWaterSwim: "swim",
+  Rowing: "row",
+  VirtualRow: "row",
+  Elliptical: "elliptical",
+  StairStepper: "stairs",
+  NordicSki: "nordicski",
+  BackcountrySki: "nordicski",
+  RollerSki: "nordicski",
+  AlpineSki: "ski",
+  Snowboard: "snowboard",
+  IceSkate: "skate",
+  InlineSkate: "skate",
+  Canoeing: "paddle",
+  Kayaking: "paddle",
+  StandUpPaddling: "paddle",
+  Surfing: "paddle",
+  RockClimbing: "climb",
+  HighIntensityIntervalTraining: "hiit",
+  Crossfit: "strength",
+  WeightTraining: "strength",
+  Yoga: "yoga",
+  Pilates: "pilates",
+  Tennis: "racket",
+  Badminton: "racket",
+  Squash: "racket",
+  Pickleball: "racket",
+  Racquetball: "racket",
+  TableTennis: "racket",
+  Soccer: "teamsport",
+  Workout: "workout",
+};
+
+/** The Lactic sport for a workout that isn't a ride, or null for rides and types Lactic doesn't read. */
+export const otherSport = (a: Pick<IntervalsActivity, "type">): string | null => OTHER_SPORTS[a.type ?? ""] ?? null;
+
+export const canImport = (a: IntervalsActivity) => (isRide({ sport_type: a.type ?? "" }) || otherSport(a) !== null) && a.source !== "STRAVA";
 
 /** Rides intervals.icu got from Strava: listed, but their data isn't readable over its API. */
 export const stravaRides = (activities: IntervalsActivity[]) => activities.filter((a) => a.source === "STRAVA" && isRide({ sport_type: a.type ?? "" })).length;
