@@ -231,7 +231,7 @@ export function allOutSign(rides: { date: string; ride: RideChannels }[], thresh
   return top && { date: top.date, best: top.best, watts: top.best * TWENTY_MINUTE_SHARE, error: top.best * 0.035 };
 }
 
-export type WaitReason = "fewRides" | "fewSigns" | "disagree" | "unsure" | "easing" | "recentChange";
+export type WaitReason = "fewRides" | "fewSigns" | "disagree" | "oneSign" | "unsure" | "easing" | "recentChange";
 
 export interface FtpSigns {
   heartRate: HeartRateSign | null;
@@ -294,10 +294,12 @@ export function readFtp(input: FtpReadingInput): FtpReading {
   const recent = input.rides.filter((r) => r.date > from && r.date <= today);
   const blocks = (rides: FtpReadingInput["rides"]) => rides.flatMap((r) => steadyBlocks(r.date, r.ride, ftp));
   const base = changed ? input.rides.filter((r) => r.date >= addDays(changed, -BASE_BEFORE) && r.date <= baseEnd!) : [];
+  // Threshold heart rate doesn't prove an effort was all out (heat, tired legs), so one under FTP says nothing.
+  const allOut = allOutSign(recent, input.thresholdHr);
   const signs: FtpSigns = {
     heartRate: heartRateSign(blocks(base), blocks(recent), ftp),
     workouts: workoutSign(input.sessions.filter((s) => s.date > from && s.date <= today), ftp),
-    allOut: allOutSign(recent, input.thresholdHr),
+    allOut: allOut && allOut.watts >= ftp ? allOut : null,
     floor: input.floor === null ? null : Math.round(input.floor),
   };
   const result = (status: FtpReading["status"], wait: WaitReason | null, rest: Partial<FtpReading> = {}): FtpReading => ({
@@ -340,8 +342,8 @@ export function readFtp(input: FtpReadingInput): FtpReading {
   };
   const change = watts / ftp - 1;
   if (Math.abs(change) < MIN_CHANGE) return result("same", null, reading);
-  // One bad sign can be a bad week: lower takes two.
-  if (change < 0 && found.filter((s) => s.watts <= ftp * (1 - MIN_CHANGE / 2)).length < 2) return result("same", null, { ...reading, watts: ftp, low: null, high: null });
+  // One bad sign can be a bad week, so lower takes two. It isn't "no change" either.
+  if (change < 0 && found.filter((s) => s.watts <= ftp * (1 - MIN_CHANGE / 2)).length < 2) return result("wait", "oneSign");
   return result("change", null, reading);
 }
 
@@ -370,6 +372,7 @@ export const WAIT_LABELS: Record<WaitReason, string> = {
   fewRides: `Lactic needs ${MIN_RIDES} rides with power in four weeks.`,
   fewSigns: "Your recent rides don't say enough. Steady rides with a heart rate strap and rating hard workouts both help.",
   disagree: "The signs disagree, so there's no number to offer. A ramp test would settle it.",
+  oneSign: "One sign points lower, and it takes two to lower your FTP.",
   unsure: "The estimate isn't sure enough to act on yet.",
   easing: "Checks wait during a taper or time off.",
   recentChange: "Your FTP just changed.",

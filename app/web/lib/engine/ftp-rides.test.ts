@@ -108,7 +108,15 @@ describe("readFtp", () => {
     const both = readFtp(input({ rides: rides(236), sessions: sessions(9, 60) }));
     expect(both.status).toBe("change");
     expect(both.watts!).toBeLessThan(FTP);
-    expect(readFtp(input({ rides: rides(236) })).status).not.toBe("change");
+    // One lower sign isn't "still right" either.
+    expect(readFtp(input({ rides: rides(236) })).wait).toBe("oneSign");
+  });
+  it("doesn't take a tired 20 minutes at threshold heart rate for an all-out effort", () => {
+    const tired = { date: addDays(today, -4), ride: ride(0.8, 0.75 * FTP, 0, 30) };
+    expect(allOutSign([tired], 170)).not.toBeNull();
+    const r = readFtp(input({ rides: [...rides(FTP), tired], sessions: sessions(7) }));
+    expect(r.signs.allOut).toBeNull();
+    expect(r.status).toBe("same");
   });
   it("waits when the signs disagree", () => {
     expect(readFtp(input({ rides: rides(275), sessions: sessions(9, 40) })).wait).toBe("disagree");
