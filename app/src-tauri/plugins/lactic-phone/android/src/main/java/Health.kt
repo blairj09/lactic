@@ -230,7 +230,6 @@ object Health {
         ExerciseSessionRecord.EXERCISE_TYPE_SNOWSHOEING to "hiking",
         ExerciseSessionRecord.EXERCISE_TYPE_SKATING to "skating",
         ExerciseSessionRecord.EXERCISE_TYPE_ICE_SKATING to "skating",
-        ExerciseSessionRecord.EXERCISE_TYPE_ROLLER_SKATING to "skating",
         ExerciseSessionRecord.EXERCISE_TYPE_PADDLING to "paddling",
         ExerciseSessionRecord.EXERCISE_TYPE_SURFING to "paddling",
         ExerciseSessionRecord.EXERCISE_TYPE_ROCK_CLIMBING to "climbing",
