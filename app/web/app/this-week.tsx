@@ -11,6 +11,7 @@ import type { Workout } from "@/lib/engine/workout";
 import { complianceDays, plannedOn, type TrainingState } from "@/lib/training";
 import type { DayExtra } from "@/lib/extras-data";
 import { EXTRA_LABELS } from "@/lib/engine/extras";
+import { recordedLabel } from "@/lib/engine/sessions";
 import { weekSessions } from "@/lib/engine/sport-plan";
 import { sports } from "@/lib/sports";
 
@@ -69,7 +70,7 @@ export default function ThisWeek({ state, rideShapes = {}, className, extras }: 
         </div>
         <ol className="grid grid-cols-7 gap-1.5" aria-label="Days this week">
           {glance.days.map((d) => (
-            <DayCell key={d.date} day={d} today={today} extras={(extras ?? []).filter((e) => e.date === d.date)} shape={rideShapes[d.date] ?? null} ftp={state.athlete.ftp} workout={plannedOn(state, d.date)?.session?.workout ?? null} event={state.plan.weeks.flatMap((w) => w.days).find((p) => p.date === d.date)?.goal?.name ?? null} />
+            <DayCell key={d.date} day={d} today={today} extras={(extras ?? []).filter((e) => e.date === d.date)} recorded={(state.otherWorkouts ?? []).filter((r) => localDate(r.startedAt, state.athlete.timezone) === d.date)} shape={rideShapes[d.date] ?? null} ftp={state.athlete.ftp} workout={plannedOn(state, d.date)?.session?.workout ?? null} event={state.plan.weeks.flatMap((w) => w.days).find((p) => p.date === d.date)?.goal?.name ?? null} />
           ))}
         </ol>
         <WeekRuns state={state} monday={monday} />
@@ -129,14 +130,21 @@ function SessionWeek({ state, extras, className }: { state: TrainingState; extra
 }
 
 /** The week's runs: they count toward fitness, not toward the plan's stress. */
+/** Runs, hikes, swims and other workouts recorded in other apps this week: "1 run, 1 hike · 2:10 · 96 TSS besides your rides". */
 function WeekRuns({ state, monday }: { state: TrainingState; monday: string }) {
-  const runs = state.runs.filter((r) => localDate(r.startedAt, state.athlete.timezone) >= monday);
+  const runs = (state.otherWorkouts ?? state.runs).filter((r) => localDate(r.startedAt, state.athlete.timezone) >= monday);
   if (!runs.length) return null;
   const stress = Math.round(runs.reduce((t, r) => t + (r.trainingStress ?? 0), 0));
+  const counts = new Map<string, number>();
+  for (const r of runs) {
+    const label = recordedLabel(r.sport).toLowerCase();
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  const what = [...counts].map(([label, n]) => (n === 1 ? `1 ${label}` : `${n} ${label}s`)).join(", ");
   return (
     <p className="num text-sm text-muted">
       <Link href={runs.length === 1 ? `/rides/${runs[0].id}` : "/progress?tab=rides"} className="text-ink hover:underline hover:underline-offset-2">
-        {runs.length} {runs.length === 1 ? "run" : "runs"}
+        {what}
       </Link>{" "}
       · {formatDuration(runs.reduce((t, r) => t + r.durationSeconds, 0))}
       {stress > 0 && (sports().cycling ? ` · ${stress} TSS besides your rides` : ` · ${stress} TSS`)}
@@ -148,7 +156,7 @@ function WeekRuns({ state, monday }: { state: TrainingState; monday: string }) {
 const TILE = { box: "h-11 sm:h-16", graph: 26 };
 
 /** One day: its workout's shape and stress inside the tile, ticked once ridden. */
-function DayCell({ day, today, workout, event, shape, ftp, extras }: { day: GlanceDay; today: string; workout: Workout | null; event: string | null; shape: number[] | null; ftp: number | null; extras: DayExtra[] }) {
+function DayCell({ day, today, workout, event, shape, ftp, extras, recorded = [] }: { day: GlanceDay; today: string; workout: Workout | null; event: string | null; shape: number[] | null; ftp: number | null; extras: DayExtra[]; recorded?: TrainingState["runs"] }) {
   const isToday = day.date === today;
   const letter = new Date(`${day.date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
   const rest = day.planned === 0 && day.done === 0 && !event;
@@ -211,6 +219,12 @@ function DayCell({ day, today, workout, event, shape, ftp, extras }: { day: Glan
         <div key={e.id} className={`mt-0.5 truncate text-[10px] sm:text-[11px] ${e.done ? "text-ink" : "text-faint"}`}>
           {e.done ? "✓" : "+"} {EXTRA_LABELS[e.kind]}
         </div>
+      ))}
+      {/* Runs, hikes, swims… recorded in other apps, faded. */}
+      {recorded.map((r) => (
+        <Link key={r.id} href={`/rides/${r.id}`} title="Recorded" className="num mt-0.5 block truncate text-[10px] text-faint hover:text-ink sm:text-[11px]">
+          {recordedLabel(r.sport)} {Math.round(r.durationSeconds / 60)}′
+        </Link>
       ))}
     </li>
   );

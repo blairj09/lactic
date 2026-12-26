@@ -82,6 +82,9 @@ export const SPORT_LABELS: Record<string, string> = {
 };
 const LABELS = SPORT_LABELS;
 
+/** A recorded workout's short name by its sport, for calendars: "Run", "Hike", "Swim"… */
+export const recordedLabel = (sport: string | null | undefined) => (sport === "run" || sport === "trailrun" ? "Run" : (SPORT_LABELS[sport ?? ""] ?? "Workout"));
+
 /** The planned-session kind a sport does, for its usual effort. */
 export function sessionKind(sport: string): Exclude<ExtraKind, "run"> {
   if (sport === "strength") return "strength";
