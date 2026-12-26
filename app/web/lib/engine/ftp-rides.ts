@@ -52,32 +52,44 @@ const LATEST_START = 75 * 60;
 /** A heart rate still climbing by more than this over the minutes read hasn't settled. */
 const MAX_CLIMB = 8;
 
+/** What counts as a steady block. Only the back-test (scripts/ftp-backtest.ts) tries other values. */
+export interface SteadyRule {
+  /** Heart rate is read from this many seconds into the block to the next number, where the block may end. */
+  from: number;
+  to: number;
+  /** Share of the block's mean its 30 s means may stray. */
+  share: number;
+  /** The latest second of the ride a block may start. */
+  latest: number;
+}
+export const STEADY_RULE: SteadyRule = { from: SETTLE_FROM, to: SETTLE_TO, share: STEADY_SHARE, latest: LATEST_START };
+
 /** The steady blocks of a ride between 50% and 100% of FTP, each at least 8 minutes. */
-export function steadyBlocks(date: string, ride: RideChannels, ftp: number): SteadyBlock[] {
+export function steadyBlocks(date: string, ride: RideChannels, ftp: number, rule = STEADY_RULE): SteadyBlock[] {
   const { watts, heartRate } = ride;
   if (!watts || !heartRate || !(ride.step > 0) || !(ftp > 0)) return [];
   const every = Math.max(1, Math.round(30 / ride.step));
   const seconds = every * ride.step;
   const power: number[] = [];
   for (let i = 0; i + every <= watts.length; i += every) power.push(mean(watts.slice(i, i + every).map((w) => w ?? 0)));
-  const need = Math.ceil(SETTLE_TO / seconds);
+  const need = Math.ceil(rule.to / seconds);
   const out: SteadyBlock[] = [];
-  for (let from = 0; from + need <= power.length && from * seconds <= LATEST_START; ) {
+  for (let from = 0; from + need <= power.length && from * seconds <= rule.latest; ) {
     const level = mean(power.slice(from, from + need));
-    const steady = level >= 0.5 * ftp && level <= ftp && power.slice(from, from + need).every((p) => Math.abs(p - level) <= STEADY_SHARE * level);
+    const steady = level >= 0.5 * ftp && level <= ftp && power.slice(from, from + need).every((p) => Math.abs(p - level) <= rule.share * level);
     if (!steady) {
       from++;
       continue;
     }
     const beats = (a: number, b: number) => heartRate.slice(Math.round((from * seconds + a) / ride.step), Math.round((from * seconds + b) / ride.step)).filter((h): h is number => h !== null && h > 60);
-    const middle = (SETTLE_FROM + SETTLE_TO) / 2;
-    const early = beats(SETTLE_FROM, middle);
-    const late = beats(middle, SETTLE_TO);
-    const enough = (SETTLE_TO - SETTLE_FROM) / 2 / ride.step / 2;
+    const middle = (rule.from + rule.to) / 2;
+    const early = beats(rule.from, middle);
+    const late = beats(middle, rule.to);
+    const enough = (rule.to - rule.from) / 2 / ride.step / 2;
     if (early.length >= enough && late.length >= enough && mean(late) - mean(early) <= MAX_CLIMB) out.push({ date, power: level, heartRate: mean([...early, ...late]) });
     // One reading per steady stretch: on to where the power changes.
     from += need;
-    while (from < power.length && Math.abs(power[from] - level) <= STEADY_SHARE * level) from++;
+    while (from < power.length && Math.abs(power[from] - level) <= rule.share * level) from++;
   }
   return out;
 }
