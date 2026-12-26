@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- After a hard run, hike, swim or other workout you recorded, Today offers to adjust the plan: swap today's key ride with an easier day later in the week (or ride endurance today when there isn't one), or keep your plan.
 - Lactic is a cycling app first. Setup no longer asks what you train: everyone rides, and Your week and goal (or Settings → Profile → Add to your plan) has three switches, Strength, Core and Flexibility, each with how many sessions a week. The plan places them around your rides: lifts on easy days and never the day before a key ride, core after rides, and yoga or stretching on rest days and after long rides. Runs and other workouts you record still come in and count toward your fatigue.
 - Harder to throw a ride away by accident: after End, Save takes End's place (in the ride overlay and on the phone ride screen), and Discard ignores a stray second tap.
 - Plan → Workouts has a filter sidebar: pick from the library, favorites or your own, by type, length and level against yours, and sort with workouts that fit a coming day first (tagged "Thu on your plan"). With strength, core or flexibility on, switch to them there: Strength has eight starter routines to start now or put on a day, with last time's weights filled in.
