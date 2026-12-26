@@ -48,6 +48,9 @@ import { dayRides } from "@/lib/engine/ride-detail";
 import CompletedRide from "./completed-ride";
 import { exertionTodayFor, todayOptions } from "@/lib/today-options";
 import FtpBanner from "./ftp-banner";
+import FtpCheckCard from "./ftp-check-card";
+import { ftpSource } from "@/lib/ftp-source";
+import type { FtpCheckData } from "@/lib/ftp-rides-data";
 import { runThresholdHr } from "@/lib/engine/runs";
 import { checkFtp } from "@/lib/engine/ftp-check";
 import { ChosenSession, FeelStep, SessionLine } from "./checkin";
@@ -94,6 +97,7 @@ export default function TodayView({
   state,
   body,
   estimate,
+  ftpCheck = null,
   ftpWindowDays,
   coachEnabled,
   brief,
@@ -116,6 +120,8 @@ export default function TodayView({
   /** Null when weigh-ins failed to load. */
   body: BodyMeasurement[] | null;
   estimate: FtpEstimate | null;
+  /** The four-weekly FTP check, when it's due and has something to say. */
+  ftpCheck?: FtpCheckData | null;
   ftpWindowDays: number;
   coachEnabled: boolean;
   /** Today's morning brief, and whether it needs writing (again). Null when the coach is off. */
@@ -407,10 +413,13 @@ export default function TodayView({
             history: athlete.ftpHistory,
             estimate,
             plan: state.plan,
+            fromRides: ftpSource() === "rides",
           })}
           windowDays={ftpWindowDays}
         />
       )}
+
+      {athlete.ftp && ftpCheck && <FtpCheckCard ftp={athlete.ftp} reading={ftpCheck.reading} />}
 
       <RaceSoon state={state} />
 
@@ -897,9 +906,8 @@ const fitnessChange = (change: number) =>
   change === 0 ? "Steady this week. " : `${signed(change)} this week. `;
 
 /**
- * FTP lives in Settings; this tile only speaks up when there's none. A higher estimate is the banner above
- * (ftp-banner.tsx). A lower one isn't offered: everyday rides rarely hold a full 20-minute effort, so a
- * lower estimate usually means no hard effort lately, not lost fitness. The overdue-test banner covers that.
+ * FTP lives in Settings; this tile only speaks up when there's none. New FTPs are offered by the FTP check
+ * (ftp-check-card.tsx), or with Tests only by the FTP banner (ftp-banner.tsx).
  */
 function FtpNudge({
   ftp,

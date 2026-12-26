@@ -123,6 +123,12 @@ describe("readFtp", () => {
     expect(r).toMatchObject({ status: "change", watts: 262 });
     expect(readFtp(input({ rides: rides(236), sessions: sessions(9, 60), floor: 249 })).status).toBe("same");
   });
+  it("says how much each sign counts, adding up to one", () => {
+    const { weights } = readFtp(input({ rides: rides(265), sessions: sessions(6, 95) }));
+    expect(weights!.heartRate + weights!.workouts + weights!.allOut + weights!.floor).toBeCloseTo(1);
+    expect(weights!.floor).toBe(0);
+    expect(readFtp(input({ rides: rides(265).slice(-3), floor: 262 })).weights).toEqual({ heartRate: 0, workouts: 0, allOut: 0, floor: 1 });
+  });
   it("doesn't use the same rides as before and now", () => {
     const recent = [{ effectiveDate: addDays(today, -10), watts: FTP }];
     expect(readFtp(input({ history: recent })).from).toBe(addDays(today, -3));

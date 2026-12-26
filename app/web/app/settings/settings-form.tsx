@@ -1,6 +1,9 @@
 "use client";
 
-import { Result, button, input } from "@/components/ui";
+import Link from "next/link";
+import { Result, Segmented, button, input } from "@/components/ui";
+import { ftpSource as readFtpSource, type FtpSource } from "@/lib/ftp-source";
+import { saveFtpSource } from "../ftp-check-actions";
 import { hrZones, powerZones, type ZoneRange } from "@/lib/engine/zones";
 import { RUN_THRESHOLD_ABOVE_RIDE, runThresholdHr } from "@/lib/engine/runs";
 import { useActionState, useState } from "react";
@@ -95,6 +98,7 @@ export default function SettingsForm({ values, ftpSource = null }: { values: Val
           <h3 className="text-xs font-medium uppercase tracking-wide text-faint">Power</h3>
           {numberField("ftp_watts", setFtp)}
           {ftpSource && ftp === values.ftp_watts && <p className="-mt-2 text-xs text-muted">{ftpSource}</p>}
+          <UpdateFtp />
           <Zones title="Power zones" unit="W" zones={ftp && ftp > 0 ? powerZones(ftp) : null} empty="Add an FTP to see zones." />
         </div>}
         <div className="space-y-4">
@@ -156,6 +160,41 @@ export default function SettingsForm({ values, ftpSource = null }: { values: Val
         </button>
       </div>
     </form>
+  );
+}
+
+/** Whether Lactic works FTP out from normal rides every four weeks, or it only changes with a test. Saved at once. */
+function UpdateFtp() {
+  const [source, setSource] = useState<FtpSource>(readFtpSource);
+  return (
+    <div className="space-y-2">
+      <span className="block text-sm font-medium">Update FTP</span>
+      <Segmented
+        label="Update FTP"
+        fill
+        options={[
+          { value: "rides", label: "From rides" },
+          { value: "tests", label: "Tests only" },
+        ]}
+        value={source}
+        onChange={(v) => {
+          setSource(v);
+          void saveFtpSource(v);
+        }}
+      />
+      <p className="text-sm text-muted">
+        {source === "rides" ? (
+          <>
+            Checks every 4 weeks and asks first.{" "}
+            <Link href="/ftp" className="text-ink underline underline-offset-4">
+              FTP details
+            </Link>
+          </>
+        ) : (
+          "Offers a ramp test every 8 weeks and at the end of an FTP plan."
+        )}
+      </p>
+    </div>
   );
 }
 

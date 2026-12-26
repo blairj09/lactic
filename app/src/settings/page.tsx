@@ -80,7 +80,7 @@ export default async function SettingsPage() {
     {
       key: "profile",
       section: "profile",
-      text: "Training FTP threshold max heart rate zones power Body weight height birth date sex Sleep need time zone",
+      text: "Training FTP update from rides tests only ramp test threshold max heart rate zones power Body weight height birth date sex Sleep need time zone",
       node: (
         <SettingsForm
           ftpSource={ftpSourceLine(athlete.ftpHistory, localDate(new Date(), athlete.timezone))}

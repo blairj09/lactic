@@ -1,5 +1,5 @@
 // Preferences the screens keep in localStorage that should follow the rider between their computer
-// and a paired iPhone: units, the ride page's habits (auto-start, sprint grade, how Extend works),
+// and a paired iPhone: units, whether FTP comes from rides or tests, the ride page's habits (auto-start, sprint grade, how Extend works),
 // the workout editor's % / watts choice, and what they dismissed (a skipped post-ride survey, the
 // week review, today's skipped morning steps), so the phone doesn't ask again.
 //
@@ -8,12 +8,14 @@
 // back into localStorage. Left per device on purpose: theme (a phone often follows the system),
 // paired gear and the power source, the ride overlay's size and whether it opens, the activity log.
 
+import { FTP_SOURCE_KEY } from "@/lib/ftp-source";
 import { UNITS_EVENT, UNITS_KEY } from "@/lib/units";
 import { isPhone } from "~/platform/native";
 import { getSetting, setSetting } from "./store";
 
 export const SHARED_PREFS = [
   UNITS_KEY,
+  FTP_SOURCE_KEY,
   "ride.editorUnit",
   "ride.sprintGrade",
   "ride.autoStart",

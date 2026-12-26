@@ -48,6 +48,7 @@ const progress = () => import("@/app/progress/page");
 const vo2max = () => import("@/app/progress/vo2max/page");
 const health = () => import("@/app/health/page");
 const metric = () => import("@/app/health/[metric]/page");
+const ftp = () => import("@/app/ftp/page");
 const ride = () => import("@/app/ride/page");
 const drawRoute = () => import("@/app/ride/draw/page");
 const lift = () => import("@/app/lift/page");
@@ -153,6 +154,7 @@ function Shell() {
         <Route path="/progress/vo2max" element={<ServerPage load={vo2max} />} />
         <Route path="/health" element={<ServerPage load={health} />} />
         <Route path="/health/:metric" element={<ServerPage load={metric} />} />
+        <Route path="/ftp" element={<ServerPage load={ftp} />} />
         <Route path="/ride" element={<ServerPage load={ride} />} />
         <Route path="/ride/draw" element={<ServerPage load={drawRoute} />} />
         <Route path="/lift" element={<ServerPage load={lift} />} />

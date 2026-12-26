@@ -15,6 +15,7 @@ import type { TrainingState } from "../training";
 import type { Workout } from "../engine/workout";
 import { describeAppSetting, type AppSetting } from "./app-tools";
 import { EXTRA_KINDS, EXTRA_LABELS, EXTRA_WARNINGS, extraWarning, type ExtraKind, type ExtraVia } from "../engine/extras";
+import { ftpSource } from "../ftp-source";
 import { resolveEventChange, resolvePlanChange, type EventChange, type EventEffect, type PlanEffect, type ProposalPreview, type SavedPlanChange } from "./event-changes";
 
 /** How far ahead single days can be changed. */
@@ -183,6 +184,7 @@ function describeBreak(state: State, b: Omit<Break, "id">): string {
     levels: state.levels,
     rampRate: state.athlete.rampRate,
     favorites: state.favoriteWorkouts ?? [],
+    endTest: ftpSource() === "tests",
   });
   const peak = (plan: Plan) => {
     const day = plan.target ? plan.forecast.find((d) => d.date === plan.target!.date) : plan.forecast[plan.forecast.length - 1];
@@ -217,6 +219,7 @@ function describeSettingsChange(state: State, availability: Availability, rampRa
     levels: state.levels,
     rampRate,
     favorites: state.favoriteWorkouts ?? [],
+    endTest: ftpSource() === "tests",
   });
   const hours = (a: Availability) => (a.reduce((x, y) => x + y, 0) / 60).toFixed(1);
   const load = (plan: Plan) => Math.round(average(plan.weeks.slice(0, 4).map((w) => w.stress)));

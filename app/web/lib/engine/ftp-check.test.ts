@@ -28,6 +28,19 @@ describe("FTP check", () => {
     expect(checkFtp({ today, ftp: 250, history, estimate: estimate(254), plan: null }).higher).toBeNull();
     expect(checkFtp({ today, ftp: 250, history: [{ effectiveDate: "2026-11-10", watts: 250, method: "manual" }], estimate: estimate(270), plan: null }).higher).toBeNull();
   });
+
+  it("leaves tests and higher estimates to the four-weekly check with FTP from rides, except while FTP is a guess", () => {
+    const old = [{ effectiveDate: "2026-08-01", watts: 250, method: "rampTest" }];
+    const check = checkFtp({ today, ftp: 250, history: old, estimate: estimate(270), plan: null, fromRides: true });
+    expect(check).toEqual({ stale: null, higher: null, applied: null });
+    const guess = [{ effectiveDate: "2026-11-01", watts: 200, method: "guess" }];
+    expect(checkFtp({ today, ftp: 200, history: guess, estimate: null, plan: null, fromRides: true }).stale).toMatchObject({ guess: true });
+  });
+
+  it("offers Undo for an FTP taken from rides today", () => {
+    const history = [{ effectiveDate: "2026-10-01", watts: 250, method: "rampTest" }, { effectiveDate: today, watts: 257, method: "rides" }];
+    expect(checkFtp({ today, ftp: 257, history, estimate: null, plan: null, fromRides: true }).applied).toEqual({ watts: 257, previous: 250 });
+  });
 });
 
 describe("retest day", () => {

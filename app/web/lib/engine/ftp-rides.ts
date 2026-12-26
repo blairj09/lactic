@@ -7,6 +7,7 @@ import type { FtpChange } from "./activity";
 import type { Difficulty } from "./feedback";
 import { addDays } from "./pmc";
 import { normalizedPower } from "./power";
+import type { Workout } from "./workout";
 
 /** Days between checks, and of rides each check reads. */
 export const CHECK_DAYS = 28;
@@ -18,7 +19,7 @@ const BASE_AFTER = 6;
 /** A change smaller than this share of FTP is no change. */
 export const MIN_CHANGE = 0.02;
 /** Best efforts this share over FTP are enough on their own. */
-const FLOOR_ABOVE = 0.03;
+export const FLOOR_ABOVE = 0.03;
 /** Signs further apart than this share of FTP disagree. */
 const DISAGREE = 0.07;
 /** Surer than these shares of FTP (one standard error) is high and medium confidence; less sure than medium waits. */
@@ -154,6 +155,11 @@ export interface WorkoutSign extends FtpSign {
   felt: number | null;
 }
 
+/** Whether a workout has 8 minutes or more between sweet spot and VO2 max: the work FTP decides how hard is. */
+export function isHardWorkout(workout: Workout): boolean {
+  return workout.segments.reduce((t, s) => (s.kind === "steady" && s.target >= 0.88 && s.target <= 1.25 ? t + s.duration : t), 0) >= 480;
+}
+
 /** A hard session at the right FTP feels about this hard. */
 const EXPECTED_RPE = 7;
 /** Below this score the session wasn't finished on target. */
@@ -232,6 +238,8 @@ export interface FtpReading {
   high: number | null;
   confidence: "medium" | "high" | null;
   signs: FtpSigns;
+  /** How much each sign counts toward the estimate, adding up to 1; null without an estimate. The floor counts only when it is the estimate. */
+  weights: { heartRate: number; workouts: number; allOut: number; floor: number } | null;
   rides: number;
   /** The rides it read. */
   from: string;
@@ -281,7 +289,7 @@ export function readFtp(input: FtpReadingInput): FtpReading {
     floor: input.floor === null ? null : Math.round(input.floor),
   };
   const result = (status: FtpReading["status"], wait: WaitReason | null, rest: Partial<FtpReading> = {}): FtpReading => ({
-    status, wait, watts: null, low: null, high: null, confidence: null, signs, rides: recent.length, from: addDays(from, 1), to: today, ...rest,
+    status, wait, watts: null, low: null, high: null, confidence: null, signs, weights: null, rides: recent.length, from: addDays(from, 1), to: today, ...rest,
   });
   if (changed && addDays(changed, 7) > today) return result("wait", "recentChange");
   // Best efforts well over FTP settle it whatever else is going on.
@@ -295,14 +303,16 @@ export function readFtp(input: FtpReadingInput): FtpReading {
 
   let estimate = signs.floor ?? 0;
   let error = 0.025 * ftp;
+  let weights = { heartRate: 0, workouts: 0, allOut: 0, floor: 1 };
   if (found.length) {
     const spread = Math.max(...found.map((s) => s.watts)) - Math.min(...found.map((s) => s.watts));
     if (spread > DISAGREE * ftp && !floorAbove) return result("wait", "disagree");
-    const weights = found.map((s) => 1 / s.error ** 2);
-    const total = weights.reduce((a, b) => a + b, 0);
-    const weighed = found.reduce((s, f, i) => s + f.watts * weights[i], 0) / total;
+    const certainty = (s: FtpSign | null) => (s ? 1 / s.error ** 2 : 0);
+    const total = found.reduce((t, s) => t + certainty(s), 0);
+    const weighed = found.reduce((t, s) => t + s.watts * certainty(s), 0) / total;
     if (!floorAbove || weighed >= signs.floor!) {
       estimate = Math.max(weighed, signs.floor ?? 0);
+      if (weighed >= (signs.floor ?? 0)) weights = { heartRate: certainty(signs.heartRate) / total, workouts: certainty(signs.workouts) / total, allOut: certainty(signs.allOut) / total, floor: 0 };
       // Signs that differ are less sure than each says on its own.
       error = Math.max(Math.sqrt(1 / total), spread / 2 / Math.sqrt(found.length));
     }
@@ -310,6 +320,7 @@ export function readFtp(input: FtpReadingInput): FtpReading {
   if (error > MEDIUM_ERROR * ftp) return result("wait", "unsure");
   const watts = Math.round(estimate);
   const reading = {
+    weights,
     watts,
     low: Math.round(Math.max(estimate - error, Math.min(signs.floor ?? 0, estimate))),
     high: Math.round(estimate + error),

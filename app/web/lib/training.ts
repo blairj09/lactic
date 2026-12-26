@@ -35,6 +35,7 @@ import { syncSportPlan } from "./sport-plan-data";
 import { hyroxPlan, withoutRides } from "./engine/sport-plan";
 import { loadDaytime } from "./daytime-data";
 import { exertionNormal, type DayExertion, type ExertionNormal } from "./engine/exertion";
+import { ftpSource } from "./ftp-source";
 import type { createClient } from "./supabase/server";
 import { outsideHistory } from "~/history/changes";
 
@@ -340,10 +341,11 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
     levels,
     rampRate: athlete.rampRate,
     favorites: favoriteWorkouts,
+    endTest: ftpSource() === "tests",
   });
   // This week's skeleton stays as it was when the week began; a rebuild that's moved past the drift limit is offered
   // as a re-plan instead (stability.ts). Changing what the plan is built from re-plans the week at once.
-  const planInputs = inputsKey({ availability: athlete.availability, rampRate: athlete.rampRate, goals, breaks, plan: activePlan });
+  const planInputs = inputsKey({ availability: athlete.availability, rampRate: athlete.rampRate, goals, breaks, plan: activePlan, ...(activePlan?.goal === "ftp" && ftpSource() === "rides" ? { endTest: false } : {}) });
   const rebuiltWeek = enginePlan.weeks[0]?.start === weekStart(today) ? enginePlan.weeks[0].days : null;
   let kept: KeptWeek | null = keptRow && keptRow.inputs === planInputs ? keptRow : null;
   if (!kept && rebuiltWeek) {

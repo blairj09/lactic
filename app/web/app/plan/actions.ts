@@ -42,6 +42,7 @@ import { experiments } from "@/lib/experiments";
 import { courseSaved } from "./course-actions";
 import type { ActionResult } from "../actions";
 import { recordChange } from "~/history/changes";
+import { ftpSource } from "@/lib/ftp-source";
 import { swapDayExtras } from "@/lib/day-move";
 
 /** Runs an action as one App history entry (src/history), unless `record` is false. */
@@ -243,6 +244,7 @@ export async function previewPlan(_: PlanPreview | null, form: FormData): Promis
       levels: state.levels,
       rampRate: state.athlete.rampRate,
       favorites: state.favoriteWorkouts,
+      endTest: ftpSource() === "tests",
     });
     const end = plan.target ? plan.forecast.find((d) => d.date === plan.target!.date) : plan.forecast.find((d) => d.date === frame.end);
     return {
