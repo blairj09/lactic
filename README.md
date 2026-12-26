@@ -57,7 +57,7 @@ Lactic sets the watts for every interval. The workout starts with your first ped
 
 ### Plans that adapt
 
-Pick a goal (an event, from a crit or gran fondo to a 5K, marathon or Hyrox (with compromised runs, station work and simulations, each split timed against your goal, and race readiness with goal pace and your weakest station), a higher FTP, getting fitter or staying consistent) and the time you have each day. Lactic builds the phases and recovery weeks, forecasts your fitness to the end, and adjusts each morning for sleep, HRV and how yesterday felt. Add a run by heart rate, a Hyrox session, strength, core or yoga to any day, before or after the ride; strength, core and yoga in Lactic or Apple Fitness+. Start one of eight starter lift routines or log lifts set by set from a list of over 100 exercises (holds by time, carries by distance), with last time's numbers, a rest timer, PRs and a map of the muscles you worked. Coach can suggest them too. In the three weeks before a key event, Today shows a race readiness checklist.
+Pick a goal (an event, from a crit to a gran fondo, a higher FTP, getting fitter or staying consistent) and the time you have each day. Lactic builds the phases and recovery weeks, forecasts your fitness to the end, and adjusts each morning for sleep, HRV and how yesterday felt. Switch on strength, core and flexibility, each with sessions a week, and the plan places them around your rides; add one to any day yourself, in Lactic or Apple Fitness+. Runs and other workouts you record come in and count toward your fatigue. Start one of eight starter lift routines or four yoga and stretching sessions, or log lifts set by set from a list of over 100 exercises (holds by time, carries by distance), with last time's numbers, a rest timer, PRs and a map of the muscles you worked. Coach can suggest them too. In the three weeks before a key event, Today shows a race readiness checklist.
 
 ![A 13-week plan with phases and a fitness forecast](docs/images/plan.png)
 
@@ -104,7 +104,7 @@ The coach reads the engine's numbers through tools and **suggests** changes: a w
 
 ### On your phone
 
-**Lactic for iPhone** ([TestFlight beta](https://testflight.apple.com/join/nDjt8pAG)) reads Apple Health (recovery; runs, which count toward fitness by heart rate; and lifts, core and yoga, which count by Workout Effort), sends planned runs with heart rate targets to the Workout app on Apple Watch, runs rides on the trainer or acts as the remote for your computer's ride, and adds widgets, a Live Activity, interval alerts that chime over other apps, a floating ride window that stays on top of other apps, a morning notification with recovery and the day's workout plus an evening reminder while it's still to ride, and an Apple Watch app with recovery and exertion on your watch face. The Watch can also be your heart rate during a ride, on the iPhone or on your computer, logs lifts set by set on its own, and times Hyrox sessions split by split. It pairs with your computer by QR code, during first-time setup or later in Settings, and syncs over your home Wi-Fi, encrypted, with no server in between. Android is on the way.
+**Lactic for iPhone** ([TestFlight beta](https://testflight.apple.com/join/nDjt8pAG)) reads Apple Health (recovery; runs, which count toward fitness by heart rate; and lifts, core and yoga, which count by Workout Effort), runs rides on the trainer or acts as the remote for your computer's ride, and adds widgets, a Live Activity, interval alerts that chime over other apps, a floating ride window that stays on top of other apps, a morning notification with recovery and the day's workout plus an evening reminder while it's still to ride, and an Apple Watch app with recovery and exertion on your watch face. The Watch can also be your heart rate during a ride, on the iPhone or on your computer and logs lifts set by set on its own. It pairs with your computer by QR code, during first-time setup or later in Settings, and syncs over your home Wi-Fi, encrypted, with no server in between. Android is on the way.
 
 ![Lactic on iPhone: Today and a ride](docs/images/phone.png)
 
@@ -136,10 +136,9 @@ brew install --cask blairj09/lactic/lactic@preview
 ## Quick start
 
 1. **Install** Lactic (or `brew install --cask blairj09/lactic/lactic`) and open it.
-2. **What you train:** cycling, running, strength or any mix. Lactic shows and plans only those (change it later in Settings → What you train).
-3. **About you:** your weight, plus FTP (or "I don't know") if you ride and threshold heart rate if you run.
-4. **Your trainer:** spin the pedals and put the strap on. Lactic finds them. Runners on a phone connect Apple Health and a heart rate strap instead.
-5. Press **Start.** Your week and goal, past rides, sleep and the coach wait on Today under "Finish setting up".
+2. **About you:** your weight and FTP (or "I don't know").
+3. **Your trainer:** spin the pedals and put the strap on. Lactic finds them.
+4. Press **Start.** Your week and goal (with strength, core and flexibility), past rides, sleep and the coach wait on Today under "Finish setting up".
 
 Riding with Zwift too? Pair the trainer in Zwift for power and cadence only, and leave control to Lactic.
 

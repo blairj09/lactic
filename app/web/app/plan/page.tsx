@@ -11,7 +11,7 @@ import { BREAK_KIND_LABELS, BREAK_RIDING_LABELS, PHASE_LABELS, PLAN_GOAL_LABELS,
 import { createClient } from "@/lib/supabase/server";
 import { loadExtras, type DayExtra } from "@/lib/extras-data";
 import { ExtraLines } from "@/components/day-extras";
-import { sports } from "@/lib/sports";
+import { lifts, sports } from "@/lib/sports";
 import { weekSessions } from "@/lib/engine/sport-plan";
 import { dayExtras, forecastWithExtras } from "@/lib/engine/extras";
 import { runThresholdHr } from "@/lib/engine/runs";
@@ -59,8 +59,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // The plan forecasts its rides; planned runs, lifts and the like count too.
   const forecast = forecastWithExtras(plan.forecast, extras);
   const coach = Boolean(process.env.OPENROUTER_API_KEY);
-  // Athletes who train more than one sport can pick one to see on the calendar; the rest fade.
-  const sportTabs = SPORT_FOCI.filter((f) => f === "all" || (f === "rides" ? sports().cycling : f === "runs" ? sports().running : sports().strength));
+  // Athletes who run too can pick one sport to see on the calendar; the rest fade. Hidden while running is (sports.ts).
+  const sportTabs = SPORT_FOCI.filter((f) => f === "all" || (f === "rides" ? sports().cycling : f === "runs" ? sports().running : sports().running && lifts(sports())));
   const focus: SportFocus = sportTabs.length > 2 && (sportTabs as string[]).includes(askedSport ?? "") ? (askedSport as SportFocus) : "all";
   const lastLift = tab === "workouts" && sports().strength ? ((await loadLiftHistory(supabase, { since: new Date(Date.now() - 120 * 86_400_000) })).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null) : null;
   const weekHours = athlete.availability.reduce((a, b) => a + b, 0) / 60;
@@ -129,7 +129,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           days={moveTargets}
           levels={state.levels}
           slots={rideSlots(state)}
-          show={{ rides: sports().cycling, runs: sports().running, lifts: sports().strength, hyrox: goals.some((g) => g.kind === "hyrox" && g.date >= today) }}
+          show={{ rides: true, runs: sports().running, lifts: sports().strength, core: sports().core, flexibility: sports().flexibility, hyrox: sports().running && goals.some((g) => g.kind === "hyrox" && g.date >= today) }}
           runThreshold={runThresholdHr(athlete)}
           plannedRuns={extras.flatMap((e) => (e.run && !e.done && e.date >= today && e.date <= addDays(today, 6) ? [{ id: e.run.id, label: shortDay(e.date, today) }] : []))}
           lastLift={lastLift}

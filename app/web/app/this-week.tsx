@@ -69,7 +69,7 @@ export default function ThisWeek({ state, rideShapes = {}, className, extras }: 
         </div>
         <ol className="grid grid-cols-7 gap-1.5" aria-label="Days this week">
           {glance.days.map((d) => (
-            <DayCell key={d.date} day={d} today={today} shape={rideShapes[d.date] ?? null} ftp={state.athlete.ftp} workout={plannedOn(state, d.date)?.session?.workout ?? null} event={state.plan.weeks.flatMap((w) => w.days).find((p) => p.date === d.date)?.goal?.name ?? null} />
+            <DayCell key={d.date} day={d} today={today} extras={(extras ?? []).filter((e) => e.date === d.date)} shape={rideShapes[d.date] ?? null} ftp={state.athlete.ftp} workout={plannedOn(state, d.date)?.session?.workout ?? null} event={state.plan.weeks.flatMap((w) => w.days).find((p) => p.date === d.date)?.goal?.name ?? null} />
           ))}
         </ol>
         <WeekRuns state={state} monday={monday} />
@@ -148,7 +148,7 @@ function WeekRuns({ state, monday }: { state: TrainingState; monday: string }) {
 const TILE = { box: "h-11 sm:h-16", graph: 26 };
 
 /** One day: its workout's shape and stress inside the tile, ticked once ridden. */
-function DayCell({ day, today, workout, event, shape, ftp }: { day: GlanceDay; today: string; workout: Workout | null; event: string | null; shape: number[] | null; ftp: number | null }) {
+function DayCell({ day, today, workout, event, shape, ftp, extras }: { day: GlanceDay; today: string; workout: Workout | null; event: string | null; shape: number[] | null; ftp: number | null; extras: DayExtra[] }) {
   const isToday = day.date === today;
   const letter = new Date(`${day.date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
   const rest = day.planned === 0 && day.done === 0 && !event;
@@ -207,6 +207,11 @@ function DayCell({ day, today, workout, event, shape, ftp }: { day: GlanceDay; t
           </>
         )}
       </div>
+      {extras.map((e) => (
+        <div key={e.id} className={`mt-0.5 truncate text-[10px] sm:text-[11px] ${e.done ? "text-ink" : "text-faint"}`}>
+          {e.done ? "✓" : "+"} {EXTRA_LABELS[e.kind]}
+        </div>
+      ))}
     </li>
   );
 }

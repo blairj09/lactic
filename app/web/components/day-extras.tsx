@@ -198,7 +198,7 @@ function ExtraCard({ extra, today, runThreshold }: { extra: DayExtra; today: str
 /** The day editor's list of extras with Remove, and the form to add one. */
 export function ExtrasEditor({ date, extras, runThreshold }: { date: string; extras: DayExtra[]; runThreshold: number | null }) {
   const router = useRouter();
-  // Only the kinds of sessions the rider trains (Settings → What you train).
+  // Only the kinds of sessions the rider trains (Settings → Add to your plan).
   const trains = useSports();
   const kinds = EXTRA_KINDS.filter((k) => trainsKind(trains, k));
   const [kind, setKind] = useState<ExtraKind>(kinds.includes("strength") ? "strength" : (kinds[0] ?? "strength"));

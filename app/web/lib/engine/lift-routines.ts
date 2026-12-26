@@ -3,9 +3,9 @@
 
 import { isKnownExercise, measureOf, musclesOf, type Muscle } from "./lifts";
 
-export const ROUTINE_GROUPS = ["fullBody", "legs", "upper", "core"] as const;
+export const ROUTINE_GROUPS = ["fullBody", "legs", "upper", "core", "flexibility"] as const;
 export type RoutineGroup = (typeof ROUTINE_GROUPS)[number];
-export const ROUTINE_GROUP_LABELS: Record<RoutineGroup, string> = { fullBody: "Full body", legs: "Legs", upper: "Upper", core: "Core" };
+export const ROUTINE_GROUP_LABELS: Record<RoutineGroup, string> = { fullBody: "Full body", legs: "Legs", upper: "Upper", core: "Core", flexibility: "Flexibility" };
 
 export interface RoutineLift {
   name: string;
@@ -95,7 +95,49 @@ export const LIFT_ROUTINES: LiftRoutine[] = [
   },
 ];
 
+/**
+ * Flexibility sessions: yoga and stretching for the hips, hamstrings and back that riding tightens. Each
+ * move is held for its seconds a side; they aren't lifts, so they stay out of the lift logger and muscle map.
+ */
+export const FLEX_ROUTINES: LiftRoutine[] = [
+  {
+    id: "flex-post-ride",
+    name: "Post-ride stretch",
+    group: "flexibility",
+    about: "Hips, hamstrings, quads and calves, straight off the bike.",
+    minutes: 15,
+    lifts: [hold("Kneeling hip flexor stretch", 2, 45), hold("Standing hamstring stretch", 2, 45), hold("Standing quad stretch", 2, 30), hold("Calf stretch", 2, 30), hold("Figure-four stretch", 2, 45)],
+  },
+  {
+    id: "flex-yoga",
+    name: "Yoga for cyclists",
+    group: "flexibility",
+    about: "Hip openers, a long back and open shoulders.",
+    minutes: 30,
+    lifts: [hold("Cat-cow", 2, 60), hold("Low lunge", 2, 60), hold("Pigeon pose", 2, 90), hold("Downward dog", 3, 45), hold("Thread the needle", 2, 45), hold("Supine twist", 2, 60), hold("Child's pose", 1, 120)],
+  },
+  {
+    id: "flex-reset",
+    name: "Desk-and-saddle reset",
+    group: "flexibility",
+    about: "Ten minutes for the upper back, hip flexors and neck.",
+    minutes: 10,
+    lifts: [hold("Thoracic opener", 2, 45), hold("Kneeling hip flexor stretch", 2, 45), hold("Doorway chest stretch", 2, 30), hold("Neck side stretch", 2, 30)],
+  },
+  {
+    id: "flex-rest-day",
+    name: "Rest day flow",
+    group: "flexibility",
+    about: "Slow, whole body, for a day off the bike.",
+    minutes: 45,
+    lifts: [hold("Cat-cow", 2, 60), hold("Low lunge", 2, 75), hold("Lizard pose", 2, 60), hold("Pigeon pose", 2, 120), hold("Downward dog", 3, 60), hold("Seated forward fold", 2, 90), hold("Supine twist", 2, 75), hold("Happy baby", 1, 90), hold("Child's pose", 1, 120)],
+  },
+];
+
+/** A starter lift or core routine by id (the lift logger opens these). */
 export const routineById = (id: string | null | undefined): LiftRoutine | null => LIFT_ROUTINES.find((x) => x.id === id) ?? null;
+/** A flexibility routine by id. */
+export const flexRoutineById = (id: string | null | undefined): LiftRoutine | null => FLEX_ROUTINES.find((x) => x.id === id) ?? null;
 
 /** The muscles a routine works, most-worked first. */
 export function routineMuscles(routine: Pick<LiftRoutine, "lifts">): Muscle[] {

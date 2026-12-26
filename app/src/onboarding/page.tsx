@@ -1,5 +1,5 @@
-// First run: what the rider trains, then a few short steps that follow it (FTP and the trainer for
-// cycling, heart rate for running, just weight for strength), and they're training. The rest of
+// First run: a few short steps (about you with FTP, the trainer, and on a computer the phone), and
+// they're riding. The rest of
 // setup (week and goal, rides, what to track, the coach) waits on Today's "Finish setting up" list,
 // which opens each of those steps here on its own (web/app/finish-setup.tsx).
 
@@ -20,10 +20,9 @@ import { builtinReady, coachSetup, keepCoachChoice, SECRET_AI } from "~/ai/setti
 import { secretStatus } from "~/platform/secrets";
 import { revalidatePath } from "~/shims/next-cache";
 import { FeatureChoice } from "~/setup/features";
-import { SportChoice } from "~/setup/sports";
+import { currentSupplements, storeSupplements, SupplementRows, type SupplementValues } from "~/setup/sports";
 import { HeartSetup } from "~/setup/heart";
-import { saveSports } from "~/settings/sports";
-import { parseSports, picked, SPORTS_SETTING, type Sports } from "@/lib/sports";
+import { sports, type Sports } from "@/lib/sports";
 import { saveFeatures } from "~/settings/features";
 import { FEATURES_SETTING, parseFeatures, type Features } from "@/lib/features";
 import { RestoreButton } from "~/data/restore-panel";
@@ -39,10 +38,9 @@ import {
 } from "@/lib/finish-setup";
 
 const STEPS = [
-  { id: "train", title: "What do you train?", line: "Lactic shows and plans only what you pick." },
   { id: "you", title: "About you", line: "So your workouts fit you." },
   { id: "gear", title: "Your trainer", line: "Spin the pedals to wake it." },
-  // Runners who don't ride, on a phone: Apple Health and a heart rate strap.
+  // Runners who don't ride, on a phone: Apple Health and a heart rate strap. Hidden while running is (sports.ts).
   { id: "heart", title: "Your heart rate", line: "Runs go to your watch and come back with time in target." },
   // Optional, and only on a computer: skipped, it waits on Today's list.
   {
@@ -82,7 +80,7 @@ const computer = isDesktop && !isPhone();
 /** The first run: what's trained, what its first session needs, and on a computer the chance to pair a phone. */
 export function firstSteps(trains: Sports, onComputer = computer): StepId[] {
   const gear: StepId[] = trains.cycling ? ["gear"] : trains.running && !onComputer ? ["heart"] : [];
-  return ["train", "you", ...gear, ...(onComputer ? (["phone"] as StepId[]) : [])];
+  return ["you", ...gear, ...(onComputer ? (["phone"] as StepId[]) : [])];
 }
 
 /** A step's title and line for what the rider chose to track and train. */
@@ -214,8 +212,8 @@ function Welcome({ onStart }: { onStart: () => void }) {
             Welcome to Lactic
           </h1>
           <p className="text-muted">
-            A training plan that fits your week, for riding, running and
-            lifting. Free, and your data stays on {thisDevice()}.
+            A training plan that fits your week and workouts on your smart
+            trainer. Free, and your data stays on {thisDevice()}.
           </p>
         </div>
         <div className="space-y-3">
@@ -290,12 +288,8 @@ export default function Onboarding() {
     weight: false,
   });
   // New riders pick; coming back to setup shows what they picked.
-  const [trains, setTrains] = useState<Sports>({ cycling: false, running: false, strength: false });
-  useEffect(() => {
-    void getSetting<unknown>(SPORTS_SETTING, null).then((saved) => {
-      if (saved !== null) setTrains(parseSports(saved));
-    });
-  }, []);
+  const trains = sports();
+  const [supplements, setSupplements] = useState<SupplementValues>(() => currentSupplements(sports()));
   const FIRST = firstSteps(trains);
   const step = STEPS.find((s) => s.id === at);
   const first = step && FIRST.includes(step.id);
@@ -368,9 +362,9 @@ export default function Onboarding() {
 
   if (!step)
     return isPhone() ? (
-      <Navigate to="/welcome/train" replace />
+      <Navigate to="/welcome/you" replace />
     ) : (
-      <Welcome onStart={() => go("train")} />
+      <Welcome onStart={() => go("you")} />
     );
 
   const footer = (primary: React.ReactNode) => (
@@ -416,22 +410,6 @@ export default function Onboarding() {
   const lastLabel = trains.cycling ? "Start riding" : "Start";
 
   switch (step.id) {
-    case "train":
-      return frame(
-        continueButton(
-          () =>
-            void save(
-              async () =>
-                picked(trains).length ? (await saveSports(trains), { ok: true, message: "" }) : { ok: false, message: "Pick at least one." },
-              () => go("you"),
-            ),
-        ),
-        <>
-          <SportChoice values={trains} onChange={setTrains} />
-          <p className="mt-4 text-sm text-muted">Change any time in Settings → What you train.</p>
-          {error && <div className="mt-4"><Result ok={false}>{error}</Result></div>}
-        </>,
-      );
     case "you":
       return frame(
         continueButton(
@@ -515,12 +493,19 @@ export default function Onboarding() {
         continueButton(
           () =>
             void save(
-              () => saveWeek(week),
+              async () => (await storeSupplements(supplements), saveWeek(week)),
               () => later("week"),
             ),
           "Build my plan",
         ),
-        <WeekForm values={week} onChange={setWeek} error={error} />,
+        <>
+          <WeekForm values={week} onChange={setWeek} error={error} />
+          <section className="mt-8 space-y-4">
+            <h3 className="font-medium">Add to your plan</h3>
+            <SupplementRows values={supplements} onChange={setSupplements} />
+            <p className="text-sm text-muted">Runs, hikes, swims and other workouts you record come in and count toward fatigue. Your plan may adjust.</p>
+          </section>
+        </>,
       );
     case "track":
       return frame(

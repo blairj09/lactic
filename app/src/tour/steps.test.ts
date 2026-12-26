@@ -21,6 +21,6 @@ describe("tour stops", () => {
   });
 
   it("leaves the Ride screen out for riders who don't cycle", () => {
-    expect(ids("builtin", ALL_FEATURES, false, { cycling: false, running: true, strength: true })).toEqual(["hello", "today", "plan", "progress", "health", "coach", "settings"]);
+    expect(ids("builtin", ALL_FEATURES, false, { cycling: false, running: true, strength: true, core: true, flexibility: true })).toEqual(["hello", "today", "plan", "progress", "health", "coach", "settings"]);
   });
 });
