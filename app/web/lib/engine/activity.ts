@@ -191,7 +191,7 @@ export function dailyStress(rides: { startedAt: Date; trainingStress: number | n
 }
 
 /** Where a ride came from, most trusted first. A ride recorded by this app wins over Zwift's or Strava's copy. */
-export const SOURCE_PRIORITY = ["app", "karoo_fit", "fit", "zwift_fit", "strava", "apple_health"] as const;
+export const SOURCE_PRIORITY = ["app", "karoo_fit", "fit", "zwift_fit", "strava", "apple_health", "health_connect", "intervals"] as const;
 export type ActivitySource = (typeof SOURCE_PRIORITY)[number];
 
 export interface RideWindow {

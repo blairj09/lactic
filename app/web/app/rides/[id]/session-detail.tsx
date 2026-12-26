@@ -1,4 +1,5 @@
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui";
+import { formatDistance, readUnits } from "@/lib/units";
 import type { Athlete, StoredRide, StoredStream } from "@/lib/activities";
 import { sessionEffort } from "@/lib/engine/sessions";
 import { bests, newBests, newHoldBests, setsByMuscle, volume, type LiftSet, type PastLift } from "@/lib/engine/lifts";
@@ -13,7 +14,7 @@ import { readHyroxRecord } from "@/lib/engine/hyrox-session";
 
 const EFFORT_FROM = { rated: "Your rating", watch: "Apple Watch estimate", logged: "Your rating", usual: "Usual for this kind" } as const;
 
-/** A lift, core, yoga or Hyrox session's page: time, effort, load and heart rate. */
+/** A lift, core, yoga, Hyrox or other workout's (hike, swim…) page: time, effort or distance, load and heart rate. */
 export default async function SessionDetail({ session, stream, athlete, actions }: { session: StoredRide; stream: StoredStream | null; athlete: Athlete; actions?: React.ReactNode }) {
   const when = new Intl.DateTimeFormat("en-US", { timeZone: athlete.timezone, hour: "numeric", minute: "2-digit" }).format(session.startedAt);
   const by = session.details?.recordedBy;
@@ -37,8 +38,16 @@ export default async function SessionDetail({ session, stream, athlete, actions 
       />
       <StatStrip cols={4} phone={2}>
         <Stat label="Time" value={formatDuration(session.durationSeconds)} />
-        <Stat label="Effort" value={effort.effort} unit="of 10" sub={EFFORT_FROM[effort.from]} />
-        <Stat label="Training stress" value={session.trainingStress === null ? null : Math.round(session.trainingStress)} sub="Estimated from effort" />
+        {session.distanceMeters ? (
+          <Stat label="Distance" value={formatDistance(session.distanceMeters, readUnits())} />
+        ) : (
+          <Stat label="Effort" value={effort.effort} unit="of 10" sub={EFFORT_FROM[effort.from]} />
+        )}
+        <Stat
+          label="Training stress"
+          value={session.trainingStress === null ? null : Math.round(session.trainingStress)}
+          sub={session.stressMethod === "heartRate" ? "Estimated from heart rate" : "Estimated from effort"}
+        />
         <Stat label="Heart rate" value={session.averageHr === null ? null : Math.round(session.averageHr)} unit="bpm" sub="Average" />
       </StatStrip>
 

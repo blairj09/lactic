@@ -1,9 +1,10 @@
-// Lifts, core and yoga from the phone's workouts (Apple Watch, Fitness+, Hevy and other apps that save to
-// Apple Health). Each counts by effort × time (all-training.ts): Workout Effort when the rider rated it or the
-// Watch estimated it, else the kind's usual effort. Pure: no browser or Node APIs.
+// Lifts, core, yoga and other workouts (hikes, walks, swims, rows, skiing…) from the phone's workouts (Apple
+// Watch, Fitness+, Hevy and other apps that save to Apple Health or Health Connect). Lifts, core and yoga count
+// by effort × time (all-training.ts): Workout Effort when the rider rated it or the Watch estimated it, else the
+// kind's usual effort. Other workouts count by heart rate, else effort (activities.ts). Pure: no browser or Node APIs.
 
 import { localDate, type RideSummary } from "./activity";
-import { effortStress } from "./all-training";
+import { effortStress, sportGroup } from "./all-training";
 import { CHART_STEP } from "./ride-detail";
 import { DEFAULT_EFFORT, type ExtraKind } from "./extras";
 
@@ -21,7 +22,10 @@ export interface SessionDetails {
   hyrox?: unknown;
 }
 
-/** Health's workout type names (LacticPhonePlugin.swift workoutTypes) as Lactic sports. */
+/**
+ * The phone's workout type names (LacticPhonePlugin.swift workoutTypes, Health.kt) as Lactic sports. Rides and
+ * runs aren't here: rides come in as rides, runs through runs.ts.
+ */
 const SPORTS: Record<string, string> = {
   strength: "strength",
   core: "core",
@@ -29,16 +33,54 @@ const SPORTS: Record<string, string> = {
   pilates: "pilates",
   flexibility: "flexibility",
   mindAndBody: "mindandbody",
+  hiking: "hike",
+  walking: "walk",
+  swimming: "swim",
+  rowing: "row",
+  elliptical: "elliptical",
+  stairs: "stairs",
+  crossCountrySkiing: "nordicski",
+  downhillSkiing: "ski",
+  snowboarding: "snowboard",
+  skating: "skate",
+  paddling: "paddle",
+  climbing: "climb",
+  hiit: "hiit",
+  cardio: "cardio",
+  dance: "dance",
+  racket: "racket",
+  team: "teamsport",
+  other: "workout",
 };
 
-const LABELS: Record<string, string> = {
+/** A recorded sport's name, as a workout's title and in lists. */
+export const SPORT_LABELS: Record<string, string> = {
   strength: "Strength",
   core: "Core",
   yoga: "Yoga",
   pilates: "Pilates",
   flexibility: "Flexibility",
   mindandbody: "Mind and body",
+  hike: "Hike",
+  walk: "Walk",
+  swim: "Swim",
+  row: "Row",
+  elliptical: "Elliptical",
+  stairs: "Stairs",
+  nordicski: "Cross-country ski",
+  ski: "Ski",
+  snowboard: "Snowboard",
+  skate: "Skate",
+  paddle: "Paddle",
+  climb: "Climb",
+  hiit: "HIIT",
+  cardio: "Cardio",
+  dance: "Dance",
+  racket: "Racket sport",
+  teamsport: "Team sport",
+  workout: "Workout",
 };
+const LABELS = SPORT_LABELS;
 
 /** The planned-session kind a sport does, for its usual effort. */
 export function sessionKind(sport: string): Exclude<ExtraKind, "run"> {
@@ -55,6 +97,8 @@ export interface HealthSession {
   startedAt: string;
   sport: string;
   name: string;
+  /** Hikes, walks, swims… when the phone measured it. */
+  distanceMeters?: number | null;
   summary: RideSummary;
   details: SessionDetails;
   /** Heart rate over the session, when the watch read it. */
@@ -68,7 +112,7 @@ const number = (v: unknown, low: number, high: number): number | null => {
   return Number.isFinite(n) && n >= low && n <= high ? n : null;
 };
 
-/** Lifts, core and yoga from the phone's `workouts` list; runs and anything unreadable are left out. */
+/** Lifts, core, yoga and other workouts from the phone's `workouts` list; runs and anything unreadable are left out. */
 export function healthSessions(body: Record<string, unknown>): HealthSession[] {
   if (!Array.isArray(body.workouts)) return [];
   return body.workouts.flatMap((raw): HealthSession[] => {
@@ -94,11 +138,13 @@ export function healthSessions(body: Record<string, unknown>): HealthSession[] {
     const average = read.length ? read.reduce((a, b) => a + b, 0) / read.length : number(w.averageHeartRate, 30, 240);
     const label = LABELS[sport];
 
+    const distance = number(w.distance, 1, 500_000);
     return [
       {
         id: w.id,
         startedAt: new Date(start).toISOString(),
         sport,
+        distanceMeters: distance === null ? null : Math.round(distance),
         name: details.fitnessPlus ? `Fitness+ ${label}` : label,
         summary: { durationSeconds: Math.round(duration), averagePower: null, normalizedPower: null, averageHeartRate: average, powerCurve: null, powerHistogram: null },
         details,
@@ -111,7 +157,8 @@ export function healthSessions(body: Record<string, unknown>): HealthSession[] {
 /** A session's effort and where it came from: its own, else the kind's usual one. */
 export function sessionEffort(sport: string, details: SessionDetails | null | undefined): { effort: number; from: NonNullable<SessionDetails["effortFrom"]> } {
   if (details?.effort && details.effort >= 1 && details.effort <= 10) return { effort: details.effort, from: details.effortFrom ?? "rated" };
-  return { effort: DEFAULT_EFFORT[sessionKind(sport)], from: "usual" };
+  // Hikes, swims and other cardio: a run's usual effort.
+  return { effort: sportGroup(sport) === "other" ? DEFAULT_EFFORT.run : DEFAULT_EFFORT[sessionKind(sport)], from: "usual" };
 }
 
 /** Training stress for a lift, core or yoga session: effort × time. */

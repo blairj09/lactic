@@ -28,6 +28,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   fit: "FIT file",
   health: "Health",
   apple_health: "Apple Health",
+  health_connect: "Health Connect",
   intervals: "intervals.icu",
 };
 

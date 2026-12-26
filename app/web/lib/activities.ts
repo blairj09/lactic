@@ -125,7 +125,7 @@ export const loadAthlete = cache(async (supabase: Supabase): Promise<Athlete> =>
   };
 });
 
-/** Training stress columns for a ride, from the FTP in effect on the ride's day; a run's come from heart rate. */
+/** Training stress columns for a ride, from the FTP in effect on the ride's day; a run's and other workouts' come from heart rate. */
 function stressColumns(
   athlete: Athlete,
   startedAt: Date,
@@ -141,6 +141,10 @@ function stressColumns(
   const running = sport === "run";
   const ftp = ftpOn(localDate(startedAt, athlete.timezone), athlete.ftpHistory, athlete.ftp);
   const stress = rideStressFromSummary(running ? { ...summary, normalizedPower: null } : summary, ftp, running ? runThresholdHr(athlete) : athlete.thresholdHr);
+  // Hikes, swims and other workouts with no heart rate: effort × time, as the Watch rated it or a run's usual.
+  if (!stress && group === "other" && sport !== "ride") {
+    return { training_stress: sessionStress(sport, summary.durationSeconds, details), intensity_factor: null, stress_method: "effort", ftp_used: null };
+  }
   return {
     training_stress: stress ? round(stress.trainingStress, 1) : null,
     intensity_factor: stress ? round(stress.intensityFactor, 3) : null,

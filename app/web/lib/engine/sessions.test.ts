@@ -29,6 +29,17 @@ describe("healthSessions", () => {
     expect(healthSessions({})).toEqual([]);
   });
 
+  it("reads hikes, swims and other workouts with their distance", () => {
+    const [hike, swim, other] = healthSessions({
+      workouts: [workout({ type: "hiking", distance: 8200.4 }), workout({ id: "S", type: "swimming", distance: 1500 }), workout({ id: "O", type: "other" })],
+    });
+    expect(hike).toMatchObject({ sport: "hike", name: "Hike", distanceMeters: 8200 });
+    expect(swim).toMatchObject({ sport: "swim", name: "Swim", distanceMeters: 1500 });
+    expect(other).toMatchObject({ sport: "workout", name: "Workout", distanceMeters: null });
+    // Without a rating, a run's usual effort.
+    expect(sessionEffort("hike", null)).toEqual({ effort: 5, from: "usual" });
+  });
+
   it("maps mind and body to its own sport", () => {
     expect(healthSessions({ workouts: [workout({ type: "mindAndBody" })] })[0]).toMatchObject({ sport: "mindandbody", name: "Mind and body" });
   });

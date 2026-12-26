@@ -21,8 +21,11 @@ const IMPORTED = "phone.health.imported";
  * after the first re-read, and those rows synced back.
  */
 const REREAD = "phone.health.reread.nights2";
-/** Set once 60 days were read for workouts (runs, then lifts, core and yoga), which came in after many phones had their first read. */
-const RUNS_READ = "phone.health.workoutsRead";
+/**
+ * Set once 60 days were read for workouts (runs, lifts, core and yoga, then hikes, swims and every other kind, and
+ * Android's), which came in after many phones had their first read. A new key reads them all again.
+ */
+const RUNS_READ = "phone.health.workoutsRead2";
 export const WRITE_RIDES = "phone.health.writeRides";
 const WRITE_SINCE = "phone.health.writeSince";
 const WRITTEN = "phone.health.written";
@@ -125,7 +128,7 @@ async function importHealth(): Promise<string | null> {
     await askHealth().catch(() => {});
     await setSetting(ASKED_TYPES, HEALTH_TYPES);
   }
-  const first = !(await getSetting<boolean>(IMPORTED, false)) || !(await getSetting<boolean>(REREAD, false)) || (os() !== "android" && !(await getSetting<boolean>(RUNS_READ, false)));
+  const first = !(await getSetting<boolean>(IMPORTED, false)) || !(await getSetting<boolean>(REREAD, false)) || !(await getSetting<boolean>(RUNS_READ, false));
   const fresh = await within(readHealth(first ? 60 : 3), first ? FIRST_READ_MS : READ_MS, "Apple Health");
   let latest: string | null = null;
   let nights = 0;

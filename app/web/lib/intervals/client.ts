@@ -5,7 +5,8 @@ import { rideTimes, saveIntervalsLinks, storeRides, unlinkedRides, type NewRide,
 import { decodeFit, FIT_SPORT_CYCLING } from "../fit/decode";
 import { rideFromFit } from "../fit/ride";
 import type { createClient } from "../supabase/server";
-import { matchActivities, missingStravaRides, nextBatch, sameRide, stravaRides, type IntervalsActivity } from "./batch";
+import { matchActivities, missingStravaRides, nextBatch, otherSport, sameRide, stravaRides, type IntervalsActivity } from "./batch";
+import { SPORT_LABELS } from "../engine/sessions";
 import { mergeWellness, WELLNESS_SOURCE, wellnessDays, type IntervalsWellness, type RecoveryRow } from "../engine/wellness";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -114,8 +115,28 @@ export async function downloadOriginal(apiKey: string, activityId: string): Prom
   return bytes[0] === 0x1f && bytes[1] === 0x8b ? new Uint8Array(gunzipSync(bytes)) : bytes;
 }
 
-/** Downloads an activity's original file and reads it as a ride; null when it isn't a cycling FIT file. */
+/** A run, hike, swim or other workout from its listing: time, distance and heart rate (its load comes from those). */
+function workoutFrom(activity: IntervalsActivity, sport: string): NewRide | null {
+  const seconds = activity.moving_time || activity.elapsed_time;
+  const start = activity.start_date ?? null;
+  if (!seconds || seconds < 120 || !start || Number.isNaN(Date.parse(start))) return null;
+  const hr = activity.average_heartrate;
+  return {
+    source: "intervals",
+    externalId: activity.id,
+    sport,
+    name: activity.name || (sport === "run" ? "Run" : (SPORT_LABELS[sport] ?? "Workout")),
+    startedAt: new Date(start).toISOString(),
+    distanceMeters: activity.distance && activity.distance > 0 ? activity.distance : null,
+    summary: { durationSeconds: Math.round(seconds), averagePower: null, normalizedPower: null, averageHeartRate: hr && hr >= 30 && hr <= 240 ? hr : null, powerCurve: null, powerHistogram: null },
+    intervalsId: activity.id,
+  };
+}
+
+/** Downloads an activity's original file and reads it as a ride; null when it isn't a cycling FIT file. Other workouts come from their listing. */
 async function rideFrom(apiKey: string, activity: IntervalsActivity): Promise<NewRide | null> {
+  const sport = otherSport(activity);
+  if (sport) return workoutFrom(activity, sport);
   try {
     const response = await request(apiKey, `/activity/${encodeURIComponent(activity.id)}/file`, DOWNLOAD_TIMEOUT_MS);
     if (!response.ok) return null;

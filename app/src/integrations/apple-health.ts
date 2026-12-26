@@ -17,6 +17,8 @@ import { provideRecoverySetup } from "@/lib/recovery-source";
 import { registerJob } from "./background";
 
 export const SOURCE = "apple_health" as const;
+/** Where a phone's workouts are kept: Apple Health on an iPhone, Health Connect on Android. */
+const workoutSource = (body: Record<string, unknown>) => (body.source === "healthconnect" ? ("health_connect" as const) : SOURCE);
 const FOLDER_SETTING = "health.folder";
 /** The source picked in Sleep and recovery setup: "apple", or "watch" / "android" (both through intervals.icu). */
 export const SOURCE_SETTING = "health.source";
@@ -212,12 +214,13 @@ export async function ingestHealth(body: Record<string, unknown>): Promise<Inges
  */
 export async function ingestSessions(body: Record<string, unknown>): Promise<number> {
   const sessions = healthSessions(body);
+  const source = workoutSource(body);
   if (!sessions.length) return 0;
   const supabase = createClient();
   const { data: existing, error } = await supabase
     .from("activities")
     .select("external_id, duration_seconds, average_hr, details")
-    .eq("source", SOURCE)
+    .eq("source", source)
     .in("external_id", sessions.map((s) => s.id));
   if (error) throw new Error(error.message);
   const stored = new Map(((existing ?? []) as { external_id: string; duration_seconds: number; average_hr: number | null; details: SessionDetails | null }[]).map((r) => [r.external_id, r]));
@@ -248,7 +251,7 @@ export async function ingestSessions(body: Record<string, unknown>): Promise<num
   const matches = matchLogged(fresh.filter((s) => !stored.has(s.id)), logged, timezone);
   for (const [sessionId, hand] of matches) {
     // The hand-logged row becomes the recorded one; storeRides then fills in the rest.
-    const { error: moveError } = await supabase.from("activities").update({ source: SOURCE, external_id: sessionId, updated_at: new Date().toISOString() }).eq("id", hand.id);
+    const { error: moveError } = await supabase.from("activities").update({ source, external_id: sessionId, updated_at: new Date().toISOString() }).eq("id", hand.id);
     if (moveError) throw new Error(moveError.message);
   }
 
@@ -257,12 +260,12 @@ export async function ingestSessions(body: Record<string, unknown>): Promise<num
     fresh.map((s) => {
       const hand = matches.get(s.id);
       return {
-        source: SOURCE,
+        source,
         externalId: s.id,
         sport: s.sport,
         name: s.name,
         startedAt: s.startedAt,
-        distanceMeters: null,
+        distanceMeters: s.distanceMeters ?? null,
         summary: s.summary,
         details: hand ? mergedDetails(s.details, hand) : s.details,
         ...(s.stream ? { stream: { step: s.stream.step, watts: null, cadence: null, target: null, heartRate: s.stream.heartRate } } : {}),
@@ -275,12 +278,13 @@ export async function ingestSessions(body: Record<string, unknown>): Promise<num
 /** Runs from the phone's workouts. One already stored the same is left alone, so a read every few minutes doesn't re-sync it. */
 export async function ingestRuns(body: Record<string, unknown>): Promise<number> {
   const runs = healthRuns(body);
+  const source = workoutSource(body);
   if (!runs.length) return 0;
   const supabase = createClient();
   const { data: existing, error } = await supabase
     .from("activities")
     .select("external_id, duration_seconds, distance_meters, average_hr")
-    .eq("source", SOURCE)
+    .eq("source", source)
     .in("external_id", runs.map((r) => r.id));
   if (error) throw new Error(error.message);
   const stored = new Map(((existing ?? []) as { external_id: string; duration_seconds: number; distance_meters: number | null; average_hr: number | null }[]).map((r) => [r.external_id, r]));
@@ -293,7 +297,7 @@ export async function ingestRuns(body: Record<string, unknown>): Promise<number>
   const { saved } = await storeRides(
     supabase,
     fresh.map((r) => ({
-      source: SOURCE,
+      source,
       externalId: r.id,
       sport: "run",
       name: r.name,
