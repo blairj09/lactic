@@ -15,6 +15,7 @@ import { lifts, sports } from "@/lib/sports";
 import { weekSessions } from "@/lib/engine/sport-plan";
 import { dayExtras, forecastWithExtras } from "@/lib/engine/extras";
 import { runThresholdHr } from "@/lib/engine/runs";
+import { recordedLabel } from "@/lib/engine/sessions";
 import { complianceDays, loadTrainingState, plannedOn, ridesFor, type TrainingState } from "@/lib/training";
 import { DAY_MARK_LABELS, markDays, weekProgress, type DayMark, type DayResult } from "@/lib/engine/compliance";
 import { templateById } from "@/lib/engine/templates";
@@ -393,6 +394,9 @@ function WeekView({
   const marks = markDays(around, state.today);
   const weekExtras = extras.filter((e) => e.date >= week.start && e.date <= addDays(week.start, 6));
   const extraStress = Math.round(weekExtras.reduce((t, e) => t + e.stress, 0));
+  // Runs, hikes, swims… recorded in other apps that week.
+  const inWeek = (r: { startedAt: Date }) => localDate(r.startedAt, state.athlete.timezone) >= week.start && localDate(r.startedAt, state.athlete.timezone) <= addDays(week.start, 6);
+  const otherStress = Math.round((state.otherWorkouts ?? []).filter(inWeek).reduce((t, r) => t + (r.trainingStress ?? 0), 0));
   const runThreshold = runThresholdHr(state.athlete);
   const progress = started ? weekProgress(around.slice(1, 8), state.today) : null;
   return (
@@ -406,6 +410,7 @@ function WeekView({
             <>
               {" "}· {(weekSeconds(week) / 3600).toFixed(1)} h · {week.stress} TSS
               {multi ? sportsLine(weekExtras) : extraStress > 0 && ` · ${extraLabel(weekExtras)} +${extraStress}`}
+              {otherStress > 0 && ` · other ${otherStress} TSS`}
             </>
           ) : (
             sessionLine(weekExtras)
@@ -437,7 +442,7 @@ function WeekView({
               outdoor={day.date <= addDays(state.today, WORKOUT_DAYS - 1) ? { ride: state.outdoor.find((o) => o.date === day.date) ?? null } : null}
               editable={!(day.role === "event" && day.goal) && moveTargets.some((t) => t.date === day.date)}
               extras={dayExtras(extras, day.date)}
-              runs={day.date <= state.today ? state.runs.filter((r) => localDate(r.startedAt, tz) === day.date) : []}
+              runs={day.date <= state.today ? (state.otherWorkouts ?? []).filter((r) => localDate(r.startedAt, tz) === day.date) : []}
               runThreshold={runThreshold}
               focus={focus}
             />
@@ -549,7 +554,7 @@ function DayCell({
   /** The day opens in the day editor, which has the Ride outside button. */
   editable: boolean;
   extras?: DayExtra[];
-  /** Runs done that day. */
+  /** Runs, hikes, swims and other workouts recorded that day (not lifts, core or yoga, which are extras). */
   runs?: TrainingState["runs"];
   runThreshold: number | null;
 }) {
@@ -632,7 +637,7 @@ function DayCell({
       )}
       </div>
       <ExtraLines extras={extras} runThreshold={runThreshold} focus={focus} />
-      {runs.length > 0 && <DayRides rides={runs} day={day.date} timeZone={timeZone} />}
+      {runs.length > 0 && <RecordedChips workouts={runs} />}
       {today && rides.length > 0 && (
         <div className="space-y-1 border-t border-rule pt-2">
           {mark && <MarkPill mark={mark} />}
@@ -640,6 +645,19 @@ function DayCell({
         </div>
       )}
       </div>
+    </div>
+  );
+}
+
+/** Workouts Lactic didn't plan, recorded in another app: faded, dashed chips that open the workout. */
+function RecordedChips({ workouts }: { workouts: TrainingState["runs"] }) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {workouts.map((r) => (
+        <Link key={r.id} href={`/rides/${r.id}`} title={r.name ?? undefined} className="num truncate rounded border border-dashed border-line px-1.5 py-0.5 text-xs text-muted hover:text-ink">
+          {recordedLabel(r.sport)} {Math.round(r.durationSeconds / 60)}′ · recorded
+        </Link>
+      ))}
     </div>
   );
 }

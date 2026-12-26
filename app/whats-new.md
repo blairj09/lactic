@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Workouts you record in other apps show on Today's This week and the Plan calendar, faded beside your rides, and the Plan's week line adds their TSS.
 - Every workout you record comes in: hikes, walks, swims, rows, ski days, HIIT, racket and team sports and more, from Apple Health on iPhone, Health Connect on Android (runs and lifts too) and intervals.icu. They count toward your fatigue, by heart rate when there is one.
 - After a hard run, hike, swim or other workout you recorded, Today offers to adjust the plan: swap today's key ride with an easier day later in the week (or ride endurance today when there isn't one), or keep your plan.
 - Lactic is a cycling app first. Setup no longer asks what you train: everyone rides, and Your week and goal (or Settings → Profile → Add to your plan) has three switches, Strength, Core and Flexibility, each with how many sessions a week. The plan places them around your rides: lifts on easy days and never the day before a key ride, core after rides, and yoga or stretching on rest days and after long rides. Runs and other workouts you record still come in and count toward your fatigue.
