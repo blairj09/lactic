@@ -5,7 +5,10 @@
 // runs them against the engine and answers through mcp_respond.
 //
 // AI apps that launch servers as a command (Claude Desktop) run `lactic --mcp`, a stdio bridge
-// that forwards each JSON-RPC line to the running app, opening the app first if it's closed.
+// that forwards each JSON-RPC line to the running app. AI apps start their servers and list tools
+// by themselves, often in the background, so none of that opens Lactic: while it's closed the bridge
+// answers from what the app last said (mcp-offline.json), and only a tool the rider's chat really
+// uses opens it.
 //
 // AI apps that can show MCP Apps (the io.modelcontextprotocol/ui extension) also get Lactic's cards:
 // a `ui://` page drawn in the chat beside some tools' results. Such an app gets a session id starting
@@ -37,6 +40,8 @@ const PROTOCOL: &str = "2025-06-18";
 const UI_EXTENSION: &str = "io.modelcontextprotocol/ui";
 const UI_MIME: &str = "text/html;profile=mcp-app";
 const UI_SESSION: &str = "lactic-ui-";
+/// The tool Lactic's cards call for their buttons (CARD_ACTION_TOOL in src/mcp/card-data.ts).
+const CARD_ACTION_TOOL: &str = "lactic_card_action";
 const SESSION_HEADER: &str = "mcp-session-id";
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -52,14 +57,43 @@ pub struct Mcp {
     enabled: AtomicBool,
     /// The main window has said whether the external coach is on (it does as it starts).
     known: AtomicBool,
+    /// The main window is listening for tool calls; one sent sooner would be lost.
+    listening: AtomicBool,
     app: Mutex<Option<AppHandle>>,
     /// The AI app that last connected (its clientInfo), so Lactic can say who the coach is.
     client: Mutex<Option<String>>,
+    /// What the bridge answers with while Lactic is closed, kept in mcp-offline.json.
+    offline: std::sync::Mutex<Offline>,
+}
+
+/// The lists Lactic last gave AI apps, for the stdio bridge to answer with while the app is closed.
+#[derive(Serialize, Deserialize, Default, Clone)]
+struct Offline {
+    enabled: bool,
+    /// Results by method, with " ui" after it for apps that show cards.
+    answers: HashMap<String, Value>,
+}
+
+fn offline_key(method: &str, ui: bool) -> String {
+    if ui { format!("{method} ui") } else { method.to_string() }
+}
+
+fn offline_path(data_dir: &std::path::Path) -> PathBuf {
+    data_dir.join("mcp-offline.json")
+}
+
+fn save_offline(offline: &Offline) {
+    let Some(dir) = data_dir() else { return };
+    // Written beside and renamed, so a bridge never reads half a file.
+    let tmp = dir.join("mcp-offline.json.tmp");
+    if std::fs::write(&tmp, serde_json::to_string(offline).unwrap_or_default()).is_ok() {
+        let _ = std::fs::rename(&tmp, offline_path(&dir));
+    }
 }
 
 impl Default for Mcp {
     fn default() -> Self {
-        Mcp { info: Mutex::new(None), pending: Mutex::new(HashMap::new()), next: AtomicU64::new(1), enabled: AtomicBool::new(false), known: AtomicBool::new(false), app: Mutex::new(None), client: Mutex::new(None) }
+        Mcp { info: Mutex::new(None), pending: Mutex::new(HashMap::new()), next: AtomicU64::new(1), enabled: AtomicBool::new(false), known: AtomicBool::new(false), listening: AtomicBool::new(false), app: Mutex::new(None), client: Mutex::new(None), offline: std::sync::Mutex::new(Offline::default()) }
     }
 }
 
@@ -159,6 +193,20 @@ fn new_ui_session() -> String {
     format!("{UI_SESSION}{tail}")
 }
 
+fn initialize_result(m: &Value) -> Value {
+    let asked = m["params"]["protocolVersion"].as_str().unwrap_or(PROTOCOL);
+    let mut capabilities = json!({ "tools": { "listChanged": false }, "resources": {} });
+    if shows_cards(m) {
+        capabilities["extensions"] = json!({ UI_EXTENSION: {} });
+    }
+    json!({
+        "protocolVersion": asked,
+        "capabilities": capabilities,
+        "serverInfo": { "name": "lactic", "title": "Lactic", "version": env!("CARGO_PKG_VERSION") },
+        "instructions": "You are the rider's cycling coach, working through Lactic. Lactic's engine owns every number (fitness, fatigue, form, FTP, zones, the plan): read them with the tools and never compute your own. To change the plan, use the propose_* tools; the rider sees each proposal in Lactic and applies it there."
+    })
+}
+
 /// One JSON-RPC message's answer (none for a notification). `ui`: the app shows cards (its session says so).
 async fn answer(mcp: &Mcp, m: Value, ui: bool) -> Option<Value> {
     let id = m.get("id").cloned()?; // Notifications get no answer.
@@ -171,20 +219,7 @@ async fn answer(mcp: &Mcp, m: Value, ui: bool) -> Option<Value> {
             if name.is_some() {
                 *mcp.client.lock().await = name;
             }
-            let asked = params.get("protocolVersion").and_then(|v| v.as_str()).unwrap_or(PROTOCOL).to_string();
-            let mut capabilities = json!({ "tools": { "listChanged": false }, "resources": {} });
-            if shows_cards(&m) {
-                capabilities["extensions"] = json!({ UI_EXTENSION: {} });
-            }
-            rpc_result(
-                &id,
-                json!({
-                    "protocolVersion": asked,
-                    "capabilities": capabilities,
-                    "serverInfo": { "name": "lactic", "title": "Lactic", "version": env!("CARGO_PKG_VERSION") },
-                    "instructions": "You are the rider's cycling coach, working through Lactic. Lactic's engine owns every number (fitness, fatigue, form, FTP, zones, the plan): read them with the tools and never compute your own. To change the plan, use the propose_* tools; the rider sees each proposal in Lactic and applies it there."
-                }),
-            )
+            rpc_result(&id, initialize_result(&m))
         }
         "ping" => rpc_result(&id, json!({})),
         "tools/list" | "tools/call" | "resources/list" | "resources/templates/list" | "resources/read" | "prompts/list" => {
@@ -219,10 +254,11 @@ const OFF_TOOL: &str = "lactic_status";
 const OFF_TEXT: &str = "Lactic's coach tools are turned off, so there's no training data to read here. To use them, open Lactic, go to Settings → Coach and choose \"An AI app you already use\", or let AI apps connect alongside the built-in coach. To stop seeing Lactic here, remove it from this app's connectors.";
 
 /// Whether the external coach is on. Right after Lactic opens (an AI app can open it), the main
-/// window hasn't said yet, so wait a little for it rather than answer "off" by mistake.
+/// window hasn't said yet or isn't listening, so wait a little for it rather than answer "off" by
+/// mistake or lose the call.
 async fn coach_on(mcp: &Mcp) -> bool {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
-    while !mcp.known.load(Ordering::Relaxed) && tokio::time::Instant::now() < deadline {
+    while !(mcp.known.load(Ordering::Relaxed) && mcp.listening.load(Ordering::Relaxed)) && tokio::time::Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
     mcp.enabled.load(Ordering::Relaxed)
@@ -282,6 +318,73 @@ pub fn mcp_show_main(app: AppHandle) {
 pub fn mcp_set_enabled(mcp: State<'_, Arc<Mcp>>, enabled: bool) {
     mcp.enabled.store(enabled, Ordering::Relaxed);
     mcp.known.store(true, Ordering::Relaxed);
+    let mut offline = mcp.offline.lock().unwrap();
+    offline.enabled = enabled;
+    // Until the window has given its lists, last time's file stays as it is.
+    if !offline.answers.is_empty() {
+        save_offline(&offline);
+    }
+}
+
+#[tauri::command]
+pub fn mcp_listening(mcp: State<'_, Arc<Mcp>>) {
+    mcp.listening.store(true, Ordering::Relaxed);
+}
+
+/// The window's lists (src/mcp/bridge.ts), for the bridge to answer with while Lactic is closed.
+#[tauri::command]
+pub fn mcp_save_offline(mcp: State<'_, Arc<Mcp>>, answers: HashMap<String, Value>) {
+    let mut offline = mcp.offline.lock().unwrap();
+    offline.enabled = mcp.enabled.load(Ordering::Relaxed);
+    offline.answers = answers;
+    save_offline(&offline);
+}
+
+/// The bridge's answer to a message while Lactic is closed, or None when it needs the app: a tool
+/// the chat is using. `saved` is mcp-offline.json (nothing before Lactic has run once).
+fn answer_closed(m: &Value, ui: bool, saved: Option<&Offline>) -> Option<Closed> {
+    let Some(id) = m.get("id") else { return Some(Closed::Nothing) };
+    let method = m["method"].as_str().unwrap_or("");
+    let off = saved.is_some_and(|s| !s.enabled);
+    let kept = || saved.filter(|s| s.enabled).and_then(|s| s.answers.get(&offline_key(method, ui))).cloned();
+    Some(Closed::Reply(match method {
+        "initialize" => rpc_result(id, initialize_result(m)),
+        "ping" => rpc_result(id, json!({})),
+        "prompts/list" => rpc_result(id, json!({ "prompts": [] })),
+        "resources/templates/list" => rpc_result(id, json!({ "resourceTemplates": [] })),
+        "resources/list" => rpc_result(id, kept().unwrap_or_else(|| json!({ "resources": [] }))),
+        "resources/read" => match kept().filter(|r| r["contents"][0]["uri"] == m["params"]["uri"]) {
+            Some(r) => rpc_result(id, r),
+            None => rpc_error(id, -32002, "Resource not found"),
+        },
+        "tools/list" if off => rpc_result(id, turned_off(method)),
+        "tools/list" => rpc_result(id, kept().unwrap_or_else(first_tool)),
+        "tools/call" if off => rpc_result(id, turned_off(method)),
+        // A card drawn again in an old chat asks after its suggestion by itself; that's no reason to open.
+        "tools/call" if m["params"]["name"] == CARD_ACTION_TOOL && m["params"]["arguments"]["action"] == "status" => {
+            rpc_result(id, json!({ "content": [{ "type": "text", "text": "Lactic is closed." }], "isError": true }))
+        }
+        "tools/call" => return None,
+        _ => rpc_error(id, -32601, "Method not found"),
+    }))
+}
+
+#[derive(Debug, PartialEq)]
+enum Closed {
+    /// A notification: nothing to say.
+    Nothing,
+    Reply(Value),
+}
+
+/// The tools before Lactic has saved its list: the one to start with, which opens Lactic when used.
+fn first_tool() -> Value {
+    json!({ "tools": [{
+        "name": "get_overview",
+        "title": "Get overview",
+        "description": "Start here. A snapshot of the rider today: fitness, fatigue and form, recovery, this week's plan, upcoming events and recent rides. Opens Lactic if it's closed.",
+        "inputSchema": { "type": "object", "properties": {} },
+        "annotations": { "readOnlyHint": true }
+    }] })
 }
 
 #[cfg(test)]
@@ -291,6 +394,7 @@ mod tests {
     fn off() -> Mcp {
         let mcp = Mcp::default();
         mcp.known.store(true, Ordering::Relaxed);
+        mcp.listening.store(true, Ordering::Relaxed);
         mcp
     }
 
@@ -344,6 +448,79 @@ mod tests {
         assert_eq!(r["result"]["resources"], json!([]));
         let r = answer(&off(), json!({ "jsonrpc": "2.0", "id": 5, "method": "resources/read", "params": { "uri": "ui://lactic/card" } }), false).await.unwrap();
         assert!(r.get("error").is_some());
+    }
+
+    fn ask(method: &str, params: Value) -> Value {
+        json!({ "jsonrpc": "2.0", "id": 7, "method": method, "params": params })
+    }
+
+    fn saved() -> Offline {
+        Offline {
+            enabled: true,
+            answers: HashMap::from([
+                ("tools/list".to_string(), json!({ "tools": [{ "name": "get_plan" }] })),
+                ("tools/list ui".to_string(), json!({ "tools": [{ "name": "get_plan" }, { "name": CARD_ACTION_TOOL }] })),
+                ("resources/read ui".to_string(), json!({ "contents": [{ "uri": "ui://lactic/card", "text": "<p>" }] })),
+            ]),
+        }
+    }
+
+    fn reply(m: Value, ui: bool, saved: Option<&Offline>) -> Value {
+        match answer_closed(&m, ui, saved) {
+            Some(Closed::Reply(v)) => v,
+            other => panic!("expected a reply without opening Lactic, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_closed_lactic_opens_only_for_a_tool_the_chat_uses() {
+        let s = saved();
+        assert_eq!(reply(ask("initialize", json!({})), false, Some(&s))["result"]["serverInfo"]["name"], "lactic");
+        assert_eq!(answer_closed(&json!({ "method": "notifications/initialized" }), false, Some(&s)), Some(Closed::Nothing));
+        for method in ["ping", "prompts/list", "resources/list", "resources/templates/list"] {
+            assert!(reply(ask(method, json!({})), false, Some(&s)).get("error").is_none());
+        }
+        assert_eq!(reply(ask("tools/list", json!({})), false, Some(&s))["result"]["tools"].as_array().unwrap().len(), 1);
+        assert_eq!(reply(ask("tools/list", json!({})), true, Some(&s))["result"]["tools"].as_array().unwrap().len(), 2);
+        assert_eq!(reply(ask("resources/read", json!({ "uri": "ui://lactic/card" })), true, Some(&s))["result"]["contents"][0]["text"], "<p>");
+        assert_eq!(answer_closed(&ask("tools/call", json!({ "name": "get_plan" })), false, Some(&s)), None);
+    }
+
+    #[test]
+    fn an_old_card_checking_itself_doesnt_open_lactic_but_its_buttons_do() {
+        let card = |action: &str| ask("tools/call", json!({ "name": CARD_ACTION_TOOL, "arguments": { "action": action } }));
+        assert_eq!(reply(card("status"), true, Some(&saved()))["result"]["isError"], true);
+        assert_eq!(answer_closed(&card("apply"), true, Some(&saved())), None);
+    }
+
+    #[test]
+    fn closed_with_the_coach_off_or_never_run() {
+        let off = Offline { enabled: false, ..saved() };
+        assert_eq!(reply(ask("tools/list", json!({})), false, Some(&off))["result"]["tools"][0]["name"], OFF_TOOL);
+        assert!(reply(ask("tools/call", json!({ "name": "get_plan" })), false, Some(&off))["result"]["content"][0]["text"].as_str().unwrap().contains("Settings → Coach"));
+        assert_eq!(reply(ask("tools/list", json!({})), false, None)["result"]["tools"][0]["name"], "get_overview");
+    }
+
+    #[tokio::test]
+    async fn the_bridge_introduces_the_ai_app_to_a_lactic_opened_later() {
+        let dir = std::env::temp_dir().join(format!("lactic-bridge-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut bridge = Bridge::new(Some(dir.clone()), || panic!("opened Lactic"));
+        let hello = ask("initialize", json!({ "clientInfo": { "name": "Claude" } }));
+        assert!(bridge.send(&hello).await.unwrap().unwrap().contains("serverInfo"));
+        assert!(bridge.send(&ask("tools/list", json!({}))).await.unwrap().unwrap().contains("get_overview"));
+
+        // Lactic opens.
+        let mcp = Arc::new(off());
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let info = McpInfo { port: listener.local_addr().unwrap().port(), token: "t".into() };
+        save(&dir, &info);
+        *mcp.info.lock().await = Some(info);
+        let router = Router::new().route("/mcp", post(handle)).with_state(mcp.clone());
+        tokio::spawn(async move { axum::serve(listener, router).await });
+        assert!(bridge.send(&ask("tools/list", json!({}))).await.unwrap().unwrap().contains(OFF_TOOL));
+        assert_eq!(mcp.client.lock().await.as_deref(), Some("Claude"));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
 
@@ -436,12 +613,9 @@ pub fn run_stdio_bridge() {
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("runtime");
     rt.block_on(async {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-        let client = reqwest::Client::new();
         let mut lines = BufReader::new(tokio::io::stdin()).lines();
         let mut stdout = tokio::io::stdout();
-        let mut launched = false;
-        // The session id Lactic gave at initialize (apps that show cards get one), sent back on every request.
-        let mut session: Option<String> = None;
+        let mut bridge = Bridge::new(data_dir(), open_app);
         while let Ok(Some(line)) = lines.next_line().await {
             if line.trim().is_empty() {
                 continue;
@@ -450,12 +624,9 @@ pub fn run_stdio_bridge() {
                 Ok(v) => v,
                 Err(_) => continue,
             };
-            let id = message.get("id").cloned();
-            let reply = send(&client, &line, &mut launched, &mut session).await;
-            let out = match (reply, id) {
-                (Ok(Some(body)), _) => Some(body),
-                (Ok(None), _) => None,
-                (Err(e), Some(id)) => Some(rpc_error(&id, -32000, &e).to_string()),
+            let out = match (bridge.send(&message).await, message.get("id")) {
+                (Ok(body), _) => body,
+                (Err(e), Some(id)) => Some(rpc_error(id, -32000, &e).to_string()),
                 (Err(_), None) => None,
             };
             if let Some(text) = out {
@@ -467,45 +638,104 @@ pub fn run_stdio_bridge() {
     });
 }
 
-async fn send(client: &reqwest::Client, line: &str, launched: &mut bool, session: &mut Option<String>) -> Result<Option<String>, String> {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(40);
-    loop {
-        let info = data_dir().and_then(|d| std::fs::read_to_string(info_path(&d)).ok()).and_then(|s| serde_json::from_str::<McpInfo>(&s).ok());
-        if let Some(info) = &info {
-            let mut request = client
-                .post(format!("http://127.0.0.1:{}/mcp", info.port))
-                .bearer_auth(&info.token)
-                .header("content-type", "application/json")
-                .header("accept", "application/json, text/event-stream");
-            if let Some(id) = session.as_deref() {
-                request = request.header(SESSION_HEADER, id);
+/// Opens Lactic itself, from its bridge.
+fn open_app() {
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = std::process::Command::new(exe).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+    }
+}
+
+/// One AI app's connection, from the bridge's side.
+struct Bridge {
+    client: reqwest::Client,
+    dir: Option<PathBuf>,
+    open: fn(),
+    /// The session id given at initialize (apps that show cards get one), sent back on every request.
+    session: Option<String>,
+    /// The AI app's initialize, said again to a Lactic that opened after it.
+    hello: Option<Value>,
+    /// The running Lactic has heard `hello`, so it knows who the coach is.
+    greeted: bool,
+}
+
+impl Bridge {
+    fn new(dir: Option<PathBuf>, open: fn()) -> Self {
+        Bridge { client: reqwest::Client::new(), dir, open, session: None, hello: None, greeted: false }
+    }
+
+    /// The answer to one message, from the running app or, while it's closed, from what it last said.
+    async fn send(&mut self, message: &Value) -> Result<Option<String>, String> {
+        let first = message["method"] == "initialize";
+        if first {
+            self.hello = Some(message.clone());
+            self.greeted = false;
+            self.session = None;
+        }
+        if let Some(reply) = self.reach(message, first).await? {
+            return Ok(reply);
+        }
+        if first && shows_cards(message) {
+            self.session = Some(new_ui_session());
+        }
+        let saved = self.dir.as_deref().and_then(|d| std::fs::read_to_string(offline_path(d)).ok()).and_then(|s| serde_json::from_str::<Offline>(&s).ok());
+        match answer_closed(message, self.session.is_some(), saved.as_ref()) {
+            Some(Closed::Nothing) => return Ok(None),
+            Some(Closed::Reply(v)) => return Ok(Some(v.to_string())),
+            None => {}
+        }
+        // The chat is using a tool: open the app, then wait for its server.
+        (self.open)();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(40);
+        while tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            if let Some(reply) = self.reach(message, false).await? {
+                return Ok(reply);
             }
-            let res = request.body(line.to_string()).send().await;
-            if let Ok(r) = &res {
-                if let Some(id) = r.headers().get(SESSION_HEADER).and_then(|v| v.to_str().ok()) {
-                    *session = Some(id.to_string());
+        }
+        Err("Lactic isn't running and didn't open. Open Lactic and try again.".into())
+    }
+
+    /// Asks the running app, introducing the AI app first if this Lactic hasn't met it.
+    /// None: the app isn't running.
+    async fn reach(&mut self, message: &Value, first: bool) -> Result<Option<Option<String>>, String> {
+        if !first && !self.greeted {
+            if let Some(hello) = self.hello.clone() {
+                if self.post(&hello).await?.is_none() {
+                    return Ok(None);
                 }
-            }
-            match res {
-                Ok(r) if r.status() == reqwest::StatusCode::ACCEPTED => return Ok(None),
-                Ok(r) => {
-                    let text = r.text().await.map_err(|e| e.to_string())?;
-                    return Ok(if text.trim().is_empty() { None } else { Some(text) });
-                }
-                Err(e) if !e.is_connect() => return Err(e.to_string()),
-                Err(_) => {}
+                self.greeted = true;
             }
         }
-        // The app isn't running: open it once, then wait for its server.
-        if !*launched {
-            *launched = true;
-            if let Ok(exe) = std::env::current_exe() {
-                let _ = std::process::Command::new(exe).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
-            }
+        let reply = self.post(message).await?;
+        self.greeted = reply.is_some() && (first || self.greeted);
+        Ok(reply)
+    }
+
+    async fn post(&mut self, message: &Value) -> Result<Option<Option<String>>, String> {
+        let Some(info) = self.dir.as_ref().and_then(|d| std::fs::read_to_string(info_path(d)).ok()).and_then(|s| serde_json::from_str::<McpInfo>(&s).ok()) else {
+            return Ok(None);
+        };
+        let mut request = self
+            .client
+            .post(format!("http://127.0.0.1:{}/mcp", info.port))
+            .bearer_auth(&info.token)
+            .header("content-type", "application/json")
+            .header("accept", "application/json, text/event-stream");
+        if let Some(id) = self.session.as_deref() {
+            request = request.header(SESSION_HEADER, id);
         }
-        if tokio::time::Instant::now() > deadline {
-            return Err("Lactic isn't running and didn't open. Open Lactic and try again.".into());
+        let res = match request.body(message.to_string()).send().await {
+            Ok(r) => r,
+            Err(e) if e.is_connect() => return Ok(None),
+            Err(e) => return Err(e.to_string()),
+        };
+        if let Some(id) = res.headers().get(SESSION_HEADER).and_then(|v| v.to_str().ok()) {
+            self.session = Some(id.to_string());
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        if res.status() == StatusCode::ACCEPTED {
+            return Ok(Some(None));
+        }
+        let text = res.text().await.map_err(|e| e.to_string())?;
+        Ok(Some(if text.trim().is_empty() { None } else { Some(text) }))
     }
 }

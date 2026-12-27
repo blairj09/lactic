@@ -235,6 +235,8 @@ pub fn run() {
         window::overlay_support,
         mcp::mcp_respond,
         mcp::mcp_set_enabled,
+        mcp::mcp_save_offline,
+        mcp::mcp_listening,
         mcp::mcp_show_main,
         mcp::mcp_setup,
         mcp::mcp_install_claude,
