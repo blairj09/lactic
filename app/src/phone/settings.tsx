@@ -499,8 +499,8 @@ export function PhoneHealth() {
           {android ? "Save rides to Health Connect as cycling workouts" : "Save rides and weigh-ins to Health"}
           <span className="block text-muted">
             {android
-              ? "With heart rate, power, cadence, distance and energy. Rides Zwift or your bike computer already put there are skipped."
-              : "Rides as cycling workouts with heart rate, power, cadence, distance and energy; weigh-ins from your scale as weight and body fat. Anything already there from Zwift, a bike computer or the scale's own app is skipped."}
+              ? "With heart rate, power, cadence, distance and energy. A ride another app already put there is skipped, unless that copy has no heart rate and you recorded the ride in Lactic with it."
+              : "Rides as cycling workouts with heart rate, power, cadence, distance and energy; weigh-ins from your scale as weight and body fat. Anything another app already put there is skipped, except a ride without heart rate that you recorded in Lactic with it."}
           </span>
         </span>
       </label>

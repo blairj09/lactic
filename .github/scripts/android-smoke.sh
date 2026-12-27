@@ -14,7 +14,15 @@ for p in READ_SLEEP READ_HEART_RATE_VARIABILITY READ_RESTING_HEART_RATE READ_RES
 done
 adb logcat -c
 adb shell monkey -p $pkg -c android.intent.category.LAUNCHER 1 >/dev/null
-sleep 25
+sleep 5
+# A freshly booted emulator sometimes can't fork a process, so Android never starts Lactic. Open it
+# once more for that alone: a crash in Lactic itself still fails the test.
+if adb logcat -d | grep -A 1 "Failure starting process $pkg" | grep -q "through Zygote failed"; then
+  echo "::warning::The emulator couldn't start Lactic's process (Zygote fork failed); opening it again"
+  sleep 10
+  adb shell monkey -p $pkg -c android.intent.category.LAUNCHER 1 >/dev/null
+fi
+sleep 20
 adb exec-out screencap -p > "$OUT/launch.png"
 pid=$(adb shell pidof $pkg | tr -d '\r')
 echo "Lactic pid: $pid"
