@@ -25,7 +25,7 @@ def walk(url):
         for f in page["data"]:
             a = f["attributes"]
             if a["kind"] == "folder": out += walk(f["relationships"]["files"]["links"]["related"]["href"])
-            elif a["name"].endswith(".zip"): out.append([a["name"], f["links"]["download"], a["size"]])
+            elif a["name"].endswith(".zip") and a["name"].count("-") == 4: out.append([a["name"], f["links"]["download"], a["size"]])
         url = page["links"].get("next")
     return out
 
