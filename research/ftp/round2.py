@@ -3,7 +3,11 @@
 Two situations, scored apart:
   easy       every recent ride with 8+ minutes near max heart rate is hidden (as in evaluate.py)
   intervals  only rides with a hard 20 minutes are hidden, so hard intervals still count
-Truth and the known FTP are as in evaluate.py, but at least 46 days apart. Nothing from the day being predicted or later is used, max heart rate included."""
+Truth and the known FTP are as in evaluate.py, but at least 46 days apart. Nothing from the day being predicted or later is used, max heart rate included.
+
+Settled before the final score (2026-12-27), from the tuning riders only: "history + efforts, line", judged on "intervals".
+It passes if, on the unseen riders, its error is at least 1 point under "no change" and both 95% ranges of the gain (over
+"no change" and over "today's banner") stay above zero. The other rows are context."""
 import sys, glob, os
 import numpy as np
 from concurrent.futures import ProcessPoolExecutor
