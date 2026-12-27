@@ -52,7 +52,7 @@ describe("FTP from efforts", () => {
     expect(estimateFromEfforts([], TODAY).wait).toBe("noHardEffort");
     // The only hard effort is too recent to start from.
     expect(estimateFromEfforts(byDate([...season().filter((r) => r.best[5] !== 280), ride(20, 280, 180)]), TODAY).wait).toBe("noHardEffort");
-    expect(estimateFromEfforts(season().filter((r) => r.date < addDays(TODAY, -20)), TODAY).wait).toBe("fewRides");
+    expect(estimateFromEfforts(season().filter((r) => r.date < addDays(TODAY, -24)), TODAY).wait).toBe("fewRides");
     const easy = season().map((r) => (r.best[5] === 280 ? r : { ...r, heartRate: r.heartRate.map((h) => h && 120) }));
     expect(estimateFromEfforts(easy, TODAY).wait).toBe("easyRides");
   });
