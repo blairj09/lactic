@@ -63,7 +63,7 @@ Pick a goal (an event, from a crit to a gran fondo, a higher FTP, getting fitter
 
 ### Progress you can trust
 
-Fitness, fatigue and form. An FTP check every four weeks from your normal rides (heart rate at the same power, how hard sessions went, best efforts), so you don't need ramp tests, unless you prefer them. Your power curve and profile, VO2 max, and load by sport once you log runs or lifts. All calculated on your computer by an engine with tests behind it.
+Fitness, fatigue and form. An FTP check every four weeks from your normal rides (your last hard 20 minutes, corrected by the efforts since), so you don't need regular ramp tests, unless you prefer them. Your power curve and profile, VO2 max, and load by sport once you log runs or lifts. All calculated on your computer by an engine with tests behind it.
 
 ![Fitness, fatigue and form over three months](docs/images/progress.png)
 

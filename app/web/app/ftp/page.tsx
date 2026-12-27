@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 const day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-/** What each sign says FTP is, how much it counts, and where FTP has been. */
+/** What the rider's rides say FTP is, what that rests on, and where FTP has been. */
 export default async function FtpPage() {
   const supabase = await createClient();
   const state = await loadTrainingState(supabase);
@@ -59,9 +59,7 @@ export default async function FtpPage() {
 }
 
 function Reading({ ftp, reading: r }: { ftp: number; reading: FtpReading }) {
-  const { heartRate: h, workouts: w, allOut, floor } = r.signs;
-  const share = (part: number | undefined) => (part ? `counts ${Math.round(part * 100)}%` : null);
-  const power = h && Math.round((h.watts / ftp - 1) * 1000) / 10;
+  const work = r.work === null ? 0 : Math.round(r.work * 100);
   return (
     <section aria-label="What your rides say" className="divide-y divide-rule rounded-lg border border-line bg-surface">
       <div className="space-y-1 p-4 sm:p-5">
@@ -70,44 +68,46 @@ function Reading({ ftp, reading: r }: { ftp: number; reading: FtpReading }) {
           {r.low !== null && <span className="num ml-2 text-sm font-normal text-muted">{r.low} to {r.high} W</span>}
         </p>
         <p className="text-sm text-muted">
-          {r.wait ? `${WAIT_LABELS[r.wait]} ` : ""}
-          From {r.rides} {r.rides === 1 ? "ride" : "rides"} with power, {day(r.from)} to {day(r.to)}. Each sign gives its own FTP, and the surer it is the more it counts.
+          {r.wait
+            ? WAIT_LABELS[r.wait]
+            : r.basis === "ridden"
+              ? "From 20 minutes you rode lately."
+              : `Your last hard 20 minutes, corrected by ${r.rides} rides in the last 6 weeks. ${r.status === "same" ? `The estimate is ${r.watts} W, too close to call a change.` : ""}`}
         </p>
       </div>
-      <Sign title="Heart rate at the same power" says={h && `${Math.round(h.watts)} W`} note={share(r.weights?.heartRate)}>
-        {h
-          ? `Steady blocks at about ${Math.round(h.power)} W sit at ${Math.round(h.now)} bpm. Around the time you last set your FTP it was ${Math.round(h.before)}. ${power ? `That's ${Math.abs(power)}% ${power > 0 ? "more" : "less"} power for the same heart rate.` : "That's the same power for the same heart rate."}`
-          : "Needs a heart rate strap and steady blocks of 8 minutes or more, on 3 days around when you last set your FTP and 3 days since."}
-      </Sign>
-      <Sign title="How hard workouts went" says={w && `${Math.round(w.watts)} W`} note={share(r.weights?.workouts)}>
-        {w
-          ? `${w.finished} of ${w.sessions} hard sessions finished on target${w.felt === null ? "" : `, felt ${Math.round(w.felt * 10) / 10} of 10 on average`}. About 7 is right for the FTP you have.`
-          : "Needs 3 sweet spot, threshold or VO2 max workouts, ridden in Lactic and rated after."}
-      </Sign>
-      <Sign
-        title="Best efforts"
-        says={allOut ? `${Math.round(allOut.watts)} W` : floor !== null ? `${floor} W or more` : null}
-        note={share((r.weights?.allOut ?? 0) + (r.weights?.floor ?? 0)) ?? (floor !== null ? "sets a minimum" : null)}
-      >
-        {allOut
-          ? `${Math.round(allOut.best)} W for 20 minutes on ${day(allOut.date)}, with your heart rate at threshold or higher.`
-          : "Your best 3 to 20 minutes. Workouts hold you to a target, so these only show the least your FTP can be, unless you went all out for 20 minutes."}
-      </Sign>
+      {r.effort && (
+        <Sign title="Hard 20 minutes" says={`${Math.round(r.effort.watts)} W`}>
+          {Math.round(r.effort.best)} W on {day(r.effort.date)}
+          {r.effort.heartRate ? ` at ${Math.round(r.effort.heartRate)} bpm` : ""}. FTP is about 95% of it.
+        </Sign>
+      )}
+      {r.since !== null && (
+        <Sign title="Efforts since" says={`${r.since} W`}>
+          Your best 3 to 60 minutes in the last 6 weeks, scaled to the heart rate of a hard 20 minutes.
+        </Sign>
+      )}
+      {r.work !== null && (
+        <Sign title="Training" says={work ? `${work > 0 ? "+" : "−"}${Math.abs(work)}%` : "Same"}>
+          Work in the last 6 weeks, against the 6 weeks before that hard 20 minutes.
+        </Sign>
+      )}
+      {r.basis === "efforts" && (
+        <p className="p-4 text-sm text-muted sm:p-5">
+          On 54 riders it hadn&apos;t seen, it was typically off by 5%, against 7% for keeping the old number.
+        </p>
+      )}
     </section>
   );
 }
 
-function Sign({ title, says, note, children }: { title: string; says: string | null; note: string | null; children: React.ReactNode }) {
+function Sign({ title, says, children }: { title: string; says: string; children: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-6 p-4 sm:p-5">
       <div className="space-y-1">
         <h3 className="text-sm font-medium">{title}</h3>
         <p className="max-w-prose text-sm text-muted">{children}</p>
       </div>
-      <div className="flex-none text-right">
-        <div className="num text-sm font-medium">{says ?? "–"}</div>
-        {note && <div className="text-xs text-muted">{note}</div>}
-      </div>
+      <div className="num flex-none text-right text-sm font-medium">{says}</div>
     </div>
   );
 }

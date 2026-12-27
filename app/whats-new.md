@@ -6,7 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
-- No more ramp tests to keep your FTP current. Every four weeks Today shows an FTP check worked out from your normal rides: your heart rate at the same power, how your hard sessions went and your best efforts. Use the new number, keep yours, or open Details to see how it got there. It can go down as well as up, and it waits when your rides don't say enough. New riders who don't know their FTP still start with one ramp test. Prefer testing? Settings → Profile → Update FTP → Tests only.
+- Keep your FTP current without ramp tests. Every four weeks Today shows an FTP check worked out from your normal rides: your last hard 20 minutes, corrected by how hard you've ridden since. Use the new number, keep yours, or open Details to see how it got there. It can go down as well as up. It needs power, a heart rate strap and one hard 20 minutes in the past year; until then Lactic still suggests tests, and riders who don't know their FTP start with one. Prefer testing? Settings → Profile → Update FTP → Tests only.
 - Workouts you record in other apps show on Today's This week and the Plan calendar, faded beside your rides, and the Plan's week line adds their TSS.
 - Every workout you record comes in: hikes, walks, swims, rows, ski days, HIIT, racket and team sports and more, from Apple Health on iPhone, Health Connect on Android (runs and lifts too) and intervals.icu. They count toward your fatigue, by heart rate when there is one.
 - After a hard run, hike, swim or other workout you recorded, Today offers to adjust the plan: swap today's key ride with an easier day later in the week (or ride endurance today when there isn't one), or keep your plan.

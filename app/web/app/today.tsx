@@ -413,7 +413,8 @@ export default function TodayView({
             history: athlete.ftpHistory,
             estimate,
             plan: state.plan,
-            fromRides: ftpSource() === "rides",
+            // Without a hard 20 minutes to start from, tests are still the way.
+            fromRides: ftpSource() === "rides" && ftpCheck?.reading.wait !== "noHardEffort",
           })}
           windowDays={ftpWindowDays}
         />

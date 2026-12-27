@@ -43,7 +43,7 @@ export type EffortInputs = Record<Exclude<keyof typeof WEIGHTS, "intercept">, nu
 
 /** Log share the known FTP has moved by. Inputs outside what the fit saw are held at its edge. */
 export function effortLine(inputs: EffortInputs): number {
-  return (Object.keys(inputs) as (keyof EffortInputs)[]).reduce((sum, k) => {
+  return (Object.keys(inputs) as (keyof EffortInputs)[]).reduce<number>((sum, k) => {
     const [mean, scale, coef, low, high] = WEIGHTS[k];
     return sum + (coef * (Math.min(high, Math.max(low, inputs[k])) - mean)) / scale;
   }, WEIGHTS.intercept);

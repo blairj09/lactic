@@ -1,4 +1,4 @@
-// The FTP check read from the local database: a rider whose heart rate has dropped at the same power.
+// The FTP check read from the local database: a rider with one hard 20 minutes, riding stronger since.
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { openSqlJs } from "./sqljs";
 import { setSql } from "./sql";
@@ -14,21 +14,18 @@ import { loadTrainingState } from "@shared/training";
 
 const day = (ago: number) => addDays(new Date().toISOString().slice(0, 10), -ago);
 
-async function ride(ago: number, bpm: number, copyOf: string | null = null) {
+async function ride(ago: number, watts: number, bpm: number) {
   const id = crypto.randomUUID();
-  const minutes = 40;
-  const fill = (v: number) => Array.from({ length: (minutes * 60) / 5 }, () => v);
+  const steps = (40 * 60) / 5;
   const { error } = await localClient.from("activities").insert({
-    id, source: "fit", external_id: id, name: "Tempo", started_at: `${day(ago)}T12:00:00.000Z`, duration_seconds: minutes * 60,
-    average_power: 200, normalized_power: 200, training_stress: 45, intensity_factor: 0.8, stress_method: "power", duplicate_of: copyOf,
+    id, source: "fit", external_id: id, name: "Ride", started_at: `${day(ago)}T12:00:00.000Z`, duration_seconds: 2400,
+    average_power: watts, normalized_power: watts, training_stress: 45, intensity_factor: 0.8, stress_method: "power",
   });
   if (error) throw error;
-  const workout = { name: "Sweet spot", segments: [{ kind: "steady", duration: minutes * 60, target: 0.9 }] };
-  const streams = await localClient.from("activity_streams").insert({ activity_id: id, step_seconds: 5, watts: fill(200), heart_rate: fill(bpm), workout });
+  // A minute near top heart rate at the end, as real rides have.
+  const heart_rate = Array.from({ length: steps }, (_, i) => (i < steps - 12 ? bpm : 185));
+  const streams = await localClient.from("activity_streams").insert({ activity_id: id, step_seconds: 5, watts: Array(steps).fill(watts), heart_rate });
   if (streams.error) throw streams.error;
-  const feedback = await localClient.from("ride_feedback").insert({ activity_id: id, difficulty: "right", rpe: 5 });
-  if (feedback.error) throw feedback.error;
-  return id;
 }
 
 beforeAll(async () => {
@@ -37,10 +34,10 @@ beforeAll(async () => {
   const db = await openSqlJs({ persist: false });
   await migrate(db);
   setSql(db);
-  await localClient.from("athlete_settings").upsert({ ftp_watts: 250, timezone: "UTC", weight_kg: 72, threshold_hr: 170 });
-  await localClient.from("ftp_history").insert({ effective_date: day(70), watts: 250, method: "manual" });
-  for (const ago of [84, 80, 77, 74, 72]) await ride(ago, 150);
-  for (const ago of [26, 22, 19, 15, 12, 8, 5]) await ride(ago, 146);
+  await localClient.from("athlete_settings").upsert({ ftp_watts: 230, timezone: "UTC", weight_kg: 72 });
+  await localClient.from("ftp_history").insert({ effective_date: day(70), watts: 230, method: "manual" });
+  for (let i = 0; i < 32; i++) await ride(2 + i * 5, 210, 158);
+  await ride(100, 280, 180);
 });
 
 const load = async () => loadTrainingState(localClient as never);
@@ -50,10 +47,9 @@ describe("the FTP check on SQLite", () => {
     const state = await load();
     const check = (await loadDueFtpCheck(localClient as never, state))!;
     expect(check.reading.status).toBe("change");
-    expect(check.reading.rides).toBe(7);
-    expect(check.reading.watts).toBeGreaterThan(255);
-    expect(check.reading.signs.heartRate!.change).toBeCloseTo(-4);
-    expect(check.reading.signs.workouts).toMatchObject({ sessions: 7, felt: 5 });
+    expect(check.reading.basis).toBe("efforts");
+    expect(check.reading.rides).toBe(8);
+    expect(check.reading.watts).toBeGreaterThan(242);
     const told = JSON.parse(runTool({ state, planDays: [], recoveryDays: [], body: [], memory: [], ftpCheck: check }, "get_power", {}).content);
     expect(told.ftpCheck.estimateWatts).toBe(check.reading.watts);
   });
@@ -64,7 +60,7 @@ describe("the FTP check on SQLite", () => {
     expect(await loadDueFtpCheck(localClient as never, state)).toBeNull();
     const check = (await loadFtpCheck(localClient as never, state))!;
     expect(check.next).toBe(day(-28));
-    expect(check.reading.watts).toBeGreaterThan(255);
+    expect(check.reading.watts).toBeGreaterThan(242);
   });
 
   it("sets FTP from rides on Use", async () => {
