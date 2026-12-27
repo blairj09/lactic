@@ -501,6 +501,12 @@ mod tests {
         assert_eq!(reply(ask("tools/list", json!({})), false, None)["result"]["tools"][0]["name"], "get_overview");
     }
 
+    #[test]
+    fn finds_the_mac_app_to_open() {
+        assert_eq!(app_bundle(std::path::Path::new("/Applications/Lactic Preview.app/Contents/MacOS/lactic")), Some(std::path::Path::new("/Applications/Lactic Preview.app")));
+        assert_eq!(app_bundle(std::path::Path::new("/repo/target/debug/lactic")), None);
+    }
+
     #[tokio::test]
     async fn the_bridge_introduces_the_ai_app_to_a_lactic_opened_later() {
         let dir = std::env::temp_dir().join(format!("lactic-bridge-{}", uuid::Uuid::new_v4()));
@@ -638,11 +644,32 @@ pub fn run_stdio_bridge() {
     });
 }
 
-/// Opens Lactic itself, from its bridge.
+/// Opens Lactic itself, from its bridge, on its own: an AI app that stops its bridge stops
+/// everything the bridge started, and that must never close Lactic (a ride may be under way).
 fn open_app() {
-    if let Ok(exe) = std::env::current_exe() {
-        let _ = std::process::Command::new(exe).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+    use std::process::{Command, Stdio};
+    let Ok(exe) = std::env::current_exe() else { return };
+    // On a Mac the system opens the app, so it isn't the bridge's child at all.
+    #[cfg(target_os = "macos")]
+    if let Some(bundle) = app_bundle(&exe) {
+        if Command::new("/usr/bin/open").arg(bundle).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) {
+            return;
+        }
     }
+    let mut command = Command::new(exe);
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0000_0008 | 0x0000_0200);
+    let _ = command.spawn();
+}
+
+/// The .app a Mac program runs from (Lactic.app/Contents/MacOS/lactic), if it's in one.
+#[cfg(any(target_os = "macos", test))]
+fn app_bundle(exe: &std::path::Path) -> Option<&std::path::Path> {
+    exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app"))
 }
 
 /// One AI app's connection, from the bridge's side.
