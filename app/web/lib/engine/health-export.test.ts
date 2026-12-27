@@ -13,6 +13,7 @@ const ride = {
   watts: new Array(720).fill(200),
   heartRate: new Array(720).fill(140),
   cadence: new Array(720).fill(90),
+  recordedHere: true,
 };
 
 describe("rides into Apple Health", () => {
@@ -25,6 +26,7 @@ describe("rides into Apple Health", () => {
 
   it("makes a workout with timed samples", () => {
     const w = healthWorkout(ride)!;
+    expect(w.recordedHere).toBe(true);
     expect(w.end - w.start).toBe(3600);
     expect(w.distanceMeters).toBe(30123);
     expect(w.heartRate).toHaveLength(720);

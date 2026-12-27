@@ -72,6 +72,8 @@ struct WorkoutArgs: Decodable {
   let heartRate: [[Double]]?
   let power: [[Double]]?
   let cadence: [[Double]]?
+  /// Recorded in Lactic: with heart rate, it's saved beside another app's copy that has none.
+  let recordedHere: Bool?
 }
 
 struct Status: Encodable {
@@ -792,6 +794,23 @@ enum Health {
     return Removed(removed: extra.count)
   }
 
+  /// Whether a workout has heart rate: attached to it, or saved by the same app or watch during it.
+  static func hasHeartRate(_ w: HKWorkout) async throws -> Bool {
+    let during = NSCompoundPredicate(andPredicateWithSubpredicates: [
+      HKQuery.predicateForSamples(withStart: w.startDate, end: w.endDate, options: []),
+      HKQuery.predicateForObjects(from: Set([w.sourceRevision.source])),
+    ])
+    let predicate = NSCompoundPredicate(orPredicateWithSubpredicates: [HKQuery.predicateForObjects(from: w), during])
+    return try await withCheckedThrowingContinuation { cont in
+      let q = HKSampleQuery(sampleType: HKQuantityType(.heartRate), predicate: predicate, limit: 1, sortDescriptors: nil) { _, results, error in
+        if let error = error as? HKError, error.code == .errorNoData { cont.resume(returning: false) }
+        else if let error { cont.resume(throwing: error) }
+        else { cont.resume(returning: !(results ?? []).isEmpty) }
+      }
+      store.execute(q)
+    }
+  }
+
   static func save(_ w: WorkoutArgs) async throws -> Saved {
     let start = Date(timeIntervalSince1970: w.start)
     let end = Date(timeIntervalSince1970: w.end)
@@ -803,8 +822,14 @@ enum Health {
       return Saved(saved: false, reason: "already saved")
     }
     let span = end.timeIntervalSince(start)
-    if let other = overlapping.first(where: { min($0.endDate, end).timeIntervalSince(max($0.startDate, start)) > span * 0.5 }) {
-      return Saved(saved: false, reason: "already in Health from \(other.sourceRevision.source.name)")
+    // Strava's and Zwift's copies carry no heart rate, so one of those doesn't keep out a ride
+    // recorded in Lactic that has it. A copy with heart rate does.
+    let addsHeartRate = w.recordedHere == true && (w.heartRate ?? []).contains { $0.count == 2 && $0[1] > 0 }
+    for other in overlapping where min(other.endDate, end).timeIntervalSince(max(other.startDate, start)) > span * 0.5 {
+      let ours = other.sourceRevision.source.bundleIdentifier == HKSource.default().bundleIdentifier
+      var blocks = ours || !addsHeartRate
+      if !blocks { blocks = try await hasHeartRate(other) }
+      if blocks { return Saved(saved: false, reason: "already in Health from \(other.sourceRevision.source.name)") }
     }
 
     let config = HKWorkoutConfiguration()

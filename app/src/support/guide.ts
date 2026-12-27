@@ -23,6 +23,7 @@ export const GUIDE: Partial<Record<LogArea, string[]>> = {
     "Rides recorded in Lactic go to intervals.icu only if sending rides is on, and are skipped when Zwift or the Karoo already uploaded the same ride.",
   ],
   health: [
+    "Rides recorded in Lactic, free rides with Zwift included, are saved to Apple Health or Health Connect by the paired phone, with heart rate, power and cadence. One is skipped when another app's copy with heart rate is already there. A ride showing twice in Health means another app (Strava or Zwift, say) saved it too: turn off saving to Health in that app (in Strava it's Send to Health, under Manage Apps and Devices).",
     "On a computer, Apple Health data comes in through Lactic on a paired iPhone, or else from a folder the Lactic Shortcut writes to. With a paired iPhone, nothing new usually means the phone hasn't synced: open Lactic on it, and check Settings → Phone on the computer for when it last synced and whether the phone is on a different Wi-Fi. With a folder, check that the export ran on the phone and that the folder in Settings → Health is the one it writes to.",
   ],
   coach: [
