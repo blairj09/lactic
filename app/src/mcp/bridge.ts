@@ -10,7 +10,7 @@
 import { appTools } from "@/lib/coach/app-tools";
 import { applyMemory, loadCoachData } from "@/lib/coach/store";
 import { forFeatures, MEMORY_TOOLS, runTool, status, TOOLS } from "@/lib/coach/tools";
-import { features } from "@/lib/features";
+import { features, FEATURES_EVENT } from "@/lib/features";
 import { createClient } from "~/db/supabase-client";
 import { invoke, isDesktop, listen } from "~/platform/native";
 import { revalidatePath } from "~/shims/next-cache";
@@ -151,6 +151,18 @@ export async function callTool(name: string, args: Record<string, unknown>, ui =
   return withCard(text(result.content), card);
 }
 
+/** What AI apps ask for by themselves, answered while Lactic is closed by the stdio bridge, so they don't open it (mcp.rs). */
+export async function offlineAnswers() {
+  return {
+    "tools/list": { tools: mcpTools() },
+    "tools/list ui": { tools: mcpTools(true) },
+    "resources/list ui": await cardResource(),
+    "resources/read ui": await cardResource(CARD_URI),
+  };
+}
+
+const saveOffline = async () => void (await invoke("mcp_save_offline", { answers: await offlineAnswers() }).catch(console.error));
+
 interface McpRequest {
   requestId: number;
   method: string;
@@ -185,5 +197,13 @@ export function startMcpBridge() {
       await invoke("mcp_respond", { requestId: req.requestId, result: null, error: { code: -32000, message: e instanceof Error ? e.message : String(e) } });
     }
   });
-  return () => void stop.then((f) => f());
+  void stop.then(() => invoke("mcp_listening")).catch(console.error);
+  // A little after start, so it never slows the first screen; again when what's tracked changes the tools.
+  const first = setTimeout(saveOffline, 3000);
+  window.addEventListener(FEATURES_EVENT, saveOffline);
+  return () => {
+    clearTimeout(first);
+    window.removeEventListener(FEATURES_EVENT, saveOffline);
+    void stop.then((f) => f());
+  };
 }

@@ -24,7 +24,7 @@ On claude.ai and in Cowork, add Lactic from Customize → Plugins once it's list
 
 ## What's in the plugin
 
-- **Lactic's tools (a local MCP server).** The plugin runs `scripts/lactic-mcp.sh`, which finds Lactic where it's installed (`/Applications/Lactic.app`, `/usr/bin/lactic`, or `/Applications/Lactic Preview.app`) and starts `lactic --mcp`. That is Lactic's own built-in bridge: it passes Claude's requests to the Lactic app over 127.0.0.1 on your computer, opening Lactic if it's closed. The plugin contains no other code and downloads nothing.
+- **Lactic's tools (a local MCP server).** The plugin runs `scripts/lactic-mcp.sh`, which finds Lactic where it's installed (`/Applications/Lactic.app`, `/usr/bin/lactic`, or `/Applications/Lactic Preview.app`) and starts `lactic --mcp`. That is Lactic's own built-in bridge: it passes Claude's requests to the Lactic app over 127.0.0.1 on your computer, opening Lactic if it's closed when Claude uses one of its tools. The plugin contains no other code and downloads nothing.
 - **A coaching skill** that tells Claude how to use Lactic's tools: start from the overview, quote Lactic's numbers instead of working them out, and suggest changes for you to apply.
 
 Lactic's MCP server loads in Claude Code and in Cowork sessions on your computer. Claude's chat doesn't start plugin servers, so for chat in the Claude desktop app use the button in Lactic's Settings → Coach, which adds Lactic there directly.
