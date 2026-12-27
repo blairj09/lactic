@@ -15,6 +15,8 @@ export interface RideForHealth {
   watts: (number | null)[] | null;
   heartRate: (number | null)[] | null;
   cadence: (number | null)[] | null;
+  /** Recorded in Lactic, not imported from another app. */
+  recordedHere: boolean;
 }
 
 export interface HealthWorkout {
@@ -30,6 +32,8 @@ export interface HealthWorkout {
   heartRate: [number, number][];
   power: [number, number][];
   cadence: [number, number][];
+  /** Recorded in Lactic: with heart rate, it's saved even when another app's copy without any is in Health. */
+  recordedHere: boolean;
 }
 
 /**
@@ -78,5 +82,6 @@ export function healthWorkout(ride: RideForHealth): HealthWorkout | null {
     heartRate: samples(ride.heartRate, ride.stepSeconds, 25, 240),
     power: samples(ride.watts, ride.stepSeconds, 1, 3000),
     cadence: samples(ride.cadence, ride.stepSeconds, 1, 250),
+    recordedHere: ride.recordedHere,
   };
 }

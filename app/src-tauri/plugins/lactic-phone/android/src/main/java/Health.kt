@@ -294,6 +294,12 @@ object Health {
 
     class Saved(val saved: Boolean, val reason: String?)
 
+    /** Whether the app that saved this session also saved heart rate during it. */
+    private suspend fun hasHeartRate(client: HealthConnectClient, s: ExerciseSessionRecord): Boolean =
+        client.readRecords(
+            ReadRecordsRequest(HeartRateRecord::class, TimeRangeFilter.between(s.startTime, s.endTime), dataOriginFilter = setOf(s.metadata.dataOrigin), pageSize = 1),
+        ).records.isNotEmpty()
+
     suspend fun save(context: Context, w: WorkoutArgs): Saved {
         val client = client(context)
         val allowed = granted(context)
@@ -306,10 +312,13 @@ object Health {
                 .records.filter { it.startTime < end && it.endTime > start }
             if (overlapping.any { it.metadata.clientRecordId == w.id }) return Saved(false, "already saved")
             val span = Duration.between(start, end).seconds.toDouble()
-            overlapping.firstOrNull {
+            // A copy without heart rate (Strava's, say) doesn't keep out a ride recorded in Lactic that has it.
+            val addsHeartRate = w.recordedHere && w.heartRate.orEmpty().any { it.size == 2 && it[1] > 0 } &&
+                HealthPermission.getReadPermission(HeartRateRecord::class) in allowed
+            overlapping.filter {
                 val shared = Duration.between(maxOf(it.startTime, start), minOf(it.endTime, end)).seconds.toDouble()
                 shared > span * 0.5 && it.metadata.dataOrigin.packageName != context.packageName
-            }?.let { return Saved(false, "already in Health Connect from ${appName(context, it.metadata.dataOrigin.packageName)}") }
+            }.firstOrNull { !addsHeartRate || hasHeartRate(client, it) }?.let { return Saved(false, "already in Health Connect from ${appName(context, it.metadata.dataOrigin.packageName)}") }
         }
 
         val zone = ZoneId.systemDefault()

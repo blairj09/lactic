@@ -38,6 +38,11 @@ const HEALTH_TYPES = 3;
 const NOT_TO_HEALTH = ["apple_health", "intervals"];
 /** Set once the extra copies left by the old double save were taken out of Health. */
 const DEDUPED = "phone.health.duplicatesRemoved";
+/**
+ * Set once rides recorded in Lactic were tried again: older versions gave up on one for good when
+ * another app's copy was in Health, even a copy without heart rate.
+ */
+const RETRIED = "phone.health.heartRateRetried";
 /** Rides older than this are left alone (Health has them from elsewhere, or they're history). */
 const WRITE_WINDOW_DAYS = 14;
 
@@ -235,7 +240,11 @@ async function writeNewRides(): Promise<number> {
   const db = createClient();
   const { data } = await db.from("activities").select("id, name, started_at, duration_seconds, distance_meters, source, virtual_distance, average_power").eq("sport", "ride").gte("started_at", from).is("duplicate_of", null).order("started_at");
   const written = new Set(await getSetting<string[]>(WRITTEN, []));
-  const todo = ((data ?? []) as ActivityRow[]).filter((a) => !written.has(a.id) && Date.parse(a.started_at) + a.duration_seconds * 1000 < Date.now());
+  const rides = (data ?? []) as ActivityRow[];
+  // Safe to try again: Health is checked for a ride's own id before it's saved.
+  const retry = !(await getSetting<boolean>(RETRIED, false));
+  if (retry) for (const a of rides) if (a.source === "app") written.delete(a.id);
+  const todo = rides.filter((a) => !written.has(a.id) && Date.parse(a.started_at) + a.duration_seconds * 1000 < Date.now());
   let saved = 0;
   for (const a of todo) {
     const { data: s } = await db.from("activity_streams").select("activity_id, step_seconds, watts, heart_rate, cadence, route").eq("activity_id", a.id).maybeSingle();
@@ -253,6 +262,7 @@ async function writeNewRides(): Promise<number> {
       watts: stream?.watts ?? null,
       heartRate: stream?.heart_rate ?? null,
       cadence: stream?.cadence ?? null,
+      recordedHere: a.source === "app",
     });
     try {
       if (workout) {
@@ -269,6 +279,7 @@ async function writeNewRides(): Promise<number> {
   }
   // Only recent ids matter; the window keeps the list short.
   await setSetting(WRITTEN, [...written].slice(-500));
+  if (retry) await setSetting(RETRIED, true);
   return saved;
 }
 
