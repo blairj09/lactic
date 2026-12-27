@@ -7,6 +7,7 @@ Write for riders: what they can now do or what works better, one short line each
 ## Next
 
 - Lactic no longer opens by itself when Claude or another AI app starts. It opens when you ask your AI app something that needs Lactic, and closing the AI app never closes Lactic.
+- Rides you record in Lactic with heart rate, free rides included, now reach Apple Health and Health Connect even when another app (like Strava) already saved the ride there without heart rate. Rides skipped in the last two weeks are tried again. To avoid seeing a ride twice, turn off saving to Health in the other app.
 - Workouts you record in other apps show on Today's This week and the Plan calendar, faded beside your rides, and the Plan's week line adds their TSS.
 - Every workout you record comes in: hikes, walks, swims, rows, ski days, HIIT, racket and team sports and more, from Apple Health on iPhone, Health Connect on Android (runs and lifts too) and intervals.icu. They count toward your fatigue, by heart rate when there is one.
 - After a hard run, hike, swim or other workout you recorded, Today offers to adjust the plan: swap today's key ride with an easier day later in the week (or ride endurance today when there isn't one), or keep your plan.

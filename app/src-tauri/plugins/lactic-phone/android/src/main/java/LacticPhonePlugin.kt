@@ -78,6 +78,8 @@ class WorkoutArgs {
     var heartRate: List<List<Double>>? = null
     var power: List<List<Double>>? = null
     var cadence: List<List<Double>>? = null
+    /** Recorded in Lactic: with heart rate, it's saved beside another app's copy that has none. */
+    var recordedHere: Boolean = false
 }
 
 @InvokeArg
