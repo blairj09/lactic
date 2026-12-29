@@ -1315,9 +1315,12 @@ extension LacticPhonePlugin {
       }
       while let next = top.presentedViewController { top = next }
       let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
-      // An iPad shows it as a popover, which needs somewhere to point.
-      sheet.popoverPresentationController?.sourceView = top.view
-      sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY - 80, width: 1, height: 1)
+      // An iPad shows it as a popover, which needs somewhere to point. An iPhone must not get one: iOS 26
+      // then opens the menu out of that point, squeezed and cut off, instead of as a full-width sheet.
+      if UIDevice.current.userInterfaceIdiom == .pad {
+        sheet.popoverPresentationController?.sourceView = top.view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY - 80, width: 1, height: 1)
+      }
       top.present(sheet, animated: true) { invoke.resolve() }
     }
   }
