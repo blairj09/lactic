@@ -20,6 +20,7 @@
 import CryptoKit
 import Foundation
 import HealthKit
+import Photos
 import Security
 import SwiftRs
 import Tauri
@@ -1272,6 +1273,60 @@ extension LacticPhonePlugin {
       invoke.resolve(SafeArea(top: Double(i.top), right: Double(i.right), bottom: Double(i.bottom), left: Double(i.left)))
     }
   }
+}
+
+extension LacticPhonePlugin {
+  /// Adds a ride image to the rider's photos. Asks once for add-only access: Lactic never sees the library.
+  @objc public func saveImage(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(ImageArgs.self)
+    guard let data = Data(base64Encoded: args.data) else { return invoke.reject("The image couldn't be read") }
+    PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+      guard status == .authorized || status == .limited else {
+        return invoke.reject("Lactic can't add to your photos. Turn it on in iPhone Settings → Privacy & Security → Photos, or use Share.")
+      }
+      PHPhotoLibrary.shared().performChanges({
+        let options = PHAssetResourceCreationOptions()
+        options.originalFilename = args.name
+        PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: options)
+      }) { ok, error in
+        if ok { invoke.resolve() } else { invoke.reject(error?.localizedDescription ?? "The image couldn't be saved") }
+      }
+    }
+  }
+
+  /// The share sheet with a ride image. Goes as a file, so it keeps its name in Files and Mail.
+  @objc public func shareImage(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(ImageArgs.self)
+    guard let data = Data(base64Encoded: args.data) else { return invoke.reject("The image couldn't be read") }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ride-image", isDirectory: true)
+    let file = folder.appendingPathComponent((args.name as NSString).lastPathComponent)
+    do {
+      // Only the latest is kept.
+      try? FileManager.default.removeItem(at: folder)
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try data.write(to: file)
+    } catch {
+      return invoke.reject(error.localizedDescription)
+    }
+    DispatchQueue.main.async {
+      let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+      guard var top = (windows.first(where: { $0.isKeyWindow }) ?? windows.first)?.rootViewController else {
+        return invoke.reject("No window")
+      }
+      while let next = top.presentedViewController { top = next }
+      let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+      // An iPad shows it as a popover, which needs somewhere to point.
+      sheet.popoverPresentationController?.sourceView = top.view
+      sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY - 80, width: 1, height: 1)
+      top.present(sheet, animated: true) { invoke.resolve() }
+    }
+  }
+}
+
+struct ImageArgs: Decodable {
+  let name: String
+  /// PNG, base64.
+  let data: String
 }
 
 struct KeepAwakeArgs: Decodable {

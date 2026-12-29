@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What RideImageProvider may lend out: the folder RideImage.kt puts a shared picture in. -->
+<paths>
+    <cache-path name="ride" path="ride-image/" />
+</paths>

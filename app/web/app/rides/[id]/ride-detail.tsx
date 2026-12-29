@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ExperimentalTag } from "@/components/experimental-tag";
 import { StravaRideLink } from "~/settings/strava-post-button";
+import { ShareImageButton } from "~/share/share-image";
+import { rideImage } from "@/lib/share/ride-image";
 import { GarminRideLink } from "~/settings/garmin-upload-button";
 import { experiments } from "@/lib/experiments";
 import WorkoutProfile from "@/components/workout-profile";
@@ -197,6 +199,11 @@ export default async function RideDetail({
                 <ExperimentalTag />
               </Link>
             )}
+            <ShareImageButton
+              rideId={ride.id}
+              date={day}
+              image={rideImage(ride, stream, { ftp, maxHr: state.athlete.maxHr, units: readUnits(), day: formatDay(ride.startedAt, tz) })}
+            />
             {actions}
           </>
         }

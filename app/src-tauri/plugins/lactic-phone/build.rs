@@ -35,6 +35,8 @@ const COMMANDS: &[&str] = &[
     "take_watch_lifts",
     "ack_watch_lifts",
     "web_auth",
+    "save_image",
+    "share_image",
     "ble_available",
     "ble_scan",
     "ble_stop_scan",
