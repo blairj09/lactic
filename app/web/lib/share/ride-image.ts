@@ -1,29 +1,26 @@
 // What the Share image picture shows (src/share draws it): the ride's name, a line about the main
-// set, the chart thinned to what a picture can hold, and four totals. Totals come from the stored
+// set, the ride as columns (height is power, color is heart rate), and four totals. Totals come from the stored
 // ride; nothing here computes a metric of its own beyond means of readings for drawing.
 // No browser or Node APIs, so it runs and tests anywhere.
 
 import type { ChartStream, RideInterval } from "../engine/ride-detail";
 import { EFFORT_FROM } from "../engine/segment-roles";
-import { powerZone, type Workout } from "../engine/workout";
+import type { Workout } from "../engine/workout";
 import { formatDuration } from "../format";
 import { formatDistance, formatElevation, type UnitSystem } from "../units";
 
-/** A stretch of the chart: from and to are shares of the ride, height a share of the power scale. */
-export interface ImageBlock {
-  from: number;
-  to: number;
+/** One column of the chart, both as shares: how tall it is and how hot it's colored (0 easy, 1 all out). */
+export interface ImageColumn {
   height: number;
-  /** 1 to 7; 0 without an FTP to place it. */
-  zone: number;
+  heat: number;
 }
 
 export interface ImageStat {
   label: string;
   value: string;
   unit: string;
-  /** The heart rate total, which doubles as the key to the chart's heart rate line. */
-  heart?: true;
+  /** The total the chart's colors stand for, so it carries their key. */
+  key?: true;
 }
 
 export interface RideImage {
@@ -32,11 +29,8 @@ export interface RideImage {
   /** "3 × 15 min at 240 W", or the distance and average power of a ride without intervals. */
   line: string;
   stats: ImageStat[];
-  chart:
-    | { kind: "power"; blocks: ImageBlock[]; power: number[] | null; heart: (number | null)[] | null }
-    /** A virtual route: heights as shares of the climb, evenly spaced along the road. */
-    | { kind: "route"; profile: number[] }
-    | { kind: "none" };
+  /** Even slices of the ride's time, or of the road on a virtual route. Empty without readings. */
+  columns: ImageColumn[];
 }
 
 export interface ImageRide {
@@ -52,10 +46,16 @@ export interface ImageRide {
 
 export type ImageStream = ChartStream & { workout?: Workout | null; intervals?: RideInterval[] | null };
 
-/** Points a line is thinned to, and bars a ride without targets is drawn with. */
-const LINE_POINTS = 420;
-const BARS = 120;
-const PROFILE_POINTS = 240;
+/** Few enough that each column reads as one of the logo's steps. */
+export const COLUMNS = 39;
+/** Shares of max heart rate where the colors start and end: easy spinning, and close to all out. */
+const COOL = 0.56;
+const HOT = 0.95;
+/** Max heart rate for a rider who hasn't set one. */
+const USUAL_MAX_HR = 185;
+/** Without heart rate the colors follow power: shares of FTP where they start and end. */
+const COOL_POWER = 0.45;
+const HOT_POWER = 1.2;
 /** An interval counts as ridden from this share of its time. */
 const RIDDEN_SHARE = 0.8;
 
@@ -92,23 +92,35 @@ function thin(values: (number | null)[], count: number, skipZeros: boolean): (nu
   });
 }
 
-/** The road ridden, heights at even distances, as shares from its lowest to its highest point. */
-function routeProfile(altitude: number[], speed: number[], step: number): number[] {
-  const n = Math.min(altitude.length, speed.length);
-  const at: number[] = [];
+const share = (v: number, low: number, high: number) => Math.max(0, Math.min(1, (v - low) / (high - low)));
+const highest = (values: (number | null)[]) => values.reduce<number>((a, b) => Math.max(a, b ?? 0), 0);
+
+/** A color for each slice: by heart rate, else by power against FTP, else all the same. */
+function heats(watts: (number | null)[], beats: (number | null)[] | null, ftp: number | null, maxHr: number): number[] {
+  if (!beats) return watts.map((w) => (ftp ? share((w ?? 0) / ftp, COOL_POWER, HOT_POWER) : 0.25));
+  // A dropped strap keeps the last reading's color.
+  let last = beats.find((v) => v !== null) ?? 0;
+  return beats.map((v) => share((last = v ?? last) / maxHr, COOL, HOT));
+}
+
+/** Which slice of the road each reading was on, for a virtual route; the road is cut into even distances. */
+function alongRoad(speed: number[], step: number): number[] {
+  const total = speed.reduce((a, b) => a + b * step, 0);
+  if (total <= 0) return [];
   let meters = 0;
-  for (let i = 0; i < n; i++) at.push((meters += speed[i] * step));
-  if (n < 2 || meters <= 0) return [];
-  const low = altitude.slice(0, n).reduce((a, b) => Math.min(a, b), Infinity);
-  const high = altitude.slice(0, n).reduce((a, b) => Math.max(a, b), -Infinity);
-  // A flat road stays flat rather than having its ripples stretched into hills.
-  const span = Math.max(high - low, 40);
-  let k = 0;
-  return Array.from({ length: PROFILE_POINTS }, (_, i) => {
-    const want = (i / (PROFILE_POINTS - 1)) * meters;
-    while (k < n - 1 && at[k] < want) k++;
-    return (altitude[k] - low) / span;
+  return speed.map((v) => Math.min(COLUMNS - 1, Math.floor(((meters += v * step) / total) * COLUMNS)));
+}
+
+/** Means of the readings in each slice; a slice a fast descent skipped over takes the one before it. */
+function bySlice(values: number[], slices: number[], skipZeros: boolean): (number | null)[] {
+  const sums = Array.from({ length: COLUMNS }, () => ({ sum: 0, n: 0 }));
+  slices.forEach((at, i) => {
+    if (values[i] === undefined || (skipZeros && values[i] <= 0)) return;
+    sums[at].sum += values[i];
+    sums[at].n++;
   });
+  let last: number | null = null;
+  return sums.map(({ sum, n }) => (last = n ? sum / n : last));
 }
 
 function climbed(altitude: number[]): number {
@@ -117,66 +129,58 @@ function climbed(altitude: number[]): number {
   return gain;
 }
 
-function powerChart(stream: ImageStream, ftp: number | null): RideImage["chart"] {
+function columnsOf(stream: ImageStream, ftp: number | null, maxHr: number | null): ImageColumn[] {
   const watts = stream.watts?.length ? stream.watts : null;
   const beats = stream.heartRate?.some((v) => v > 0) ? stream.heartRate : null;
-  if (!watts && !beats) return { kind: "none" };
+  const top = Math.max(maxHr ?? USUAL_MAX_HR, highest(beats ?? []));
 
-  let blocks: ImageBlock[] = [];
-  let power: number[] | null = null;
-  if (watts) {
-    const line = thin(watts, LINE_POINTS, false).map((v) => v ?? 0);
-    // What the workout asked for makes the blocks; where it asked for nothing, what was ridden does.
-    const ridden = thin(watts, BARS, false);
-    const target = stream.target?.some((v) => v !== null && v > 0) ? stream.target : null;
-    const heights = watts.map((_, i) => target?.[i] ?? ridden[Math.min(ridden.length - 1, Math.floor((i * ridden.length) / watts.length))] ?? 0);
-    const top = Math.max(line.reduce((a, b) => Math.max(a, b), 0), heights.reduce((a, b) => Math.max(a, b), 0), (ftp ?? 0) * 1.05, 1);
-    const n = watts.length;
-    heights.forEach((h, i) => {
-      const last = blocks.at(-1);
-      if (last && last.height === h / top) last.to = (i + 1) / n;
-      else blocks.push({ from: i / n, to: (i + 1) / n, height: h / top, zone: ftp ? powerZone(h / ftp) : 0 });
-    });
-    blocks = blocks.filter((b) => b.height > 0);
-    power = line.map((v) => v / top);
+  const altitude = stream.virtualAltitude;
+  const slices = altitude?.length && stream.virtualSpeed ? alongRoad(stream.virtualSpeed.slice(0, altitude.length), stream.step) : [];
+  if (slices.length) {
+    const road = bySlice(altitude!, slices, false).map((v) => v ?? altitude![0]);
+    const low = road.reduce((a, b) => Math.min(a, b), Infinity);
+    // A flat road stays flat rather than having its ripples stretched into hills.
+    const climb = Math.max(highest(road.map((v) => v - low)), 40);
+    const heat = heats(bySlice(watts ?? [], slices, false), beats && bySlice(beats, slices, true), ftp, top);
+    return road.map((v, i) => ({ height: (v - low) / climb, heat: heat[i] }));
   }
 
-  let heart: (number | null)[] | null = null;
-  if (beats) {
-    const line = thin(beats, LINE_POINTS, true);
-    const read = line.filter((v): v is number => v !== null);
-    const low = read.reduce((a, b) => Math.min(a, b), Infinity);
-    const span = Math.max(read.reduce((a, b) => Math.max(a, b), 0) - low, 40);
-    heart = line.map((v) => (v === null ? null : (v - low) / span));
-  }
-  return { kind: "power", blocks, power, heart };
+  if (!watts && !beats) return [];
+  const power = watts && thin(watts, COLUMNS, false);
+  const heart = beats && thin(beats, COLUMNS, true);
+  const heat = heats(power ?? [], heart, ftp, top);
+  // An easy ride stays low: the scale reaches FTP even when the ride didn't. Without power, heart rate is the shape too.
+  if (!power) return heat.map((h) => ({ height: 0.15 + h * 0.85, heat: h }));
+  const scale = Math.max(highest(power), (ftp ?? 0) * 1.1, 1);
+  return power.map((w, i) => ({ height: (w ?? 0) / scale, heat: heat[i] ?? heat.at(-1) ?? 0 }));
 }
 
 /** Everything the picture says about a ride. `day` is the ride's date as shown elsewhere. */
-export function rideImage(ride: ImageRide, stream: ImageStream | null, options: { ftp: number | null; units: UnitSystem; day: string }): RideImage {
+export function rideImage(ride: ImageRide, stream: ImageStream | null, options: { ftp: number | null; maxHr: number | null; units: UnitSystem; day: string }): RideImage {
   const { units } = options;
-  const altitude = stream?.virtualAltitude?.length ? stream.virtualAltitude : null;
-  const profile = altitude && stream?.virtualSpeed ? routeProfile(altitude, stream.virtualSpeed, stream.step) : [];
-  const onRoute = profile.length > 0;
+  const altitude = stream?.virtualAltitude?.length && stream.virtualSpeed?.length ? stream.virtualAltitude : null;
   const distance = ride.distanceMeters ? formatDistance(ride.distanceMeters, units) : null;
-  const set = onRoute ? null : mainSet(stream?.workout, stream?.intervals);
+  const set = altitude ? null : mainSet(stream?.workout, stream?.intervals);
 
-  const line = onRoute
-    ? ["Virtual route", distance, `${formatElevation(climbed(altitude!), units)} up`]
+  const line = altitude
+    ? ["Virtual route", distance, `${formatElevation(climbed(altitude), units)} up`]
     : set
       ? [`${set.reps > 1 ? `${set.reps} × ` : ""}${seconds(set.duration)}${set.watts ? ` at ${set.watts} W` : ""}`]
       : [distance && (ride.virtualDistance ? `Virtual · ${distance}` : distance), ride.averagePower ? `${Math.round(ride.averagePower)} W average` : null];
 
+  const columns = stream ? columnsOf(stream, options.ftp, options.maxHr) : [];
+  const byHeart = !!stream?.heartRate?.some((v) => v > 0);
+  const byPower = !byHeart && !!options.ftp && !!stream?.watts?.length;
   const stats: ImageStat[] = [{ label: "Time", value: formatDuration(ride.durationSeconds), unit: "" }];
-  if (ride.normalizedPower !== null) stats.push({ label: "Normalized", value: String(Math.round(ride.normalizedPower)), unit: "W" });
+  if (ride.normalizedPower !== null) stats.push({ label: "Normalized", value: String(Math.round(ride.normalizedPower)), unit: "W", ...(byPower && { key: true as const }) });
   if (ride.trainingStress !== null) stats.push({ label: "Stress", value: String(Math.round(ride.trainingStress)), unit: "TSS" });
-  if (ride.averageHr !== null) stats.push({ label: "Heart rate", value: String(Math.round(ride.averageHr)), unit: "bpm", heart: true });
+  if (ride.averageHr !== null) stats.push({ label: "Heart rate", value: String(Math.round(ride.averageHr)), unit: "bpm", ...(byHeart && { key: true as const }) });
 
   return {
     day: options.day,
     title: ride.name?.trim() || "Ride",
     line: line.filter(Boolean).join(" · "),
     stats,
-    chart: onRoute ? { kind: "route", profile } : stream ? powerChart(stream, options.ftp) : { kind: "none" },
+    columns,
   };
 }

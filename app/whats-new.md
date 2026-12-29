@@ -6,7 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
-- **Share image** on a ride's page makes a picture of the ride, light or dark: its chart (or the climb, on a virtual route) and totals. Save it to your photos or share it from the phone, or copy or save it on the computer, then add it to your Strava post.
+- **Share image** on a ride's page makes a picture of the ride, light or dark: your ride (or the climb, on a virtual route) as a stepped shape that goes from blue to orange as your heart rate rises, with its totals. Save it to your photos or share it from the phone, or copy or save it on the computer, then add it to your Strava post.
 - Max power on a ride's page is your true highest second, matching the power curve. It used to be the highest 5-second average, which cut sprints short.
 - Ride files you export later, and rides you post to Strava or Garmin Connect later from their page, have every second of rides you record from now on, so sprints keep their full power. For rides you already have, the file's max power is now right too.
 - A free ride or virtual route stands on its own: Today, the ride's page, the Plan calendar and Coach no longer measure it against the day's planned workout, and it doesn't change your levels. To count one anyway, pick the workout under Counts for on the ride's page.

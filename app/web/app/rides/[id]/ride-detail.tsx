@@ -202,7 +202,7 @@ export default async function RideDetail({
             <ShareImageButton
               rideId={ride.id}
               date={day}
-              image={rideImage(ride, stream, { ftp, units: readUnits(), day: formatDay(ride.startedAt, tz) })}
+              image={rideImage(ride, stream, { ftp, maxHr: state.athlete.maxHr, units: readUnits(), day: formatDay(ride.startedAt, tz) })}
             />
             {actions}
           </>

@@ -2,7 +2,7 @@
 // pixels square, light or dark. A canvas rather than the page's own HTML so it comes out
 // the same on every system, whatever the app's theme or window size.
 
-import type { RideImage } from "@/lib/share/ride-image";
+import { COLUMNS, type RideImage } from "@/lib/share/ride-image";
 import { MARK_PATH } from "~/app/brand";
 
 export const LOOKS = [
@@ -14,6 +14,8 @@ export type Look = (typeof LOOKS)[number]["id"];
 export const SIZE = 1080;
 const PAD = 72;
 const WIDE = SIZE - PAD * 2;
+/** The width of the color key beside a total. */
+const KEY = 44;
 const FONT = '"Archivo Variable", "Archivo", system-ui, sans-serif';
 
 interface Theme {
@@ -22,14 +24,13 @@ interface Theme {
   muted: string;
   rule: string;
   mark: string;
-  heart: string;
-  /** By zone; 0 is a ride without an FTP. */
-  zones: string[];
+  /** From easy to all out. */
+  heat: string[];
 }
 
 const THEMES: Record<Look, Theme> = {
-  light: { ground: "#ffffff", ink: "#0e1014", muted: "#5b606a", rule: "#e3e5e9", mark: "#2b55d6", heart: "#b8232a", zones: ["#8aa2e6", "#d5dae6", "#b2c0ea", "#8aa2e6", "#6283e2", "#3f66db", "#2b55d6", "#1b3593"] },
-  dark: { ground: "#0b0c0f", ink: "#ffffff", muted: "#b4b4b4", rule: "#2a2b30", mark: "#4f7dff", heart: "#ec5f74", zones: ["#2f4a96", "#2b2f3a", "#2b3a68", "#2f4a96", "#3a60c8", "#4f7dff", "#7599ff", "#a3bcff"] },
+  light: { ground: "#ffffff", ink: "#0e1014", muted: "#5b606a", rule: "#e3e5e9", mark: "#2b55d6", heat: ["#c3d0f5", "#5f82e6", "#7a55d8", "#dd3f74", "#ff7a3c", "#ffa63d"] },
+  dark: { ground: "#0b0c0f", ink: "#ffffff", muted: "#b4b4b4", rule: "#2a2b30", mark: "#4f7dff", heat: ["#24429c", "#4f7dff", "#9b6bff", "#ff5f8a", "#ff8f45", "#ffc25a"] },
 };
 
 type Ctx = CanvasRenderingContext2D;
@@ -88,58 +89,37 @@ function day(ctx: Ctx, t: Theme, image: RideImage) {
   ctx.fillText(image.day, PAD, PAD + 30);
 }
 
-/** A line through points that may have gaps. */
-function trace(ctx: Ctx, points: (number | null)[], x: number, width: number, y: (v: number) => number) {
-  ctx.beginPath();
-  let pen = false;
-  points.forEach((v, i) => {
-    if (v === null) return void (pen = false);
-    const at = x + (points.length > 1 ? i / (points.length - 1) : 0) * width;
-    if (pen) ctx.lineTo(at, y(v));
-    else ctx.moveTo(at, y(v));
-    pen = true;
-  });
-  ctx.stroke();
+const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+
+function heatColor(t: Theme, heat: number): string {
+  const at = Math.max(0, Math.min(1, heat)) * (t.heat.length - 1);
+  const i = Math.min(Math.floor(at), t.heat.length - 2);
+  const mix = (c: number) => Math.round(channel(t.heat[i], c) + (channel(t.heat[i + 1], c) - channel(t.heat[i], c)) * (at - i));
+  return `rgb(${mix(0)}, ${mix(1)}, ${mix(2)})`;
 }
 
-/** The chart in the box. Heart rate gets the top third to itself, so the two lines never cross. */
-function chart(ctx: Ctx, t: Theme, image: RideImage, box: { x: number; y: number; w: number; h: number }) {
-  const { x, y, w, h } = box;
-  const c = image.chart;
-  const floor = y + h;
-  ctx.lineJoin = "round";
-  if (c.kind === "route") {
-    const height = (v: number) => floor - h * (0.08 + v * 0.8);
-    ctx.beginPath();
-    ctx.moveTo(x, floor);
-    c.profile.forEach((v, i) => ctx.lineTo(x + (i / (c.profile.length - 1)) * w, height(v)));
-    ctx.lineTo(x + w, floor);
-    ctx.fillStyle = t.zones[2];
-    ctx.fill();
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = t.mark;
-    trace(ctx, c.profile, x, w, height);
-  }
-  if (c.kind !== "power") return;
-  const share = c.heart ? 0.6 : 1;
-  for (const b of c.blocks) {
-    // Whole pixels, so neighbours meet without a seam.
-    const from = Math.round(x + b.from * w);
-    const to = Math.round(x + b.to * w);
-    ctx.fillStyle = t.zones[b.zone];
-    ctx.fillRect(from, floor - b.height * h * share, to - from, b.height * h * share);
-  }
-  if (c.power) {
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = t.ink;
-    trace(ctx, c.power, x, w, (v) => floor - v * h * share);
-  }
-  if (c.heart) {
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = t.heart;
-    const room = c.power ? h * 0.3 : h * 0.85;
-    trace(ctx, c.heart, x, w, (v) => y + room - v * room);
-  }
+function rounded(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  // Older web views have no roundRect; square corners do there.
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
+  ctx.fill();
+}
+
+/** The ride as one solid shape with the logo's square steps, colored along its length. */
+function chart(ctx: Ctx, t: Theme, image: RideImage, top: number, floor: number) {
+  const wide = WIDE / COLUMNS;
+  // The logo's steps are 2.5 wide and 4 tall; half that height keeps more of the ride's shape.
+  const rise = (wide * (4 / 2.5)) / 2;
+  const rows = Math.floor((floor - top) / rise);
+  image.columns.forEach((c, i) => {
+    const tall = Math.max(1, Math.round(c.height * rows)) * rise;
+    // Whole pixels, so neighbors meet without a seam.
+    const from = Math.round(PAD + i * wide);
+    const to = Math.round(PAD + (i + 1) * wide);
+    ctx.fillStyle = heatColor(t, c.heat);
+    ctx.fillRect(from, Math.round(floor - tall), to - from, Math.round(tall));
+  });
 }
 
 function overview(ctx: Ctx, t: Theme, image: RideImage) {
@@ -155,14 +135,14 @@ function overview(ctx: Ctx, t: Theme, image: RideImage) {
   }
   const floor = 858;
   const top = Math.max(y + 56, 388);
-  chart(ctx, t, image, { x: PAD, y: top, w: WIDE, h: floor - top });
+  chart(ctx, t, image, top, floor);
   ctx.fillStyle = t.rule;
   ctx.fillRect(PAD, floor, WIDE, 2);
 
   // Each total is as wide as it needs; what's left over goes between them.
   const widths = image.stats.map((s) => {
     type(ctx, 30, 400);
-    const label = ctx.measureText(s.label).width + (s.heart && image.chart.kind === "power" ? 40 : 0);
+    const label = ctx.measureText(s.label).width + (s.key ? KEY + 12 : 0);
     type(ctx, 66, 600, -2);
     let value = ctx.measureText(s.value).width;
     type(ctx, 32, 400);
@@ -176,10 +156,12 @@ function overview(ctx: Ctx, t: Theme, image: RideImage) {
     type(ctx, 30, 400);
     ctx.fillStyle = t.muted;
     ctx.fillText(s.label, x, 928);
-    if (s.heart && image.chart.kind === "power" && image.chart.heart) {
+    if (s.key) {
       const at = x + ctx.measureText(s.label).width + 12;
-      ctx.fillStyle = t.heart;
-      ctx.fillRect(at, 915, 26, 6);
+      const key = ctx.createLinearGradient(at, 0, at + KEY, 0);
+      t.heat.forEach((color, k) => key.addColorStop(k / (t.heat.length - 1), color));
+      ctx.fillStyle = key;
+      rounded(ctx, at, 913, KEY, 10, 5);
     }
     type(ctx, 66, 600, -2);
     ctx.fillStyle = t.ink;
