@@ -33,6 +33,8 @@ permissions = [
   "allow-take-watch-lifts",
   "allow-ack-watch-lifts",
   "allow-web-auth",
+  "allow-save-image",
+  "allow-share-image",
   "allow-ble-available",
   "allow-ble-scan",
   "allow-ble-stop-scan",

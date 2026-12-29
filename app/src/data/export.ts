@@ -174,7 +174,7 @@ export async function exportEverything(): Promise<Uint8Array> {
   return zipSync(files, { level: 6 });
 }
 
-function base64(bytes: Uint8Array) {
+export function base64(bytes: Uint8Array) {
   let out = "";
   for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(out);
