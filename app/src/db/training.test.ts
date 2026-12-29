@@ -5,6 +5,7 @@ import { setSql } from "./sql";
 import { migrate } from "./migrate";
 import { localClient } from "./supabase-client";
 import { loadTrainingState } from "@shared/training";
+import { localDate } from "@shared/engine/activity";
 
 beforeAll(async () => {
   const db = await openSqlJs({ persist: false });
@@ -34,5 +35,36 @@ describe("web loaders on SQLite", () => {
     expect(state.rides).toHaveLength(1);
     expect(state.fitness).toBeGreaterThan(0);
     expect(state.plan.weeks.length).toBeGreaterThan(0);
+  });
+
+  it("leaves a free ride out of the day's planned workout until the rider counts it for one", async () => {
+    const day = localDate(new Date(Date.now() - 2 * 86_400_000), "America/Los_Angeles");
+    const session = { zone: "sweetSpot", level: 4, duration: 3600, stress: 71, workout: { name: "Sweet spot", segments: [{ kind: "steady", duration: 3600, target: 0.9 }] } };
+    await localClient.from("plan_days").insert({ day, planned: session, chosen: { option: "asPlanned", session } });
+    const add = async (id: string, workout: unknown) => {
+      const { data } = await localClient
+        .from("activities")
+        .insert({ source: "app", external_id: id, name: "Free ride", started_at: `${day}T20:00:00Z`, duration_seconds: 6720, training_stress: 125, intensity_factor: 0.82, stress_method: "power" })
+        .select("id")
+        .single();
+      const rideId = (data as { id: string }).id;
+      await localClient.from("activity_streams").insert({ activity_id: rideId, step_seconds: 5, watts: [200, 200], workout });
+      return rideId;
+    };
+    const freeId = await add("free", null);
+    const workoutId = await add("workout", session.workout);
+
+    let state = await loadTrainingState(localClient as never);
+    expect(state.rides.find((r) => r.id === freeId)?.freeRide).toBe(true);
+    expect(state.rides.find((r) => r.id === workoutId)?.freeRide).toBeUndefined();
+
+    await localClient.from("activities").delete().eq("id", workoutId);
+    state = await loadTrainingState(localClient as never);
+    expect(state.levelOutcomes).toEqual([]);
+
+    await localClient.from("plan_days").update({ activity_id: freeId }).eq("day", day);
+    state = await loadTrainingState(localClient as never);
+    expect(state.rides.find((r) => r.id === freeId)?.freeRide).toBeUndefined();
+    expect(state.levelOutcomes).toHaveLength(1);
   });
 });

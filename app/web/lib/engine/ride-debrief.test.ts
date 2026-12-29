@@ -41,6 +41,8 @@ describe("rideDebrief", () => {
     expect(zwift.efforts).toEqual([]);
     const free = rideDebrief(ride, null, null, null, [{ ...ride, id: "r2", name: null, durationSeconds: 1800, trainingStress: 20 }]);
     expect(free.planned).toBeNull();
+    expect(free.freeRide).toBeUndefined();
+    expect(rideDebrief({ ...ride, freeRide: true }, null, { workout: null, intervals: null }, null)).toMatchObject({ freeRide: true, percentOfPlan: null, execution: null });
     expect(free.execution).toBeNull();
     expect(free.alsoToday).toEqual([{ name: "Ride", minutes: 30, stress: 20 }]);
   });

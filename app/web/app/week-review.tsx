@@ -12,6 +12,7 @@ const MARKS: [DayMark, string][] = [
   ["moved", "moved"],
   ["missed", "missed"],
   ["unplanned", "unplanned"],
+  ["free", "free ride"],
 ];
 
 /**
