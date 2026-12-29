@@ -117,6 +117,10 @@ export const TABLES: Record<string, Table> = {
       watts: { type: "array" },
       heart_rate: { type: "array" },
       cadence: { type: "array" },
+      /** The highest second in each point of the three above, which are means. */
+      watts_max: { type: "array" },
+      heart_rate_max: { type: "array" },
+      cadence_max: { type: "array" },
       virtual_altitude: { type: "array" },
       virtual_speed: { type: "array" },
       virtual_route: { type: "json" },

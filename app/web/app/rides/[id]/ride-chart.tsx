@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { niceCeil, SeriesKey, shortDuration, useChartWidth } from "@/components/chart-utils";
 import { spaceTicks } from "@/components/chart-ticks";
 import { useBrush } from "@/components/use-brush";
-import type { ChartStream } from "@/lib/engine/ride-detail";
+import { channelMax, type ChartStream } from "@/lib/engine/ride-detail";
 import { formatPace } from "@/lib/units";
 import { useUnits } from "@/lib/use-units";
 
+const CHANNELS = { power: "watts", hr: "heartRate", cadence: "cadence", pace: null } as const;
 const MARGIN = { left: 44, right: 12, top: 8, bottom: 22 };
 
 /** Ride seconds, from and to. */
@@ -26,6 +27,7 @@ export default function RideChart({
   onZoom,
   onSelecting,
   highlight,
+  bestSecond = null,
   noun = "ride",
 }: {
   stream: ChartStream;
@@ -34,6 +36,8 @@ export default function RideChart({
   onZoom: (span: Span | null) => void;
   onSelecting?: (span: Span | null) => void;
   highlight: Span | null;
+  /** The ride's best 1 s power, for rides stored without peaks. */
+  bestSecond?: number | null;
   /** What it's a chart of, in its own words. */
   noun?: "ride" | "run";
 }) {
@@ -76,19 +80,23 @@ export default function RideChart({
     brush.handlers.onPointerMove?.(e);
   };
 
-  const charts: { key: string; label: string; unit: string; values: (number | null)[]; color: string; height: number; target?: (number | null)[] | null; format?: (v: number) => string }[] = [];
+  const charts: { key: "power" | "hr" | "cadence" | "pace"; label: string; unit: string; values: (number | null)[]; color: string; height: number; target?: (number | null)[] | null; format?: (v: number) => string }[] = [];
   if (stream.watts || stream.target) charts.push({ key: "power", label: "Power", unit: "W", values: stream.watts ?? [], color: "var(--series-1)", height: 200, target: stream.target });
   if (stream.heartRate) charts.push({ key: "hr", label: "Heart rate", unit: "bpm", values: stream.heartRate, color: "var(--trace-hr)", height: 90 });
   if (stream.cadence) charts.push({ key: "cadence", label: "Cadence", unit: "rpm", values: stream.cadence, color: "var(--trace-cadence)", height: 90 });
 
   if (stream.speed) charts.push({ key: "pace", label: "Pace", unit: "", values: stream.speed, color: "var(--series-1)", height: 120, format: pace });
 
-  // Average and max of each channel over what's in view (max of the 5 s means).
+  // Average and max of each channel over what's in view (the highest single second).
   const stats = charts.flatMap((chart) => {
     const shown = chart.values.slice(first, last + 1).filter((v): v is number => v !== null);
     const counted = chart.key === "power" ? shown : shown.filter((v) => v > 0);
     if (!counted.length || !counted.some((v) => v > 0)) return [];
-    return [{ key: chart.key, label: chart.label, unit: chart.unit, color: chart.color, avg: show(chart.format, counted.reduce((a, b) => a + b, 0) / counted.length), max: show(chart.format, Math.max(...counted)), best: Boolean(chart.format) }];
+    const channel = CHANNELS[chart.key];
+    const top = channel ? channelMax(stream, channel, first, last, chart.key === "power" ? bestSecond : null) : null;
+    // An older ride zoomed in only has means to go on; a power max from those reads low, so say what it is.
+    const maxLabel = chart.format ? "fastest" : chart.key === "power" && top && !top.exact ? `max (${stream.step} s average)` : "max";
+    return [{ key: chart.key, label: chart.label, unit: chart.unit, color: chart.color, avg: show(chart.format, counted.reduce((a, b) => a + b, 0) / counted.length), max: show(chart.format, top?.value ?? Math.max(...counted)), maxLabel }];
   });
 
   return (
@@ -101,7 +109,7 @@ export default function RideChart({
             </dt>
             <dd>
               <span className="text-base font-medium">{s.avg}</span> <span className="text-muted">{s.unit} avg</span>
-              <span className="ml-3 text-base font-medium">{s.max}</span> <span className="text-muted">{s.best ? "fastest" : "max"}</span>
+              <span className="ml-3 text-base font-medium">{s.max}</span> <span className="text-muted">{s.maxLabel}</span>
             </dd>
           </div>
         ))}

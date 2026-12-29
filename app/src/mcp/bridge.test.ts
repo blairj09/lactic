@@ -113,10 +113,11 @@ describe("MCP tools", () => {
 describe("card data", () => {
   it("thins a long ride to a few hundred points", () => {
     const watts = Array.from({ length: 1000 }, (_, i) => i);
-    const thin = thinStream({ step: 5, watts, heartRate: null, cadence: null, target: watts.map((w) => (w < 500 ? null : w)) }, 400);
+    const thin = thinStream({ step: 5, watts, heartRate: null, cadence: null, target: watts.map((w) => (w < 500 ? null : w)), peaks: { watts, heartRate: null, cadence: null } }, 400);
     expect(thin.step).toBe(15);
     expect(thin.watts).toHaveLength(334);
     expect(thin.watts![0]).toBe(1);
+    expect(thin.peaks!.watts![0]).toBe(2);
     expect(thin.target![0]).toBeNull();
   });
 

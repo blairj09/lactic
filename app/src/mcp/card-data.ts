@@ -37,6 +37,8 @@ export interface RideCard {
   line: string;
   stats: { label: string; value: string }[];
   stream: ChartStream | null;
+  /** Best 1 s power, for the chart's max on rides stored without peaks. */
+  bestSecond: number | null;
   targetLabel: string;
   /** Effort blocks of a structured workout ridden in Lactic, and how each went. */
   blocks: RideCardBlock[];
@@ -69,11 +71,14 @@ export function thinStream(stream: ChartStream, max = 400): ChartStream {
     }
     return out;
   };
+  const highest = (values: number[] | null | undefined) =>
+    values ? Array.from({ length: Math.ceil(values.length / factor) }, (_, i) => Math.max(...values.slice(i * factor, (i + 1) * factor))) : null;
   return {
     step: stream.step * factor,
     watts: thin(stream.watts) as number[] | null,
     heartRate: thin(stream.heartRate) as number[] | null,
     cadence: thin(stream.cadence) as number[] | null,
+    peaks: stream.peaks ? { watts: highest(stream.peaks.watts), heartRate: highest(stream.peaks.heartRate), cadence: highest(stream.peaks.cadence) } : null,
     target: thin(stream.target),
     route: null,
   };
