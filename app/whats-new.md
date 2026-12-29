@@ -7,6 +7,7 @@ Write for riders: what they can now do or what works better, one short line each
 ## Next
 
 - Max power on a ride's page is your true highest second, matching the power curve. It used to be the highest 5-second average, which cut sprints short.
+- Ride files you export later, and rides you post to Strava or Garmin Connect later from their page, have every second of rides you record from now on, so sprints keep their full power. For rides you already have, the file's max power is now right too.
 - A free ride or virtual route stands on its own: Today, the ride's page, the Plan calendar and Coach no longer measure it against the day's planned workout, and it doesn't change your levels. To count one anyway, pick the workout under Counts for on the ride's page.
 - Lactic no longer opens by itself when Claude or another AI app starts. It opens when you ask your AI app something that needs Lactic, and closing the AI app never closes Lactic.
 - Rides you record in Lactic with heart rate, free rides included, now reach Apple Health and Health Connect even when another app (like Strava) already saved the ride there without heart rate. Rides skipped in the last two weeks are tried again. To avoid seeing a ride twice, turn off saving to Health in the other app.

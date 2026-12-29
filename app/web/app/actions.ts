@@ -157,6 +157,7 @@ export async function saveAppRide(input: {
           virtualRoute: virtualRoute?.length ? virtualRoute : null,
           intervals: blocks,
           adaptations: readAdaptations(input.adaptations),
+          seconds: { watts: stream.watts.map(Math.round), heartRate: stream.heartRate.map(Math.round), cadence: (cadence ?? []).map(Math.round) },
         },
       },
     ]);
