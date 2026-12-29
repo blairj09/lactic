@@ -39,7 +39,7 @@ describe("weekReview", () => {
   it("adds up the week's stress, rides and days against the plan", () => {
     expect(review).toMatchObject({ start: "2026-10-26", end: "2026-11-01", planned: 360, done: 284, rides: 5, seconds: 5 * 3600 });
     // Wednesday was ridden on Thursday's rest day; Friday was missed; Tuesday half done.
-    expect(review.marks).toEqual({ done: 2, partial: 1, moved: 1, missed: 1, unplanned: 0 });
+    expect(review.marks).toEqual({ done: 2, partial: 1, moved: 1, missed: 1, unplanned: 0, free: 0 });
   });
 
   it("counts the week's answers and the levels that moved", () => {

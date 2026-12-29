@@ -55,7 +55,7 @@ export function weekReview(input: ReviewInput): WeekReview {
   const week = input.days.filter((d) => inWeek(d.date));
   // Marked as of the Monday after, so every day of the week counts as past.
   const marks = markDays(input.days, addDays(end, 1));
-  const counts: Record<DayMark, number> = { done: 0, partial: 0, moved: 0, missed: 0, unplanned: 0 };
+  const counts: Record<DayMark, number> = { done: 0, partial: 0, moved: 0, missed: 0, unplanned: 0, free: 0 };
   for (const [date, result] of marks) {
     // A moved session counts once, on the day it was planned for.
     if (!inWeek(date) || (result.mark === "moved" && result.movedFrom)) continue;

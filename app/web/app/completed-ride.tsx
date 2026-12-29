@@ -17,6 +17,7 @@ const MARK_TONE: Record<DayMark, "positive" | "warning" | "negative" | "neutral"
   moved: "neutral",
   missed: "negative",
   unplanned: "neutral",
+  free: "neutral",
 };
 
 /**

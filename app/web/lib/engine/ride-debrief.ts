@@ -15,10 +15,13 @@ export interface DebriefRide {
   normalizedPower: number | null;
   averagePower: number | null;
   averageHr: number | null;
+  freeRide?: true;
 }
 
 export interface RideDebrief {
   name: string;
+  /** Ridden without a workout: it isn't measured against the day's plan. */
+  freeRide?: true;
   minutes: number;
   stress: number | null;
   normalizedWatts: number | null;
@@ -57,6 +60,7 @@ export function rideDebrief(
   const round = (v: number | null) => (v === null ? null : Math.round(v));
   return {
     name: ride.name ?? "Ride",
+    ...(ride.freeRide ? { freeRide: true as const } : {}),
     minutes: Math.round(ride.durationSeconds / 60),
     stress: round(ride.trainingStress),
     normalizedWatts: round(ride.normalizedPower),

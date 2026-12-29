@@ -7,7 +7,7 @@ import { courseProfile } from "./engine/course/profile";
 import { targetPlan } from "./engine/course/target";
 import { courseDemands } from "./engine/course/shape";
 import { experiments } from "./experiments";
-import { loadActivities, loadAthlete, onlyRides, onlyRuns, type Athlete, type StoredRide } from "./activities";
+import { loadActivities, loadAthlete, loadFreeRides, onlyRides, onlyRuns, type Athlete, type StoredRide } from "./activities";
 import { dailyStress, localDate } from "./engine/activity";
 import { DIFFICULTIES, type Difficulty } from "./engine/feedback";
 import { loadFavorites } from "./favorites";
@@ -263,7 +263,7 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
     loadFavorites(supabase).catch((e) => (console.error(e), [] as string[])),
     loadCustomWorkouts(supabase).catch((e) => (console.error(e), [] as CustomWorkout[])),
   ]);
-  const rides = onlyRides(activities);
+  const allRides = onlyRides(activities);
   const favoriteWorkouts = resolveFavorites(favorites, customWorkouts);
   // Events with a course file carry what the course asks of you, so the plan can train for it (course/shape.ts).
   // A target finish time carries the FTP it takes on the course, so the plan can build toward it (course/target.ts).
@@ -286,10 +286,15 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
       }
     }),
   );
-  const feedback = feedbackFor(feedbackRows, rides, addDays(today, -LEVEL_WINDOW_DAYS), tz);
+  const feedback = feedbackFor(feedbackRows, allRides, addDays(today, -LEVEL_WINDOW_DAYS), tz);
   const ahead = allDays.filter((d) => d.day >= today);
   const storedDays = allDays.filter((d) => d.day <= today);
   const rideLinks = linksFrom(storedDays);
+  // Free rides aren't measured against the day's workout, unless the rider counted one for a plan day.
+  const levelsFrom = addDays(today, -LEVEL_WINDOW_DAYS);
+  const unlinked = allRides.filter((r) => !rideLinks.has(r.id) && localDate(r.startedAt, tz) >= levelsFrom);
+  const free = await loadFreeRides(supabase, unlinked);
+  const rides = free.size ? allRides.map((r) => (free.has(r.id) ? { ...r, freeRide: true as const } : r)) : allRides;
   const countsOn = (r: StoredRide) => rideLinks.get(r.id) ?? localDate(r.startedAt, tz);
 
   // Every sport counts toward fitness and fatigue; levels, days ridden and the rest are about rides.
@@ -309,7 +314,7 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
     const session = d.chosen?.session;
     if (!session) return [];
     const dayRides = recent
-      .filter((r) => countsOn(r) === d.day)
+      .filter((r) => countsOn(r) === d.day && !r.freeRide)
       .map((r) => ({ id: r.id, durationSeconds: r.durationSeconds, trainingStress: r.trainingStress, linked: r.id === d.activityId }));
     const answer = feedback.find((f) => f.rideId === d.activityId) ?? feedback.find((f) => dayRides.some((r) => r.id === f.rideId));
     const outcome = outcomeFromRides(

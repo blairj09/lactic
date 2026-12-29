@@ -89,6 +89,8 @@ export interface StoredRide {
   duplicateOf: string | null;
   intervalsId: string | null;
   details?: (RunDetails & SessionDetails) | null;
+  /** Ridden in Lactic without a workout and not counted for a plan day by the rider: never measured against the plan. Set by loadTrainingState. */
+  freeRide?: true;
 }
 
 /**
@@ -283,6 +285,15 @@ export async function loadStream(supabase: Supabase, activityId: string): Promis
     adaptations: readAdaptations(data.adaptations),
     speed: data.speed ?? null,
   };
+}
+
+/** Which of these rides were recorded in Lactic without a workout to follow: free rides and virtual routes. */
+export async function loadFreeRides(supabase: Supabase, rides: Pick<StoredRide, "id" | "source">[]): Promise<Set<string>> {
+  const ids = rides.filter((r) => r.source === "app").map((r) => r.id);
+  if (!ids.length) return new Set();
+  const { data, error } = await supabase.from("activity_streams").select("activity_id").in("activity_id", ids).is("workout", null);
+  if (error) return (console.error(error), new Set());
+  return new Set(data.map((r) => r.activity_id as string));
 }
 
 /** One ride by id, copies included. */

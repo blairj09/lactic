@@ -23,6 +23,26 @@ describe("markDays", () => {
     expect(marks.has("2026-10-31")).toBe(false);
   });
 
+  it("never measures a free ride against a session", () => {
+    const free = (id: string, stress: number) => ({ ...ride(id, stress), freeRide: true as const });
+    const days: ComplianceDay[] = [
+      { date: "2026-10-26", planned: session(70), rides: [free("a", 125)] },
+      { date: "2026-10-27", planned: session(80), rides: [free("b", 100), ride("c", 40)] },
+      { date: "2026-10-28", planned: session(60), rides: [] },
+      { date: "2026-10-29", planned: null, rides: [free("d", 60)] },
+    ];
+    const marks = markDays(days, "2026-10-31");
+    expect(marks.get("2026-10-26")).toEqual({ mark: "free", share: null });
+    // Only the ride that followed something counts toward the session.
+    expect(marks.get("2026-10-27")).toMatchObject({ mark: "partial", share: 0.5 });
+    // A free ride on the rest day next to it doesn't make a missed session up.
+    expect(marks.get("2026-10-28")?.mark).toBe("missed");
+    expect(marks.get("2026-10-29")?.mark).toBe("unplanned");
+    // Passed over: it neither adds to the streak nor ends it.
+    expect(plannedStreak(days.slice(0, 2), marks, "2026-10-27")).toBe(1);
+    expect(weekProgress(days, "2026-10-31").done).toBe(325);
+  });
+
   it("counts a session ridden on the rest day next to it as moved", () => {
     const days: ComplianceDay[] = [
       { date: "2026-10-26", planned: session(60), rides: [] },

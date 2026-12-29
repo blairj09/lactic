@@ -651,8 +651,9 @@ export function TodayWorkout({
         ride={ride}
         others={ridden.others}
         stream={stream?.activityId === ride.id ? stream : null}
-        planned={plannedOn(state, mark?.movedFrom ?? today)}
-        mark={mark?.mark ?? null}
+        // A free ride followed no workout, so it stands on its own.
+        planned={ride.freeRide ? null : plannedOn(state, mark?.movedFrom ?? today)}
+        mark={ride.freeRide ? null : (mark?.mark ?? null)}
         answer={state.feedback.find((f) => f.rideId === ride.id) ?? null}
         ftp={athlete.ftp}
         timeZone={athlete.timezone}

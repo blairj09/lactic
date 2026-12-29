@@ -126,7 +126,7 @@ async function todaysRide(supabase: Supabase, state: TrainingState): Promise<Rid
   const { main, others } = ridden;
   const stream = await loadStream(supabase, main.id).catch(() => null);
   const mark = markDays(complianceDays(state, addDays(state.today, -1), state.today), state.today).get(state.today);
-  const planned = plannedOn(state, mark?.movedFrom ?? state.today);
+  const planned = main.freeRide ? null : plannedOn(state, mark?.movedFrom ?? state.today);
   const answer = state.feedback.find((f) => f.rideId === main.id);
   return rideDebrief(
     main,
