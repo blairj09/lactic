@@ -43,6 +43,7 @@ export async function rideCard(id: string): Promise<RideCard | null> {
     line: `${formatDay(ride.startedAt, tz)} at ${time} · ${sourceLabel(ride.source)}`,
     stats: stats.map((s) => ({ label: s.label, value: "note" in s && s.note ? `${s.value} · ${s.note}` : s.value })),
     stream: stream ? thinStream({ ...stream, target: stream.target ?? plannedTarget }) : null,
+    bestSecond: ride.powerCurve?.[1] ?? null,
     targetLabel: plannedTarget ? "Planned" : "Target",
     blocks: execution?.method === "blocks"
       ? execution.blocks

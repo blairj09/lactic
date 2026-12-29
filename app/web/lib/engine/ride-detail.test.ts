@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestWindow, chartStream, completion, dayRides, plannedTargets, smooth, MAX_ROUTE_POINTS, lapStarts, rideIntervals, routeBetween, targetHit, thinRoute } from "./ride-detail";
+import { bestWindow, channelMax, chartStream, completion, dayRides, plannedTargets, smooth, MAX_ROUTE_POINTS, lapStarts, rideIntervals, routeBetween, targetHit, thinRoute } from "./ride-detail";
 import { gridTimes } from "./activity";
 import { steady, type Workout } from "./workout";
 
@@ -14,6 +14,27 @@ describe("chartStream", () => {
 
   it("skips heart rate dropouts in the mean", () => {
     expect(chartStream({ heartRate: [140, 0, 150, 150] }, 2).heartRate).toEqual([140, 150]);
+  });
+});
+
+describe("channelMax", () => {
+  // A sprint: one second at 1579 W inside a 5 s point that averages 1276 W.
+  const watts = [200, 200, 200, 200, 200, 1000, 1300, 1579, 1401, 1100, 200, 200, 200, 200, 200];
+  const stream = chartStream({ watts, heartRate: watts.map((_, i) => 150 + i) });
+
+  it("reads the highest second, not the highest mean, whole ride or zoomed", () => {
+    expect(stream.watts).toEqual([200, 1276, 200]);
+    expect(channelMax(stream, "watts", 0, 2)).toEqual({ value: 1579, exact: true });
+    expect(channelMax(stream, "watts", 1, 2)).toEqual({ value: 1579, exact: true });
+    expect(channelMax(stream, "watts", 2, 2)).toEqual({ value: 200, exact: true });
+    expect(channelMax(stream, "heartRate", 0, 2)?.value).toBe(164);
+    expect(channelMax(stream, "cadence", 0, 2)).toBeNull();
+  });
+
+  it("uses the ride's best second for rides stored without peaks, and says when it only has means", () => {
+    const old = { ...stream, peaks: null };
+    expect(channelMax(old, "watts", 0, 2, 1579)).toEqual({ value: 1579, exact: true });
+    expect(channelMax(old, "watts", 1, 2, 1579)).toEqual({ value: 1276, exact: false });
   });
 });
 

@@ -116,7 +116,7 @@ function Ride({ card, host }: { card: RideCard; host: Host }) {
         <p className="text-base font-semibold">{card.title}</p>
         <p className="text-muted">{card.line}</p>
       </div>
-      {card.stream ? <RideChart stream={card.stream} targetLabel={card.targetLabel} zoom={zoom} onZoom={setZoom} highlight={null} /> : <p className="text-muted">This ride has no stored readings to chart.</p>}
+      {card.stream ? <RideChart stream={card.stream} targetLabel={card.targetLabel} zoom={zoom} onZoom={setZoom} highlight={null} bestSecond={card.bestSecond} /> : <p className="text-muted">This ride has no stored readings to chart.</p>}
       <Stats stats={card.stats} />
       {card.blocks.length > 0 && (
         <table className="num w-full text-left">

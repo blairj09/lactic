@@ -88,7 +88,7 @@ function importedStream(stream: unknown): RideStream | undefined {
   const route = cleanRoute(s.route);
   const virtualRoute = cleanRoute(s.virtualRoute);
   const virtual = (values: unknown, max: number, min = 0) => Array.isArray(values) && values.length <= points && values.every((v) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max) ? values as number[] : null;
-  return { step: s.step!, virtualAltitude: virtual(s.virtualAltitude, 10000, -500), virtualRoute: virtualRoute && virtualRoute.length > 1 ? virtualRoute : null, virtualSpeed: virtual(s.virtualSpeed, 100), watts: channel(s.watts, 3000), heartRate: channel(s.heartRate, 250), cadence: channel(s.cadence, 250), target: null, route: route && route.length > 1 ? route : null };
+  return { step: s.step!, virtualAltitude: virtual(s.virtualAltitude, 10000, -500), virtualRoute: virtualRoute && virtualRoute.length > 1 ? virtualRoute : null, virtualSpeed: virtual(s.virtualSpeed, 100), watts: channel(s.watts, 3000), heartRate: channel(s.heartRate, 250), cadence: channel(s.cadence, 250), peaks: s.peaks ? { watts: channel(s.peaks.watts, 3000), heartRate: channel(s.peaks.heartRate, 250), cadence: channel(s.peaks.cadence, 250) } : null, target: null, route: route && route.length > 1 ? route : null };
 }
 
 /**
