@@ -121,6 +121,8 @@ export const TABLES: Record<string, Table> = {
       watts_max: { type: "array" },
       heart_rate_max: { type: "array" },
       cadence_max: { type: "array" },
+      /** Every second of power, heart rate and cadence ({ watts, heartRate, cadence }), on rides recorded in Lactic: for exports and later uploads. */
+      seconds: { type: "json" },
       virtual_altitude: { type: "array" },
       virtual_speed: { type: "array" },
       virtual_route: { type: "json" },

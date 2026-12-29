@@ -46,6 +46,10 @@ export interface RideSamples {
   speeds?: number[] | null;
   /** Virtual course elevation, meters per sample, written with `speeds` on an indoor route ride. */
   altitudes?: number[] | null;
+  /** Highest second within each sample, for samples that are means (stored rides): the lap and ride maxes come from these. */
+  peaks?: { watts?: number[] | null; heartRate?: number[] | null } | null;
+  /** The ride's best second of power when `peaks` doesn't have it: its max power is at least this. */
+  bestSecond?: number | null;
 }
 
 // The writer defines each local number once per file, so every message written to the same file
@@ -158,21 +162,21 @@ export function encodeRideFit(ride: RideSamples, garmin?: GarminIdentity): Uint8
   // Power, heart rate and cadence over samples [first, next): means and maxes (heart rate leaves
   // out its 0, no reading, seconds), the work in joules and the kcal that work burned.
   const summary = (first: number, next: number) => {
-    const stats = (values: number[], max: number, skipZeros: boolean): [number | null, number | null] => {
+    const stats = (values: number[], max: number, skipZeros: boolean, peaks?: number[] | null): [number | null, number | null] => {
       let sum = 0, count = 0, top = 0;
       for (let i = first; i < next; i++) {
         const v = reading(values[i], max);
         if (v === null || (skipZeros && v === 0)) continue;
         sum += v;
         count++;
-        top = Math.max(top, v);
+        top = Math.max(top, v, reading(peaks?.[i], max) ?? 0);
       }
       return top > 0 ? [Math.round(sum / count), top] : [null, null];
     };
     let joules = 0;
     for (let i = first; i < next; i++) joules += (reading(ride.watts[i], 0xfffe) ?? 0) * step;
-    const [avgPower, maxPower] = stats(ride.watts, 0xfffe, false);
-    const [avgHr, maxHr] = stats(ride.heartRate, 254, true);
+    const [avgPower, maxPower] = stats(ride.watts, 0xfffe, false, ride.peaks?.watts);
+    const [avgHr, maxHr] = stats(ride.heartRate, 254, true, ride.peaks?.heartRate);
     const [avgCadence] = stats(ride.cadence, 254, false);
     // Calories only from power: a heart-rate-only ride leaves them out rather than guess.
     const kcal = kcalFromWork(joules);
@@ -192,6 +196,8 @@ export function encodeRideFit(ride: RideSamples, garmin?: GarminIdentity): Uint8
   });
   const total = speeds ? (distance[samples - 1] ?? 0) : null;
   const whole = summary(0, samples);
+  const best = reading(ride.bestSecond ?? undefined, 0xfffe);
+  if (whole.maxPower !== null && best !== null) whole.maxPower = Math.max(whole.maxPower, best);
   const top = speeds ? speeds.reduce((a, v) => Math.max(a, v), 0) : null;
   write(MESSAGES.session, [
     end, start, millis, millis, FIT_SPORT_CYCLING, subSport, 0, firsts.length, 8, 1,

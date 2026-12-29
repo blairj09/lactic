@@ -15,6 +15,7 @@ import { sportGroup } from "@/lib/engine/all-training";
 import type { PowerCurve } from "@/lib/engine/power";
 import type { ChartStream, RideInterval } from "@/lib/engine/ride-detail";
 import { readAdaptations, type Adaptation } from "@/lib/ride/adapt";
+import type { RideSeconds } from "@/lib/fit/stored";
 import type { Workout } from "@/lib/engine/workout";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -65,6 +66,8 @@ export interface RideStream extends ChartStream {
   intervals?: RideInterval[] | null;
   /** What adaptive workouts changed during the ride (an experiment). */
   adaptations?: Adaptation[] | null;
+  /** Every second's readings, saved for files made from the ride later. Not loaded with the stream. */
+  seconds?: RideSeconds;
 }
 
 export interface StoredRide {
@@ -229,6 +232,7 @@ async function storeStreams(supabase: Supabase, userId: string, rides: NewRide[]
         // Only when there's something to keep, so rides upsert the same as before it existed.
         ...(s.adaptations?.length ? { adaptations: s.adaptations } : {}),
         ...(s.speed ? { speed: s.speed } : {}),
+        ...(s.seconds ? { seconds: s.seconds } : {}),
       },
     ];
   });
@@ -266,6 +270,13 @@ export async function loadHrStreams(
       { step: r.step_seconds, watts: r.watts, heartRate: r.heart_rate },
     ]),
   );
+}
+
+/** Every second's readings of a ride recorded in Lactic; null when they weren't kept. */
+export async function loadSeconds(supabase: Supabase, activityId: string): Promise<RideSeconds | null> {
+  const { data, error } = await supabase.from("activity_streams").select("seconds").eq("activity_id", activityId).maybeSingle();
+  if (error) return (console.error(error), null);
+  return (data?.seconds as RideSeconds | null | undefined) ?? null;
 }
 
 export async function loadStream(supabase: Supabase, activityId: string): Promise<StoredStream | null> {
