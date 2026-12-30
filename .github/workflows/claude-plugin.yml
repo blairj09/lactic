@@ -1,0 +1,75 @@
+name: Claude plugin
+
+# The Claude plugin (claude-plugin/) with the released Lactic, on Windows, through Claude Code
+# itself. The App workflow checks it with each pull request's own Windows build too.
+
+on:
+  pull_request:
+    paths: ["claude-plugin/**", ".claude-plugin/**", ".github/workflows/claude-plugin.yml", "app/scripts/check-claude-plugin.mjs"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: claude-plugin-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Tools
+        run: |
+          npm install --global @anthropic-ai/claude-code@2.1.358
+          npm install --prefix app/scripts --no-save --no-package-lock cross-spawn@7.0.6
+      - name: The plugin's files are well formed
+        run: |
+          claude plugin validate ./claude-plugin --strict
+          claude plugin validate .
+      - name: Without Lactic, the plugin says where to get it
+        shell: cmd
+        run: |
+          call claude-plugin\scripts\lactic-mcp.cmd 2> said.txt
+          if %errorlevel% neq 1 exit /b 2
+          type said.txt
+          findstr /c:"https://lactic.fit" said.txt
+      - name: Lactic in a folder the rider chose
+        # NSIS takes the folder last and unquoted, spaces and all.
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*_x64-setup.exe' --output lactic-setup.exe
+          powershell -Command "Start-Process -Wait ./lactic-setup.exe -ArgumentList '/S /D=C:\My Apps\Lactic'"
+          ls "/c/My Apps/Lactic"
+          node app/scripts/check-claude-plugin.mjs
+          taskkill //im lactic.exe //f || true
+          powershell -Command "Start-Process -Wait 'C:\My Apps\Lactic\uninstall.exe' -ArgumentList '/S'"
+          sleep 5
+          reg delete 'HKCU\Software\lactic' //f || true
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Lactic where the installer puts it
+        run: |
+          powershell -Command "Start-Process -Wait ./lactic-setup.exe -ArgumentList '/S'"
+          ls "$LOCALAPPDATA/Lactic"
+          node app/scripts/check-claude-plugin.mjs
+      - name: Claude Code installs the plugin and connects
+        run: |
+          claude plugin marketplace add ./
+          claude plugin install lactic@lactic
+          # Claude Code only starts servers in a folder its user trusts; here that's this checkout.
+          node -e '
+            const fs = require("fs"), file = require("os").homedir() + "/.claude.json";
+            const config = JSON.parse(fs.readFileSync(file, "utf8")), dir = process.cwd();
+            for (const d of [dir, dir.replaceAll("\\", "/")]) (config.projects ??= {})[d] = { hasTrustDialogAccepted: true };
+            fs.writeFileSync(file, JSON.stringify(config));
+          '
+          claude mcp list | tee list.txt
+          grep -E 'plugin:lactic:lactic.*Connected' list.txt

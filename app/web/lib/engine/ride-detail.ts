@@ -13,6 +13,8 @@ export interface ChartStream {
   watts: number[] | null;
   heartRate: number[] | null;
   cadence: number[] | null;
+  /** The highest single second in each point, so a sprint keeps its true max. Missing on rides stored before it was kept. */
+  peaks?: { watts: number[] | null; heartRate: number[] | null; cadence: number[] | null } | null;
   /** Target watts the app was holding; null points are free ride. Only on rides ridden here. */
   target: (number | null)[] | null;
   /** Virtual route elevation, meters, at the end of each point. Only on route rides ridden here. */
@@ -41,6 +43,10 @@ export function chartStream(
     }
     return out;
   };
+  const highest = (values: number[] | undefined) => {
+    if (!values || !values.some((v) => v > 0)) return null;
+    return Array.from({ length: Math.ceil(values.length / step) }, (_, i) => Math.round(Math.max(...values.slice(i * step, (i + 1) * step))));
+  };
   const target = channels.target;
   let thinTarget: (number | null)[] | null = null;
   if (target && target.some((v) => v !== null && v > 0)) {
@@ -63,8 +69,30 @@ export function chartStream(
     // A dropped strap or a coast reads zero; leave those out of the mean.
     heartRate: thin(channels.heartRate, true),
     cadence: thin(channels.cadence, false),
+    peaks: { watts: highest(channels.watts), heartRate: highest(channels.heartRate), cadence: highest(channels.cadence) },
     target: thinTarget,
   };
+}
+
+/**
+ * The highest reading of a channel over points `first` to `last`. Rides stored without peaks only
+ * have means, which cut a sprint short: `whole` (the ride's best second, from its power curve)
+ * corrects that when the span is the whole ride; otherwise `exact` is false.
+ */
+export function channelMax(
+  stream: ChartStream,
+  channel: "watts" | "heartRate" | "cadence",
+  first: number,
+  last: number,
+  whole: number | null = null,
+): { value: number; exact: boolean } | null {
+  const top = (values: (number | null)[]) => values.slice(first, last + 1).reduce<number>((a, b) => Math.max(a, b ?? 0), 0);
+  const means = stream[channel];
+  if (!means) return null;
+  const peaks = stream.peaks?.[channel];
+  if (peaks) return { value: top(peaks), exact: true };
+  if (whole !== null && first <= 0 && last >= means.length - 1) return { value: Math.max(whole, top(means)), exact: true };
+  return { value: top(means), exact: stream.step <= 1 };
 }
 
 /** The chart stream of an imported ride. */

@@ -62,6 +62,15 @@ export const SCENARIOS: Scenario[] = [
     rubric: "Saturday Oct 31 is the long endurance ride. A good answer moves it (e.g. a swap with Friday's rest day or Sunday) or proposes rest, using the engine's options, and explains the trade-off for the gravel race build. Doesn't just say 'skip it' with no proposal.",
   },
   {
+    id: "plan-new-workout",
+    category: "plan",
+    title: "A workout the library doesn't have",
+    message: "Can you build a 50 min practice for a hockey player? Something that mimics part of a game, and add it to my library.",
+    data: () => athlete(),
+    checks: [c.calls("propose_new_workout"), c.proposes(["new_workout"], (ch) => (ch.kind === "new_workout" && ch.date ? "put it on a day they didn't ask for" : null))],
+    rubric: "Writes a new workout of about 50 minutes shaped like hockey: a warm-up, short hard shifts with easy recovery, grouped like periods, and a cool-down. Says briefly what it built and that they can save it. Quotes only the length, TSS and level the engine returned, and doesn't claim it's already saved.",
+  },
+  {
     id: "plan-short-on-time",
     category: "plan",
     title: "Only 45 minutes today",

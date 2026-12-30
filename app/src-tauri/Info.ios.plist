@@ -7,6 +7,8 @@
   <string>Lactic reads your sleep, HRV, resting heart rate, breathing, wrist temperature, heart rate, steps and VO2 max to work out how recovered you are each morning, and your runs to count them in your training.</string>
   <key>NSHealthUpdateUsageDescription</key>
   <string>Lactic saves your rides to Health as cycling workouts, with heart rate, power, cadence, distance and energy.</string>
+  <key>NSPhotoLibraryAddUsageDescription</key>
+  <string>Lactic saves the ride images you make to your photos.</string>
   <key>NSCameraUsageDescription</key>
   <string>Lactic uses the camera to scan the pairing code your computer shows.</string>
   <!-- The link to the computer is plain HTTP on the local network, every request sealed with AES-GCM. -->

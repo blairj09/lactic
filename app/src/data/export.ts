@@ -4,7 +4,7 @@
 
 import { strToU8, zipSync } from "fflate";
 import { encodeRideFit, type GarminIdentity } from "@/lib/fit/encode";
-import { storedRidePlace } from "@/lib/fit/stored";
+import { storedRideSamples, type RideSeconds } from "@/lib/fit/stored";
 import { lapStarts, type RideInterval } from "@/lib/engine/ride-detail";
 import { TABLES } from "~/db/schema";
 import { sql, type Row } from "~/db/sql";
@@ -19,6 +19,7 @@ interface RideRow {
   duration_seconds: number;
   source: string;
   sport?: string;
+  power_curve?: string | null;
 }
 
 interface StreamRow {
@@ -31,6 +32,9 @@ interface StreamRow {
   virtual_altitude?: string | null;
   virtual_speed?: string | null;
   virtual_route?: string | null;
+  watts_max?: string | null;
+  heart_rate_max?: string | null;
+  seconds?: string | null;
 }
 
 const parse = <T>(text: string | null | undefined): T | null => {
@@ -59,16 +63,16 @@ function rideFileName(ride: RideRow) {
 
 function fitFor(ride: RideRow, stream: StreamRow | undefined, weightKg: number | null, garmin?: GarminIdentity): Uint8Array | null {
   if (!stream) return null;
-  const watts = parse<number[]>(stream.watts) ?? [];
-  const heartRate = parse<number[]>(stream.heart_rate) ?? [];
-  const cadence = parse<number[]>(stream.cadence) ?? [];
-  if (!watts.length && !heartRate.length && !cadence.length) return null;
-  const step = stream.step_seconds || 1;
-  const place = storedRidePlace(
+  const samples = storedRideSamples(
     {
       source: ride.source,
-      step,
-      watts: watts.map((v) => v ?? 0),
+      step: stream.step_seconds || 1,
+      watts: parse<number[]>(stream.watts),
+      heartRate: parse<number[]>(stream.heart_rate),
+      cadence: parse<number[]>(stream.cadence),
+      peaks: { watts: parse<number[]>(stream.watts_max), heartRate: parse<number[]>(stream.heart_rate_max) },
+      seconds: parse<RideSeconds>(stream.seconds),
+      bestSecond: parse<Record<number, number>>(ride.power_curve)?.[1] ?? null,
       route: parse<[number, number, number?][]>(stream.route),
       virtualSpeed: parse<number[]>(stream.virtual_speed),
       virtualAltitude: parse<number[]>(stream.virtual_altitude),
@@ -76,13 +80,10 @@ function fitFor(ride: RideRow, stream: StreamRow | undefined, weightKg: number |
     },
     weightKg,
   );
+  if (!samples) return null;
   return encodeRideFit({
     startedAt: new Date(ride.started_at),
-    stepSeconds: step,
-    watts: watts.map((v) => v ?? 0),
-    heartRate: heartRate.map((v) => v ?? 0),
-    cadence: cadence.map((v) => v ?? 0),
-    ...place,
+    ...samples,
     laps: lapStarts(parse<RideInterval[]>(stream.intervals)),
   }, garmin);
 }
@@ -95,9 +96,9 @@ async function riderWeight(): Promise<number | null> {
 
 /** One ride as a FIT file, or null when it has no samples to write. */
 export async function rideFit(activityId: string, garmin?: GarminIdentity): Promise<{ name: string; bytes: Uint8Array } | null> {
-  const [ride] = (await sql().select("select id, name, started_at, duration_seconds, source from activities where id = ?", [activityId])) as unknown as RideRow[];
+  const [ride] = (await sql().select("select id, name, started_at, duration_seconds, source, power_curve from activities where id = ?", [activityId])) as unknown as RideRow[];
   if (!ride) return null;
-  const [stream] = (await sql().select("select step_seconds, watts, heart_rate, cadence, route, intervals, virtual_speed, virtual_route, virtual_altitude from activity_streams where activity_id = ?", [activityId])) as unknown as StreamRow[];
+  const [stream] = (await sql().select("select step_seconds, watts, heart_rate, cadence, route, intervals, virtual_speed, virtual_route, virtual_altitude, watts_max, heart_rate_max, seconds from activity_streams where activity_id = ?", [activityId])) as unknown as StreamRow[];
   const bytes = fitFor(ride, stream, await riderWeight(), garmin);
   return bytes && { name: rideFileName(ride), bytes };
 }
@@ -173,7 +174,7 @@ export async function exportEverything(): Promise<Uint8Array> {
   return zipSync(files, { level: 6 });
 }
 
-function base64(bytes: Uint8Array) {
+export function base64(bytes: Uint8Array) {
   let out = "";
   for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(out);

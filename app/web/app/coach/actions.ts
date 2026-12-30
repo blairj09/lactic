@@ -37,6 +37,14 @@ export async function applyChange(supabase: Awaited<ReturnType<typeof createClie
   // App history names the entry as the proposal did.
   setChangeTitle(effect.summary.charAt(0).toUpperCase() + effect.summary.slice(1));
 
+  if (effect.kind === "new_workout") {
+    if (!effect.day) setChangeTitle(`Saved ${effect.workout.name}`);
+    // The day first: when it can't take the workout (already ridden), nothing is saved.
+    if (effect.day) await writeDays(supabase, state, [effect.day]);
+    const { error } = await supabase.from("custom_workouts").insert({ id: effect.id, name: effect.workout.name, segments: effect.workout.segments, source: "coach" });
+    if (error) throw error;
+    return effect.day ? `Done: ${effect.summary}.${await pushChangedPlan(supabase)}` : `Saved “${effect.workout.name}” to My workouts.`;
+  }
   if (effect.kind === "break") {
     const b = effect.break;
     const { error } = await supabase.from("plan_breaks").insert({ start_date: b.start, end_date: b.end, kind: b.kind, riding: b.riding, minutes: b.minutes ?? null, note: b.note ?? "" });

@@ -371,7 +371,7 @@ describe("weekly workout picks", () => {
       done: 350,
       rides: 4,
       seconds: 5.5 * 3600,
-      marks: { done: 3, partial: 1, moved: 0, missed: 1, unplanned: 0 },
+      marks: { done: 3, partial: 1, moved: 0, missed: 1, unplanned: 0, free: 0 },
       felt: { tooEasy: 0, right: 2, tooHard: 1, failed: 0 },
       rpe: 7,
       levels: [{ zone: "threshold" as const, from: 3, to: 3.6 }],

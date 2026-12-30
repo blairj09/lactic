@@ -112,6 +112,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Lends a ride image to the app picked in the share sheet (RideImage.kt), and nothing else. -->
+        <provider
+            android:name="fit.lactic.phone.RideImageProvider"
+            android:authorities="${applicationId}.rideimage"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/lactic_share_paths" />
+        </provider>
+
         <!-- The Extend and End buttons on the end-of-workout notification. -->
         <receiver android:name="fit.lactic.phone.RideEndReceiver" android:exported="false" />
 

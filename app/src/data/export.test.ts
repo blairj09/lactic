@@ -64,6 +64,17 @@ describe("export", () => {
     expect(fit.records[2].altitude).toBe(1502);
   });
 
+  it("writes every second of a ride saved with its full recording", async () => {
+    const watts = [200, 200, 200, 200, 200, 1000, 1300, 1579, 1401, 1100, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200];
+    const flat = watts.map(() => 90);
+    await localClient.from("activity_streams").update({ seconds: { watts, heartRate: flat, cadence: flat } }).eq("activity_id", ID);
+    const fit = decodeFit((await rideFit(ID))!.bytes);
+    expect(fit.records.map((r) => r.power)).toEqual(watts);
+    expect(fit.maxPower).toBe(1579);
+    expect(fit.totalDistanceMeters).toBe(170);
+    await localClient.from("activity_streams").update({ seconds: null }).eq("activity_id", ID);
+  });
+
   it("applies Garmin identity to a requested ride export", async () => {
     const normal = decodeFit((await rideFit(ID))!.bytes);
     const garmin = decodeFit((await rideFit(ID, { product: 3122, unitId: 1234567890 }))!.bytes);

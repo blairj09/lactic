@@ -9,7 +9,7 @@
 
 import { appTools } from "@/lib/coach/app-tools";
 import { applyMemory, loadCoachData } from "@/lib/coach/store";
-import { forFeatures, MEMORY_TOOLS, runTool, status, TOOLS } from "@/lib/coach/tools";
+import { forFeatures, MEMORY_TOOLS, NEW_WORKOUT_TOOLS, runTool, status, TOOLS } from "@/lib/coach/tools";
 import { features, FEATURES_EVENT } from "@/lib/features";
 import { createClient } from "~/db/supabase-client";
 import { invoke, isDesktop, listen } from "~/platform/native";
@@ -19,7 +19,7 @@ import { CHAT_ONLY_TOOLS } from "~/support/definitions";
 import { CARD_ACTION_TOOL, CARD_MIME, CARD_URI, safePath, type Card, type CardAction } from "./card-data";
 import { cardCode, isCardCode } from "./card-code";
 import { fitnessCard, rideCard } from "./cards";
-import { decideProposal, loadProposal, PROPOSALS_CHANGED } from "./proposals";
+import { decideProposal, loadProposal, PROPOSALS_CHANGED, replaceOlder } from "./proposals";
 import { lastAppName, recordSeen } from "./status";
 import { recordChange } from "~/history/changes";
 
@@ -80,7 +80,7 @@ const annotate = <T extends { name: string }>(t: T) => {
 /** The tools in MCP's shape. With `ui`, for an AI app that shows cards. */
 export function mcpTools(ui = false) {
   const fromFn = (t: FnTool) => ({ name: t.function.name, description: t.function.description, inputSchema: t.function.parameters });
-  const tools: { name: string; description: string; inputSchema: unknown; _meta?: unknown }[] = [OVERVIEW, ...forFeatures(TOOLS as FnTool[], features()).map(fromFn), ...(MEMORY_TOOLS as FnTool[]).map(fromFn), ...(appTools()?.tools ?? []).filter((t) => !CHAT_ONLY_TOOLS.includes(t.function.name)).map(fromFn)];
+  const tools: { name: string; description: string; inputSchema: unknown; _meta?: unknown }[] = [OVERVIEW, ...forFeatures(TOOLS as FnTool[], features()).map(fromFn), ...(NEW_WORKOUT_TOOLS as FnTool[]).map(fromFn), ...(MEMORY_TOOLS as FnTool[]).map(fromFn), ...(appTools()?.tools ?? []).filter((t) => !CHAT_ONLY_TOOLS.includes(t.function.name)).map(fromFn)];
   if (!ui) return tools.map(annotate);
   return [...tools.map((t) => (CARD_TOOLS(t.name) ? { ...t, _meta: CARD_META } : t)), CARD_ACTION].map(annotate);
 }
@@ -133,6 +133,7 @@ export async function callTool(name: string, args: Record<string, unknown>, ui =
   if (name === "get_overview") return text(JSON.stringify({ ...status(data!), memory: data!.memory }));
   const result = isApp ? await app!.run(name, args ?? {}, { via: "mcp" }) : runTool(data!, name, args ?? {});
   if (result.proposal) {
+    await replaceOlder(result.proposal);
     const { data: row, error } = await supabase.from("coach_proposals").insert({ source: "mcp", client: await lastAppName(), proposal: result.proposal }).select("id").single();
     if (error) return text(`Couldn't save the proposal: ${error.message}`, true);
     globalThis.dispatchEvent?.(new Event(PROPOSALS_CHANGED));

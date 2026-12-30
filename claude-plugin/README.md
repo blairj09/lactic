@@ -8,9 +8,9 @@ This plugin lets Claude be your coach. Claude reads your plan, rides, power, fit
 
 ## What you need
 
-- Lactic on your computer, free from [lactic.fit](https://lactic.fit) or with Homebrew: `brew install --cask blairj09/lactic/lactic`. Open it once.
+- Lactic on your computer, free from [lactic.fit](https://lactic.fit) or on a Mac with Homebrew: `brew install --cask blairj09/lactic/lactic`. Open it once.
 - In Lactic, Settings → Coach set to "An AI app you already use", or let AI apps connect alongside the built-in coach.
-- macOS or Linux. On Windows, add Lactic to Claude from Lactic's Settings → Coach instead.
+- macOS, Windows or Linux (on Linux, the .deb package).
 
 ## Install
 
@@ -24,18 +24,18 @@ On claude.ai and in Cowork, add Lactic from Customize → Plugins once it's list
 
 ## What's in the plugin
 
-- **Lactic's tools (a local MCP server).** The plugin runs `scripts/lactic-mcp.sh`, which finds Lactic where it's installed (`/Applications/Lactic.app`, `/usr/bin/lactic`, or `/Applications/Lactic Preview.app`) and starts `lactic --mcp`. That is Lactic's own built-in bridge: it passes Claude's requests to the Lactic app over 127.0.0.1 on your computer, opening Lactic if it's closed when Claude uses one of its tools. The plugin contains no other code and downloads nothing.
+- **Lactic's tools (a local MCP server).** The plugin runs a short script, `scripts/lactic-mcp` on macOS and Linux and `scripts/lactic-mcp.cmd` on Windows, which finds Lactic where it's installed and starts `lactic --mcp`. It looks in `/Applications/Lactic.app` or `/usr/bin/lactic`; on Windows in `%LOCALAPPDATA%\Lactic`, or the folder you chose, which Lactic's installer notes in the registry; and last for Lactic Preview. That is Lactic's own built-in bridge: it passes Claude's requests to the Lactic app over 127.0.0.1 on your computer, opening Lactic if it's closed when Claude uses one of its tools. The plugin contains no other code and downloads nothing.
 - **A coaching skill** that tells Claude how to use Lactic's tools: start from the overview, quote Lactic's numbers instead of working them out, and suggest changes for you to apply.
 
 Lactic's MCP server loads in Claude Code and in Cowork sessions on your computer. Claude's chat doesn't start plugin servers, so for chat in the Claude desktop app use the button in Lactic's Settings → Coach, which adds Lactic there directly.
 
 ## Tools
 
-Tools that only read: `get_overview`, `get_athlete`, `get_plan`, `get_events`, `get_rides`, `get_ride`, `get_fitness`, `get_power`, `get_recovery`, `get_body`, `get_workouts`, `get_day_options`, `get_layout`, `check_app`, `list_plugins`, `read_plugin_metric`.
+Tools that only read: `get_overview`, `get_athlete`, `get_plan`, `get_events`, `get_rides`, `get_ride`, `get_runs`, `get_fitness`, `get_power`, `get_recovery`, `get_body`, `get_workouts`, `get_day_options`, `get_layout`, `get_app_history`, `check_app`, `list_plugins`, `read_plugin_metric`.
 
-Tools that suggest a change for you to apply in Lactic: `propose_workout`, `propose_swap`, `propose_day_change`, `propose_reset_day`, `propose_break`, `propose_extra`, `propose_availability`, `propose_event`, `propose_plan`, `propose_app_change`, `propose_layout_change`.
+Tools that suggest a change for you to apply in Lactic: `propose_workout`, `propose_new_workout`, `propose_swap`, `propose_day_change`, `propose_reset_day`, `propose_break`, `propose_extra`, `propose_availability`, `propose_event`, `propose_plan`, `propose_app_change`, `propose_layout_change`.
 
-Tools that act straight away: `remember` and `forget` (facts about you that Claude should keep in mind), `set_appearance` (light or dark theme), and `sync_now`, `test_connection`, `scan_for_devices`, `reconnect_device` for checking your gear and intervals.icu sync. None of them reads or returns an API key, and while a ride is under way only reading and the theme are allowed.
+Tools that act straight away: `remember` and `forget` (facts about you that Claude should keep in mind), `set_appearance` (light or dark theme), and `sync_now`, `test_connection`, `scan_for_devices`, `reconnect_device` for checking your gear and intervals.icu sync. In apps that show Lactic's cards, `lactic_card_action` is what a card's Apply, Dismiss and Open buttons call when you press them; Claude doesn't call it itself. None of them reads or returns an API key, and while a ride is under way only reading and the theme are allowed.
 
 ## Examples
 
@@ -43,6 +43,10 @@ Tools that act straight away: `remember` and `forget` (facts about you that Clau
 - "How did yesterday's threshold ride go?" Claude reads the ride and compares each interval with its target.
 - "I'm travelling Thursday to Sunday. Move my key workouts." Claude suggests the moved days, and you apply them in Lactic.
 - "Am I on track for my race in six weeks?" Claude reads your fitness trend and event and suggests a plan change if you need one.
+
+## Try it with a sample rider
+
+To see the plugin work without your own rides, download [Lactic-sample-rider.db](https://github.com/blairj09/lactic/releases/download/preview/Lactic-sample-rider.db): a made-up rider with twelve weeks of rides, sleep and weight, a training plan and an event in six weeks, already set to let Claude connect. Open Lactic for the first time, choose "Bring your data across" on the first screen and pick the file. (In a Lactic you already use, Settings → Your data → Restore from a backup swaps your data for the sample, so back up first.) Then ask any of the examples.
 
 ## Privacy policy
 

@@ -298,6 +298,8 @@ function RideWorkouts({ saved, ftp, days, levels, slots, favorites, heart }: Fav
   ];
   const typed = f.types.length !== 1;
 
+  const coachMade = useMemo(() => new Set(saved.filter((c) => c.fromCoach).map((c) => customKey(c.id))), [saved]);
+
   return (
     <Browser
       query={f.query}
@@ -327,14 +329,14 @@ function RideWorkouts({ saved, ftp, days, levels, slots, favorites, heart }: Fav
               name={i.workout.workout.name}
               line={`${typed && i.source === "library" ? `${LIBRARY_CATEGORY_LABELS[i.workout.category]} · ` : ""}${rideLine(i.workout)}`}
               workout={i.workout.workout}
-              tag={i.fits ? `${i.fits.label} on your plan` : null}
+              tag={i.fits ? `${i.fits.label} on your plan` : coachMade.has(i.key) ? "From your coach" : null}
               onOpen={() => setOpen(i)}
               actions={heart(i.key, i.workout.workout.name)}
             />
           ))}
         </List>
       ) : (
-        <p className="py-4 text-sm text-muted">{f.sources.includes("mine") && !saved.length ? "Nothing saved yet. Build or import one on the Ride page." : "No workouts match."}</p>
+        <p className="py-4 text-sm text-muted">{f.sources.includes("mine") && !saved.length ? "Nothing saved yet. Ask your coach for one, or build or import one on the Ride page." : "No workouts match."}</p>
       )}
 
       {open && (
@@ -342,7 +344,7 @@ function RideWorkouts({ saved, ftp, days, levels, slots, favorites, heart }: Fav
           name={open.workout.workout.name}
           line={`${open.source === "library" ? `${LIBRARY_CATEGORY_LABELS[open.workout.category]} · ` : ""}${rideLine(open.workout)}`}
           workout={open.workout.workout}
-          description={open.source === "library" ? open.workout.description : undefined}
+          description={open.source === "library" ? open.workout.description : coachMade.has(open.key) ? "From your coach." : undefined}
           ftp={ftp}
           onClose={() => setOpen(null)}
         >

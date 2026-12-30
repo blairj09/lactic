@@ -1,4 +1,4 @@
-import type { StoredRide } from "@/lib/activities";
+import { loadFreeRides, type StoredRide } from "@/lib/activities";
 import { localDate } from "@/lib/engine/activity";
 import { ZONES, type Zone } from "@/lib/engine/library";
 import { rideSetting, rideType, type CalendarRide } from "@/lib/engine/ride-calendar";
@@ -44,14 +44,15 @@ export async function loadCalendarRides(supabase: Supabase, rides: StoredRide[],
     if (isZone(zone)) logged.set(id, zone);
   }
 
-  // A plan day's workout belongs to the ride linked to it, else the longest counted ride that day.
+  // A plan day's workout belongs to the ride linked to it, else the longest counted ride that day that isn't a free ride.
+  const free = await loadFreeRides(supabase, rides);
   const planned = new Map<string, Zone>();
   for (const day of days) {
     const zone = day.chosen ? day.chosen.session?.zone : day.planned?.zone;
     if (!isZone(zone)) continue;
     const linked = day.activityId && byId.has(day.activityId) ? main(byId.get(day.activityId)!) : null;
     const longest = rides
-      .filter((r) => !r.duplicateOf && (r.sport ?? "ride") === "ride" && localDate(r.startedAt, timeZone) === day.day)
+      .filter((r) => !r.duplicateOf && !free.has(r.id) && (r.sport ?? "ride") === "ride" && localDate(r.startedAt, timeZone) === day.day)
       .sort((a, b) => b.durationSeconds - a.durationSeconds)[0];
     const id = linked ?? longest?.id;
     if (id) planned.set(id, zone);

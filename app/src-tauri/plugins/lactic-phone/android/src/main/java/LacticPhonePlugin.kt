@@ -40,6 +40,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @InvokeArg
 class ReadArgs {
@@ -80,6 +81,13 @@ class WorkoutArgs {
     var cadence: List<List<Double>>? = null
     /** Recorded in Lactic: with heart rate, it's saved beside another app's copy that has none. */
     var recordedHere: Boolean = false
+}
+
+@InvokeArg
+class ImageArgs {
+    var name: String = ""
+    /** PNG, base64. */
+    var data: String = ""
 }
 
 @InvokeArg
@@ -247,6 +255,23 @@ class LacticPhonePlugin(private val activity: Activity) : Plugin(activity) {
         answer(invoke) {
             val r = Health.save(ctx, args)
             mapOf("saved" to r.saved, "reason" to r.reason)
+        }
+    }
+
+    // --- Ride images ---------------------------------------------------------------------------
+
+    @Command
+    fun saveImage(invoke: Invoke) {
+        val args = invoke.parseArgs(ImageArgs::class.java)
+        answer(invoke) { RideImage.save(ctx, args.name, args.data) }
+    }
+
+    @Command
+    fun shareImage(invoke: Invoke) {
+        val args = invoke.parseArgs(ImageArgs::class.java)
+        answer(invoke) {
+            val sheet = RideImage.shareSheet(ctx, args.name, args.data)
+            withContext(Dispatchers.Main) { activity.startActivity(sheet) }
         }
     }
 

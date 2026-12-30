@@ -18,6 +18,7 @@ import {
   currentConversation,
   loadUnsummarized,
   saveConversationSummary,
+  replaceOlderWorkouts,
   saveMessage,
   type StoredMessage,
 } from "./store";
@@ -66,6 +67,7 @@ export async function answer(
   const history = await loadUnsummarized(supabase, conversation, HISTORY_MESSAGES);
   const reply = await coachChat(coach.complete, data, history, conversation.summary, hooks, page);
   const saved = await saveMessage(supabase, conversation, { role: "assistant", content: reply.message, proposals: reply.proposals, model: coach.model, ...replyMeta(reply) });
+  await replaceOlderWorkouts(supabase, history, saved);
   if (reply.memory.length) await applyMemory(supabase, reply.memory);
   return saved;
 }
@@ -126,7 +128,7 @@ async function todaysRide(supabase: Supabase, state: TrainingState): Promise<Rid
   const { main, others } = ridden;
   const stream = await loadStream(supabase, main.id).catch(() => null);
   const mark = markDays(complianceDays(state, addDays(state.today, -1), state.today), state.today).get(state.today);
-  const planned = plannedOn(state, mark?.movedFrom ?? state.today);
+  const planned = main.freeRide ? null : plannedOn(state, mark?.movedFrom ?? state.today);
   const answer = state.feedback.find((f) => f.rideId === main.id);
   return rideDebrief(
     main,

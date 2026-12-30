@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ExperimentalTag } from "@/components/experimental-tag";
 import { StravaRideLink } from "~/settings/strava-post-button";
+import { ShareImageButton } from "~/share/share-image";
+import { rideImage } from "@/lib/share/ride-image";
 import { GarminRideLink } from "~/settings/garmin-upload-button";
 import { experiments } from "@/lib/experiments";
 import WorkoutProfile from "@/components/workout-profile";
@@ -102,7 +104,10 @@ export default async function RideDetail({
   const mark = markDays(around, state.today).get(countsOn) ?? null;
   // A session ridden a day early or late is compared with the day it was planned for.
   const plannedDay = mark?.movedFrom ?? countsOn;
-  const planned = plannedOn(state, plannedDay);
+  // A free ride followed no workout, so it isn't measured against the day's, unless the rider counted it for one.
+  const free = Boolean(counted && state.rides.find((r) => r.id === counted.id)?.freeRide);
+  const noWorkout = free || (ride.source === "app" && !ride.duplicateOf && stream !== null && !stream.workout);
+  const planned = free ? null : plannedOn(state, plannedDay);
   const options = counted ? linkOptions(state, day) : [];
   const suggestion =
     counted && !state.rideLinks.has(counted.id) && mark?.mark === "unplanned"
@@ -194,6 +199,11 @@ export default async function RideDetail({
                 <ExperimentalTag />
               </Link>
             )}
+            <ShareImageButton
+              rideId={ride.id}
+              date={day}
+              image={rideImage(ride, stream, { ftp, maxHr: state.athlete.maxHr, units: readUnits(), day: formatDay(ride.startedAt, tz) })}
+            />
             {actions}
           </>
         }
@@ -255,12 +265,13 @@ export default async function RideDetail({
         />
       </StatStrip>
 
-      {(planned || ridden || options.length > 0) && (
+      {(planned || ridden || (counted && options.length > 0)) && (
         <PlannedPanel
           ride={counted ?? ride}
           planned={planned}
           ridden={ridden}
           mark={mark?.mark ?? null}
+          free={free}
           moved={plannedDay !== day ? plannedDay : null}
           execution={execution}
         >
@@ -268,7 +279,8 @@ export default async function RideDetail({
             <CountFor
               rideId={counted.id}
               ridden={day}
-              current={plannedDay}
+              current={free ? null : plannedDay}
+              noWorkout={noWorkout}
               options={options}
               suggestion={suggestion}
             />
@@ -358,6 +370,7 @@ const MARK_TONE: Record<
   moved: "neutral",
   missed: "negative",
   unplanned: "neutral",
+  free: "neutral",
 };
 
 function PlannedPanel({
@@ -366,6 +379,7 @@ function PlannedPanel({
   ridden,
   mark,
   moved,
+  free,
   execution,
   children,
 }: {
@@ -376,12 +390,15 @@ function PlannedPanel({
   ridden: Workout | null;
   mark: DayMark | null;
   moved: string | null;
+  /** A free ride: nothing to compare, only the choice of a planned day to count it for. */
+  free: boolean;
 }) {
   const session = planned?.session ?? null;
   const share = planned ? completion(planned, ride) : null;
   const sameWorkout = Boolean(
     session && ridden && session.workout.name === ridden.name,
   );
+  if (free) return <Panel title="Free ride">{children}</Panel>;
   return (
     <Panel
       title="Planned and done"

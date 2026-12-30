@@ -19,6 +19,7 @@ import { FEEL_AFTER_LABELS } from "../engine/levels";
 import { buildSession, ZONE_LABELS, ZONES, type Session, type Zone } from "../engine/library";
 import { checkTweaks, FOCUS_LABELS, FOCUSES, templateById, TEMPLATES, type Focus, type Param, type Params, type Template } from "../engine/templates";
 import { isWorkoutKey, pickFits, type WorkoutPick } from "../engine/picks";
+import { readSteps } from "../engine/workout-steps";
 import { customKey, customLibraryWorkout, keyOf, libraryKey, librarySession, WORKOUT_LIBRARY, workoutByKey } from "../engine/workout-library";
 import { dayOptions } from "../engine/overrides";
 import { BREAK_KIND_LABELS, BREAK_RIDING_LABELS, SAFETY_RULE_LABELS, SAFETY_RULE_NOTES, describeDay, GOAL_KIND_LABELS, GOAL_KINDS, RIDE_KINDS, goalIntensity, goalMinutes, INTENSITIES, PHASE_LABELS, PLAN_GOAL_LABELS, PLAN_GOALS, type Availability, type Break, type Goal, type GoalKind, type Intensity, type PlanDay, type PlanGoal, type Priority } from "../engine/plan";
@@ -290,6 +291,35 @@ export const PICK_TOOLS = [
   ),
 ];
 
+const stepFields = {
+  seconds: { type: "integer", minimum: 5, description: "Length, for every step except a repeat" },
+  percent: { type: "number", description: "Steady target, % of FTP (90 means 90%)" },
+  from_percent: { type: "number", description: "A ramp's start, % of FTP, with to_percent instead of percent" },
+  to_percent: { type: "number", description: "A ramp's end, % of FTP" },
+  all_out: { type: "boolean", description: "A sprint ridden all out: the trainer lets go of its target. Give percent too, as the planned effort" },
+  free_ride: { type: "boolean", description: "No target: ride as they like for these seconds" },
+};
+const stepSchema = (depth: number): Record<string, unknown> => ({
+  type: "object",
+  properties: depth ? { ...stepFields, repeat: { type: "integer", minimum: 1, maximum: 50, description: "Do steps this many times" }, steps: { type: "array", items: stepSchema(depth - 1) } } : stepFields,
+});
+
+/** Writing a new workout: in the chat and for AI apps, not in briefs or the weekly planning run. */
+export const NEW_WORKOUT_TOOLS = [
+  fn(
+    "propose_new_workout",
+    "Write a new workout for the athlete to save to My workouts, when they ask for one and nothing in get_workouts does what they want. You give the steps in order, warm-up to cool-down; the engine checks them and returns the length, TSS, zone and level. If the length isn't what they asked for or the level is far from theirs, call it again before you answer, with changed steps and replaces set to its name. With a date, one Apply saves it and puts it on that day. They see it as a card with its chart, and nothing is saved until they press the button.",
+    {
+      name: { type: "string", description: "Short and plain, like Hockey game" },
+      steps: { type: "array", items: stepSchema(2), description: "Each step is a steady target (seconds, percent), a ramp (seconds, from_percent, to_percent), a free ride (seconds, free_ride) or a repeat (repeat, steps). Repeats can hold one more level of repeats, for sets." },
+      date: date("Only when they want it on a day: the day"),
+      replaces: { type: "string", description: "When this is a new version of a workout you proposed earlier and they haven't saved (this reply's included): that one's name, exactly. The older card is then marked replaced" },
+      reason,
+    },
+    ["name", "steps", "reason"],
+  ),
+];
+
 /** The brief's own tool: which of today's options to suggest. */
 export const TODAY_TOOLS = [
   fn(
@@ -364,6 +394,8 @@ export function runTool(data: CoachData, name: string, args: Record<string, unkn
         const tweaks = args.targets && typeof args.targets === "object" ? fromDisplay(template, args.targets as Record<string, unknown>) : undefined;
         return propose(data, { kind: "workout", date: String(args.date ?? ""), template: template.id, level, minutes: optionalInt(args.minutes), tweaks }, args.reason);
       }
+      case "propose_new_workout":
+        return proposeNewWorkout(data, args);
       case "pick_workout":
         return pickWorkout(data, args);
       case "suggest_today": {
@@ -482,10 +514,27 @@ export function runTool(data: CoachData, name: string, args: Record<string, unkn
 function propose(data: CoachData, change: PlanChange, why: unknown): ToolResult {
   const effect = resolveChange(data.state, change);
   const proposal: Proposal = { change, summary: effect.summary, reason: typeof why === "string" ? why.trim().slice(0, 300) : "", status: "pending" };
-  if (effect.kind === "event" || effect.kind === "plan") proposal.preview = effect.preview;
+  if (effect.kind === "event" || effect.kind === "plan" || effect.kind === "new_workout") proposal.preview = effect.preview;
   const workout = proposedWorkout(effect);
   if (workout) proposal.workout = { workout, ftp: data.state.athlete.ftp };
   return { content: JSON.stringify({ proposed: effect.summary, note: "Shown to the athlete with an Apply button. Nothing changes until they press it." }), proposal };
+}
+
+function proposeNewWorkout(data: CoachData, args: Record<string, unknown>): ToolResult {
+  const text = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "");
+  const name = text(args.name);
+  const replaces = text(args.replaces);
+  const day = text(args.date);
+  const result = propose(data, { kind: "new_workout", id: crypto.randomUUID(), name, steps: readSteps(args.steps), ...(day ? { date: day } : {}), ...(replaces ? { replaces } : {}) }, args.reason);
+  // The engine's numbers go back to the coach, so it can quote them or adjust the steps.
+  const details = Object.fromEntries((result.proposal?.preview?.fields ?? []).map((f) => [f.label, f.value]));
+  return { ...result, content: JSON.stringify({ proposed: result.proposal!.summary, engine: details, note: "Shown to the athlete as a card with its chart. Nothing is saved until they press the button." }) };
+}
+
+/** New workouts proposed in a conversation, as the coach needs them to write a next version. Null when there are none. */
+export function proposedWorkouts(proposals: Proposal[]): string | null {
+  const made = proposals.flatMap((p) => (p.change.kind === "new_workout" && p.status !== "replaced" ? [{ name: p.change.name, ...(p.change.date ? { date: p.change.date } : {}), status: p.status === "applied" ? "saved" : p.status === "pending" ? "waiting for them" : "dismissed", steps: p.change.steps }] : [])).slice(-3);
+  return made.length ? `New workouts you wrote in this conversation, newest last. To change one, call propose_new_workout with all its steps, and replaces when it's still waiting:\n${JSON.stringify(made)}` : null;
 }
 
 /** The snapshot that opens every conversation turn, so simple questions need no tools. */

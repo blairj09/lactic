@@ -15,6 +15,7 @@ import { sportGroup } from "@/lib/engine/all-training";
 import type { PowerCurve } from "@/lib/engine/power";
 import type { ChartStream, RideInterval } from "@/lib/engine/ride-detail";
 import { readAdaptations, type Adaptation } from "@/lib/ride/adapt";
+import type { RideSeconds } from "@/lib/fit/stored";
 import type { Workout } from "@/lib/engine/workout";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -65,6 +66,8 @@ export interface RideStream extends ChartStream {
   intervals?: RideInterval[] | null;
   /** What adaptive workouts changed during the ride (an experiment). */
   adaptations?: Adaptation[] | null;
+  /** Every second's readings, saved for files made from the ride later. Not loaded with the stream. */
+  seconds?: RideSeconds;
 }
 
 export interface StoredRide {
@@ -89,6 +92,8 @@ export interface StoredRide {
   duplicateOf: string | null;
   intervalsId: string | null;
   details?: (RunDetails & SessionDetails) | null;
+  /** Ridden in Lactic without a workout and not counted for a plan day by the rider: never measured against the plan. Set by loadTrainingState. */
+  freeRide?: true;
 }
 
 /**
@@ -214,6 +219,9 @@ async function storeStreams(supabase: Supabase, userId: string, rides: NewRide[]
         watts: s.watts,
         heart_rate: s.heartRate,
         cadence: s.cadence,
+        watts_max: s.peaks?.watts ?? null,
+        heart_rate_max: s.peaks?.heartRate ?? null,
+        cadence_max: s.peaks?.cadence ?? null,
         virtual_altitude: s.virtualAltitude ?? null,
         virtual_speed: s.virtualSpeed ?? null,
         virtual_route: s.virtualRoute ?? null,
@@ -224,6 +232,7 @@ async function storeStreams(supabase: Supabase, userId: string, rides: NewRide[]
         // Only when there's something to keep, so rides upsert the same as before it existed.
         ...(s.adaptations?.length ? { adaptations: s.adaptations } : {}),
         ...(s.speed ? { speed: s.speed } : {}),
+        ...(s.seconds ? { seconds: s.seconds } : {}),
       },
     ];
   });
@@ -263,6 +272,13 @@ export async function loadHrStreams(
   );
 }
 
+/** Every second's readings of a ride recorded in Lactic; null when they weren't kept. */
+export async function loadSeconds(supabase: Supabase, activityId: string): Promise<RideSeconds | null> {
+  const { data, error } = await supabase.from("activity_streams").select("seconds").eq("activity_id", activityId).maybeSingle();
+  if (error) return (console.error(error), null);
+  return (data?.seconds as RideSeconds | null | undefined) ?? null;
+}
+
 export async function loadStream(supabase: Supabase, activityId: string): Promise<StoredStream | null> {
   const { data, error } = await supabase.from("activity_streams").select("*").eq("activity_id", activityId).maybeSingle();
   if (error) return (console.error(error), null);
@@ -273,6 +289,7 @@ export async function loadStream(supabase: Supabase, activityId: string): Promis
     watts: data.watts,
     heartRate: data.heart_rate,
     cadence: data.cadence,
+    peaks: data.watts_max || data.heart_rate_max || data.cadence_max ? { watts: data.watts_max ?? null, heartRate: data.heart_rate_max ?? null, cadence: data.cadence_max ?? null } : null,
     virtualAltitude: data.virtual_altitude ?? null,
     virtualSpeed: data.virtual_speed ?? null,
     virtualRoute: data.virtual_route ?? null,
@@ -283,6 +300,15 @@ export async function loadStream(supabase: Supabase, activityId: string): Promis
     adaptations: readAdaptations(data.adaptations),
     speed: data.speed ?? null,
   };
+}
+
+/** Which of these rides were recorded in Lactic without a workout to follow: free rides and virtual routes. */
+export async function loadFreeRides(supabase: Supabase, rides: Pick<StoredRide, "id" | "source">[]): Promise<Set<string>> {
+  const ids = rides.filter((r) => r.source === "app").map((r) => r.id);
+  if (!ids.length) return new Set();
+  const { data, error } = await supabase.from("activity_streams").select("activity_id").in("activity_id", ids).is("workout", null);
+  if (error) return (console.error(error), new Set());
+  return new Set(data.map((r) => r.activity_id as string));
 }
 
 /** One ride by id, copies included. */

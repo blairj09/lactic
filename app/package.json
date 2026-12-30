@@ -15,6 +15,7 @@
     "plugins:catalog": "node scripts/build-plugin-catalog.mjs",
     "lint": "eslint src evals",
     "eval:coach": "vite-node evals/cli.ts --",
+    "sample-rider": "vite-node scripts/sample-rider.ts",
     "tauri": "tauri",
     "tauri:preview": "VITE_LACTIC_CHANNEL=preview tauri dev --config src-tauri/tauri.preview.conf.json",
     "tauri:modular": "VITE_LACTIC_CHANNEL=modular tauri dev --config src-tauri/tauri.modular.conf.json"
@@ -52,12 +53,14 @@
     "@types/sql.js": "^1.4.11",
     "@types/web-bluetooth": "^0.0.21",
     "@vitejs/plugin-react": "^5.2.0",
+    "cross-spawn": "^7.1.2",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.72.1",
     "vite": "^7.3.7",
+    "vite-node": "^3.2.4",
     "vitest": "^3.2.7"
   }
 }

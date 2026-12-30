@@ -9,6 +9,12 @@ import { bestWindow, type ChartStream, type Route } from "@/lib/engine/ride-deta
 import RideChart, { type Span } from "./ride-chart";
 import RouteMap from "./route-map";
 
+/** Where a best effort was. One shorter than a point is in the point with the highest second, not the highest mean. */
+const findBest = (stream: ChartStream, seconds: number) => {
+  const watts = seconds < stream.step && stream.peaks?.watts ? stream.peaks.watts : stream.watts;
+  return watts ? bestWindow(watts, stream.step, seconds) : null;
+};
+
 /**
  * The map, the Ride Overview chart and the power curve, tied together: a span dragged or zoomed on
  * the chart is highlighted on the map, and a duration picked on the power curve marks where that best effort was.
@@ -43,7 +49,7 @@ export default function RideExplorer({
   const [selecting, setSelecting] = useState<Span | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const effort = useMemo(
-    () => (picked !== null && stream?.watts ? bestWindow(stream.watts, stream.step, picked) : null),
+    () => (picked !== null && stream ? findBest(stream, picked) : null),
     [picked, stream],
   );
   // Memoized so the map doesn't refit on every render.
@@ -52,7 +58,7 @@ export default function RideExplorer({
   const pick = (duration: number | null) => {
     setPicked(duration);
     // Bring a best effort outside the zoom back into view.
-    const found = duration !== null && stream?.watts ? bestWindow(stream.watts, stream.step, duration) : null;
+    const found = duration !== null && stream ? findBest(stream, duration) : null;
     if (found && zoom && (found.from < zoom[0] || found.to > zoom[1])) setZoom(null);
   };
 
@@ -66,7 +72,7 @@ export default function RideExplorer({
 
       <Panel title="Ride Overview" meta={targetNote}>
         {stream ? (
-          <RideChart stream={stream} targetLabel={targetLabel} zoom={zoom} onZoom={setZoom} onSelecting={setSelecting} highlight={highlight} />
+          <RideChart stream={stream} targetLabel={targetLabel} zoom={zoom} onZoom={setZoom} onSelecting={setSelecting} highlight={highlight} bestSecond={curve?.[1] ?? null} />
         ) : (
           <p className="text-sm text-muted">
             This ride was saved before rides kept their readings. Rides from now on have charts; for older ones, re-import the last 2 years from intervals.icu.
@@ -84,7 +90,7 @@ export default function RideExplorer({
               <span className="flex items-center gap-3">
                 <span>
                   Best {shortDuration(picked)}
-                  {effort && stream?.watts ? `: ${effort.watts} W, marked on the ${route ? "map and chart" : "chart"}` : ""}
+                  {effort ? `: ${Math.round(curve?.[picked] ?? effort.watts)} W, marked on the ${route ? "map and chart" : "chart"}` : ""}
                 </span>
                 <button type="button" className="underline hover:text-ink" onClick={() => pick(null)}>
                   Clear

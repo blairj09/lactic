@@ -82,6 +82,8 @@ A daily recovery score from sleep, HRV and resting heart rate, plus sleep stages
 
 intervals.icu also brings in your ride history from Zwift, Garmin, Wahoo and most other apps. You can import FIT, GPX and TCX files (or a Strava archive) too, and connect Strava in **Settings → Connections** to post your rides there, titled by your coach if you like (experimental). Connect Garmin Connect there too, on a computer, and rides upload to it named after the workout. Garmin offers apps no way to add rides, so Lactic signs in the way Garmin's own app does, and Garmin may break that at any time. Indoor rides carry a virtual distance from your power and weight, so Strava counts them as Virtual Rides.
 
+On a ride page, **Share image** makes a picture of the ride, light or dark, to add to a Strava post or send to a friend.
+
 On a ride page, **Export FIT** saves a Lactic file. In **Settings → Connections → FIT export**, you can instead choose a Garmin model and optionally enter the unit ID of a matching device you own. Where known, the file declares a firmware version for that model; it does not read your device's version. Upload success, device recognition, training metrics and challenge credit are not guaranteed and depend on Garmin and the ride data. Bulk exports, intervals.icu and Strava keep the Lactic identity. Garmin Connect uploads use the Garmin identity when you turn on **Upload as a Garmin device** under Garmin Connect.
 
 ### Plugins
@@ -97,10 +99,10 @@ Write your own with the [starter and SDK](plugins/), or hand [AI-GUIDE.md](plugi
 | Coach | What you get |
 | --- | --- |
 | **Built-in** | Chat inside Lactic on a model you pick: OpenRouter (just sign in, no key to copy), Anthropic, OpenAI, Gemini, any OpenAI-compatible API, or a free local model with Ollama or LM Studio. A morning brief and weekly workout picks. |
-| **An AI app you already use** | Lactic runs an MCP server on your computer. One click adds it to Claude Desktop; any MCP app can connect. Apps that show MCP Apps, like Claude Desktop, get Lactic cards in the chat: workout suggestions to apply, rides and fitness charts. In Claude Code and Cowork, add the [Lactic plugin](claude-plugin/): `/plugin install lactic --marketplace blairj09/lactic`. |
+| **An AI app you already use** | Lactic runs an MCP server on your computer. One click adds it to Claude Desktop; any MCP app can connect. Apps that show MCP Apps, like Claude Desktop, get Lactic cards in the chat: workout suggestions to apply, rides and fitness charts. In Claude Code and Cowork on Mac, Windows or Linux, add the [Lactic plugin](claude-plugin/): `/plugin install lactic --marketplace blairj09/lactic`. |
 | **None** | The plan, the workouts and your numbers. Nothing leaves your computer. |
 
-The coach reads the engine's numbers through tools and **suggests** changes: a workout (with its chart), a move or swap, an event, or a new or changed plan. Its card lists what changes, and nothing changes until you press **Apply**. **App history** (Settings → Your data) lists every change to your plan, settings, workouts and plugins, who made it (you, the coach, an AI app or Lactic), and lets you undo any of them. Keys live in your OS keychain. Cloud models stop at a monthly limit you set (default $10). See [choosing a coach model](docs/coach-models.md).
+The coach reads the engine's numbers through tools and **suggests** changes: a workout (with its chart), a new one it writes from your description and you save to My workouts, a move or swap, an event, or a new or changed plan. Its card lists what changes, and nothing changes until you press **Apply**. **App history** (Settings → Your data) lists every change to your plan, settings, workouts and plugins, who made it (you, the coach, an AI app or Lactic), and lets you undo any of them. Keys live in your OS keychain. Cloud models stop at a monthly limit you set (default $10). See [choosing a coach model](docs/coach-models.md).
 
 ### On your phone
 

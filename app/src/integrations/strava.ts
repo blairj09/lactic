@@ -18,8 +18,8 @@ import { lapStarts, type RideInterval } from "@/lib/engine/ride-detail";
 import type { Workout } from "@/lib/engine/workout";
 import { stravaDescription, stravaTitle } from "@/lib/strava/describe";
 import { encodeRideFit } from "@/lib/fit/encode";
-import { storedRidePlace } from "@/lib/fit/stored";
-import { loadStream } from "@/lib/activities";
+import { storedRideSamples } from "@/lib/fit/stored";
+import { loadSeconds, loadStream } from "@/lib/activities";
 import { createClient } from "~/db/supabase-client";
 import { invoke, isDesktop, isPhone, os } from "~/platform/native";
 import { phoneStatus, webAuth } from "~/phone/plugin";
@@ -205,19 +205,17 @@ export async function postRideToStrava(activityId: string) {
   const connection = await loadStrava(db);
   if (!connection) throw new Error("Connect Strava in Settings → Connections first.");
   if (connection.needsReconnect) throw new Error("Strava signed Lactic out. Connect Strava again in Settings.");
-  const { data: ride, error } = await db.from("activities").select("started_at, source").eq("id", activityId).maybeSingle();
+  const { data: ride, error } = await db.from("activities").select("started_at, source, power_curve").eq("id", activityId).maybeSingle();
   if (error) throw error;
-  const stream = await loadStream(db, activityId);
+  const [stream, seconds] = await Promise.all([loadStream(db, activityId), loadSeconds(db, activityId)]);
   if (!ride || !stream || !(stream.watts?.length || stream.heartRate?.length)) throw new Error("This ride has no recording to send.");
   const { data: settings } = await db.from("athlete_settings").select("weight_kg").maybeSingle();
   const weightKg = settings?.weight_kg === null || settings?.weight_kg === undefined ? null : Number(settings.weight_kg);
+  const samples = storedRideSamples({ ...stream, source: ride.source, seconds, bestSecond: ride.power_curve?.[1] ?? null }, weightKg);
+  if (!samples) throw new Error("This ride has no recording to send.");
   const fit = encodeRideFit({
     startedAt: new Date(ride.started_at),
-    watts: stream.watts ?? [],
-    heartRate: stream.heartRate ?? [],
-    cadence: stream.cadence ?? [],
-    stepSeconds: stream.step,
-    ...storedRidePlace({ ...stream, source: ride.source, watts: stream.watts ?? [] }, weightKg),
+    ...samples,
     laps: lapStarts(stream.intervals),
   });
   const { error: queueError } = await db

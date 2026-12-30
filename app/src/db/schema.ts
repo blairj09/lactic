@@ -117,6 +117,12 @@ export const TABLES: Record<string, Table> = {
       watts: { type: "array" },
       heart_rate: { type: "array" },
       cadence: { type: "array" },
+      /** The highest second in each point of the three above, which are means. */
+      watts_max: { type: "array" },
+      heart_rate_max: { type: "array" },
+      cadence_max: { type: "array" },
+      /** Every second of power, heart rate and cadence ({ watts, heartRate, cadence }), on rides recorded in Lactic: for exports and later uploads. */
+      seconds: { type: "json" },
       virtual_altitude: { type: "array" },
       virtual_speed: { type: "array" },
       virtual_route: { type: "json" },
@@ -226,6 +232,8 @@ export const TABLES: Record<string, Table> = {
       user_id: user,
       name: { type: "text", notNull: true },
       segments: { type: "json", notNull: true },
+      /** "coach" for one the coach (built in, or in an AI app) wrote; empty for the rider's own. */
+      source: { type: "text" },
       created_at: now,
       updated_at: now,
     },

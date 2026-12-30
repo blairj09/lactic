@@ -54,6 +54,10 @@ export const saveWeighIn = (w: { id: string; at: number; kg: number; fatPercent:
 export const removeDuplicateWorkouts = () => call<{ removed: number }>("remove_duplicate_workouts");
 /** Pairs with the computer whose QR code (a https://lactic.fit/pair#... link) was scanned. */
 export const pair = (url: string) => call<{ computer: string }>("pair", { url });
+/** Adds a PNG (base64) to the phone's photos. */
+export const saveImage = (name: string, data: string) => call<void>("save_image", { name, data });
+/** Opens the phone's share sheet with a PNG (base64). */
+export const shareImage = (name: string, data: string) => call<void>("share_image", { name, data });
 export const unpair = () => call<void>("unpair");
 /** One sealed request to the computer; resolves with its answer. */
 export const send = <T>(kind: string, body: unknown, timeout?: number) => call<T>("send", { kind, body, timeout });

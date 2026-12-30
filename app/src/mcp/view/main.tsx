@@ -5,7 +5,7 @@
 import "./view.css";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ProposalFields, ProposalPlan, ProposalWorkout } from "@/app/coach/proposal-card";
+import { ProposalFields, ProposalPlan, proposalWords, ProposalWorkout } from "@/app/coach/proposal-card";
 import RideChart, { type Span } from "@/app/rides/[id]/ride-chart";
 import FitnessChart from "@/components/fitness-chart";
 import { button } from "@/components/ui";
@@ -50,7 +50,7 @@ function Proposal({ card, host }: { card: ProposalCard; host: Host }) {
       .callTool(CARD_ACTION_TOOL, { action: "status", proposal_id: card.id })
       .then((r) => {
         const s = r.structuredContent?.status;
-        if (s === "pending" || s === "applied" || s === "dismissed") setStatus(s);
+        if (s === "pending" || s === "applied" || s === "dismissed" || s === "replaced") setStatus(s);
       })
       .catch(() => {});
   }, [card.id, host]);
@@ -61,7 +61,7 @@ function Proposal({ card, host }: { card: ProposalCard; host: Host }) {
     try {
       const r = await host.callTool(CARD_ACTION_TOOL, { action, proposal_id: card.id, code: card.code });
       const s = r.structuredContent?.status;
-      if (s === "applied" || s === "dismissed" || s === "pending") setStatus(s);
+      if (s === "applied" || s === "dismissed" || s === "pending" || s === "replaced") setStatus(s);
       setMessage({ ok: !r.isError, text: textOf(r) || (r.isError ? "Lactic couldn't do that." : "Done.") });
     } catch (e) {
       setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -71,6 +71,7 @@ function Proposal({ card, host }: { card: ProposalCard; host: Host }) {
   }
 
   const p = card.proposal;
+  const words = proposalWords(p);
   return (
     <Shell host={host} open="/plan">
       <p className="text-base font-semibold">{p.summary}</p>
@@ -81,14 +82,14 @@ function Proposal({ card, host }: { card: ProposalCard; host: Host }) {
       {status === "pending" ? (
         <div className="flex gap-2">
           <button type="button" className={button.smallPrimary} disabled={busy !== null} onClick={() => void decide("apply")}>
-            {busy === "apply" ? "Applying…" : "Apply"}
+            {busy === "apply" ? words.applying : words.apply}
           </button>
           <button type="button" className={button.small} disabled={busy !== null} onClick={() => void decide("dismiss")}>
             Dismiss
           </button>
         </div>
       ) : (
-        <p className="text-muted">{status === "applied" ? "Applied in Lactic." : "Dismissed."}</p>
+        <p className="text-muted">{status === "applied" ? `${words.decided.applied} in Lactic.` : `${words.decided[status]}.`}</p>
       )}
       {message && !message.ok && <p className="text-negative">{message.text}</p>}
     </Shell>
@@ -116,7 +117,7 @@ function Ride({ card, host }: { card: RideCard; host: Host }) {
         <p className="text-base font-semibold">{card.title}</p>
         <p className="text-muted">{card.line}</p>
       </div>
-      {card.stream ? <RideChart stream={card.stream} targetLabel={card.targetLabel} zoom={zoom} onZoom={setZoom} highlight={null} /> : <p className="text-muted">This ride has no stored readings to chart.</p>}
+      {card.stream ? <RideChart stream={card.stream} targetLabel={card.targetLabel} zoom={zoom} onZoom={setZoom} highlight={null} bestSecond={card.bestSecond} /> : <p className="text-muted">This ride has no stored readings to chart.</p>}
       <Stats stats={card.stats} />
       {card.blocks.length > 0 && (
         <table className="num w-full text-left">
