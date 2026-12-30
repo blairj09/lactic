@@ -52,6 +52,7 @@
     "@types/sql.js": "^1.4.11",
     "@types/web-bluetooth": "^0.0.21",
     "@vitejs/plugin-react": "^5.2.0",
+    "cross-spawn": "^7.1.2",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "tailwindcss": "^4.3.5",

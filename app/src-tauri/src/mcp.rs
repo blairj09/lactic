@@ -656,6 +656,15 @@ fn open_app() {
             return;
         }
     }
+    // On Windows the desktop (Explorer) opens it, for the same reason: AI apps stop a bridge
+    // together with every process under it.
+    #[cfg(windows)]
+    if let Some(windows) = std::env::var_os("SystemRoot") {
+        let explorer = PathBuf::from(windows).join("explorer.exe");
+        if Command::new(explorer).arg(&exe).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok() {
+            return;
+        }
+    }
     let mut command = Command::new(exe);
     command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(unix)]

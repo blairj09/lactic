@@ -274,6 +274,17 @@ jobs:
           rm -rf src-tauri/target/release/bundle src-tauri/target/*/release/bundle
           npx tauri bundle --bundles ${{ matrix.bundles }} ${args[@]+"${args[@]}"}
         working-directory: app
+      - name: The Claude plugin works with this build (Windows)
+        # Installs it, starts it through claude-plugin/ as Claude does, and has a tool open the app.
+        if: runner.os == 'Windows' && github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe "$RUNNER_TEMP/lactic-setup.exe"
+          powershell -Command "Start-Process -Wait '$RUNNER_TEMP/lactic-setup.exe' -ArgumentList '/S'"
+          node scripts/check-claude-plugin.mjs --opens
+          taskkill //im lactic.exe //f
+        working-directory: app
       - name: Notarize the .dmg too (Mac)
         # Tauri notarizes the app inside; notarizing and stapling the disk image as well means
         # the Mac checks it once, offline, when it's opened.

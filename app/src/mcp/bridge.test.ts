@@ -8,6 +8,8 @@ import { localClient } from "~/db/supabase-client";
 import { applyChange } from "@/app/coach/actions";
 import { callTool, cardResource, mcpTools } from "./bridge";
 import { CARD_ACTION_TOOL, CARD_URI, safePath, thinStream } from "./card-data";
+import { CHAT_ONLY_TOOLS, SUPPORT_TOOLS } from "~/support/definitions";
+import pluginReadme from "../../../claude-plugin/README.md?raw";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -45,6 +47,11 @@ describe("MCP tools", () => {
     expect(ann("forget")).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     expect(ann(CARD_ACTION_TOOL)).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     expect(ann("remember")?.readOnlyHint).toBe(false);
+  });
+
+  it("are all named in the Claude plugin's README, which its directory listing shows", () => {
+    const names = [...mcpTools(true).map((t) => t.name), ...SUPPORT_TOOLS.map((t) => t.function.name).filter((n) => !CHAT_ONLY_TOOLS.includes(n))];
+    expect(names.filter((n) => !pluginReadme.includes(`\`${n}\``))).toEqual([]);
   });
 
   it("reads the engine's numbers", async () => {
