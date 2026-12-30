@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Free FTP test and calculator for cyclists | Lactic</title>
+<meta name="description" content="Take a free ramp or 20-minute FTP test on your smart trainer, in your browser or the app. Then get your FTP and power zones. No account.">
+<meta property="og:title" content="Free FTP test and calculator for cyclists">
+<meta property="og:description" content="Take a free ramp or 20-minute FTP test on your smart trainer, in your browser or the app. Then get your FTP and power zones. No account.">
+<meta property="og:url" content="https://lactic.fit/ftp-test">
+<link rel="canonical" href="https://lactic.fit/ftp-test">
+<meta property="og:image" content="https://lactic.fit/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#2b55d6">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/pages.css">
+<script>(function(){var u=navigator.userAgent||"",i=/Mac/.test(navigator.platform||"")&&navigator.maxTouchPoints>1;if(/android|iphone|ipad|ipod|mobile/i.test(u)||i)document.documentElement.classList.add("is-phone")})();</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "Is the FTP test really free?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. Both tests are free in the browser and in the app, with no account."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Which test should I take?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "The ramp test if you're new to testing: it's short and there's no pacing to get wrong. The 20-minute test if you can pace a long, hard effort. Stick with one, so your results compare."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Do I need a smart trainer?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "For the ramp test, a smart trainer is best, because it raises the watts for you. The 20-minute test works with any power meter."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Why 75% and 95%?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Both are coaching conventions for estimating the power you can hold for about an hour. They're close for most riders and a little high or low for some. If your threshold workouts feel far too easy or too hard, adjust."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How often should I test?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "About every eight weeks, or when your workouts start to feel easy. Go in rested."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Which browsers work?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Chrome or Edge on a computer with Bluetooth. Safari and Firefox can't connect to a trainer, so use the app there."
+   }
+  }
+ ]
+}
+</script>
+</head>
+<body>
+<header class="site-header"><div class="wrap">
+  <a class="brand" href="/"><span class="brand-mark"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 21V15H4.5V10.5H7V6.5H9.5V3H12V15H22V21Z" fill="currentColor"/></svg></span> Lactic<span class="beta-tag">Beta</span></a>
+  <nav class="nav" aria-label="Main">
+    <a class="nav-link" href="/#why">Training</a>
+    <a class="nav-link" href="/ftp-test">FTP test</a>
+    <a class="nav-link" href="/workouts">Workouts</a>
+    <a class="nav-link" href="/#ride">Try a ride</a>
+    <a class="nav-link" href="https://github.com/blairj09/lactic">GitHub</a>
+    <a class="nav-cta" href="https://github.com/blairj09/lactic/releases/latest" data-download>Download</a>
+  </nav>
+</div></header>
+<main class="sp">
+<div class="wrap top two">
+  <div class="intro">
+    <h1>Free FTP test</h1>
+    <p class="lede">FTP is the power you can hold for about an hour. Every structured workout is built from it. Take the test on your trainer, free, then get your zones.</p>
+    <div class="buttons"><a class="btn btn-primary desktop-only" href="/#ride">Take it in your browser</a><a class="btn btn-secondary" href="https://github.com/blairj09/lactic/releases/latest" data-download>Download the app</a><a class="btn btn-primary phone-testflight" href="https://testflight.apple.com/join/nDjt8pAG">Join the iPhone beta</a></div>
+    <p class="phone-only small">Or open this page on your computer to take it in the browser.</p><p class="small desktop-only">In the browser: Chrome or Edge on a computer, and a Bluetooth smart trainer. No account.</p>
+  </div>
+  <div class="box calc">
+    <h2 style="font-size:24px;letter-spacing:-.02em">FTP calculator</h2>
+    <div class="pick" role="group" aria-label="What you have"><button type="button" data-mode="ramp" aria-pressed="true">Ramp test</button><button type="button" data-mode="twenty" aria-pressed="false">20 minutes</button><button type="button" data-mode="known" aria-pressed="false">I know it</button></div>
+    <div class="fields"><label for="best"><span id="best-label">Best minute (W)</span><input id="best" type="number" inputmode="numeric" min="50" max="900" value="320"></label><label for="kg">Weight (kg), optional<input id="kg" type="number" inputmode="decimal" min="30" max="200" value="72"></label></div>
+    <div class="result" aria-live="polite"><b id="ftp">240<small>W</small></b><span class="fact" id="wkg">3.3 W/kg</span></div>
+    <div class="zones" id="zones"></div>
+  </div>
+</div>
+<section class="white"><div class="wrap">
+  <h2>Two tests. Pick one.</h2>
+  <div class="cols">
+    <div class="box"><div class="plot" data-segs="[[480,0.45,0.5],[60,0.5],[60,0.56],[60,0.62],[60,0.68],[60,0.74],[60,0.8],[60,0.86],[60,0.92],[60,0.98],[60,1.04],[60,1.1],[60,1.16],[60,1.22],[60,1.28],[60,1.34],[60,1.4],[60,1.46],[300,0.5,0.4]]"></div><h3>Ramp test</h3><p class="fact">About 20 to 25 minutes · FTP = 75% of your best minute</p>
+      <ol><li>Warm up for 8 minutes.</li><li>Every minute, the trainer adds 6% of your current FTP. Don't know it? Lactic starts from a guess.</li><li>Stay seated and keep your cadence up.</li><li>Stop when you can't hold the watts. That's the test.</li></ol></div>
+    <div class="box"><div class="plot" data-segs="[[600,0.45,0.7],[60,1],[60,0.55],[60,1],[60,0.55],[60,1],[60,0.55],[300,1.05],[540,0.5],[1200,1.05,1.05,1],[600,0.6,0.4]]"></div><h3>20-minute test</h3><p class="fact">60 minutes · FTP = 95% of your best 20 minutes</p>
+      <ol><li>Warm up for 10 minutes, then three fast minutes with easy ones between.</li><li>Ride 5 minutes hard, then 9 minutes easy.</li><li>Ride 20 minutes as hard as you can hold. Start a touch easier than you want to.</li><li>Cool down for 10 minutes.</li></ol></div>
+  </div>
+</div></section>
+<section><div class="wrap">
+  <h2>Get a number you can trust.</h2>
+  <div class="why">
+    <div><h3>Go in rested</h3><p>Take it easy the day before. Tired legs test low.</p></div>
+    <div><h3>Keep cool</h3><p>Point a fan at yourself. Heat costs watts.</p></div>
+    <div><h3>Same setup each time</h3><p>Same trainer, same test, similar time of day. Then a change is you, not the gear.</p></div>
+    <div><h3>Then use it</h3><p>Lactic sets your FTP from the test, and every workout and plan follows it. Start with one of <a href="/workouts">202 free ERG workouts</a>, or read <a href="/science#ftp">the science behind the numbers</a>.</p></div>
+  </div>
+</div></section>
+<section class="faq"><div class="wrap"><h2>Questions riders ask.</h2><div class="faq-list"><details class="faq-item"><summary>Is the FTP test really free?</summary><p>Yes. Both tests are free in the browser and in the app, with no account.</p></details><details class="faq-item"><summary>Which test should I take?</summary><p>The ramp test if you&#x27;re new to testing: it&#x27;s short and there&#x27;s no pacing to get wrong. The 20-minute test if you can pace a long, hard effort. Stick with one, so your results compare.</p></details><details class="faq-item"><summary>Do I need a smart trainer?</summary><p>For the ramp test, a smart trainer is best, because it raises the watts for you. The 20-minute test works with any power meter.</p></details><details class="faq-item"><summary>Why 75% and 95%?</summary><p>Both are coaching conventions for estimating the power you can hold for about an hour. They&#x27;re close for most riders and a little high or low for some. If your threshold workouts feel far too easy or too hard, adjust.</p></details><details class="faq-item"><summary>How often should I test?</summary><p>About every eight weeks, or when your workouts start to feel easy. Go in rested.</p></details><details class="faq-item"><summary>Which browsers work?</summary><p>Chrome or Edge on a computer with Bluetooth. Safari and Firefox can&#x27;t connect to a trainer, so use the app there.</p></details></div></div></section>
+<section class="download"><div class="wrap"><h2>Test. Then train.</h2><p>Lactic turns your FTP into a plan that fits your week. Free and open source, for Mac, Windows and Linux.</p><div class="buttons"><a class="btn btn-white" href="https://github.com/blairj09/lactic/releases/latest" data-download>Download Lactic</a><a class="btn btn-white phone-testflight" href="https://testflight.apple.com/join/nDjt8pAG">Join the iPhone beta</a><a class="btn btn-outline" href="/#ride">Try a ride</a></div></div></section>
+</main>
+<footer class="site-footer"><div class="wrap">
+  <span>Lactic · lactic.fit</span>
+  <span><a href="/ftp-test">Free FTP test</a> · <a href="/workouts">ERG workouts</a> · <a href="/science">The science</a> · Ride Free.</span>
+  <span class="footer-legal">Lactic and the Lactic logo are trademarks of James Blair. <a href="https://github.com/blairj09/lactic/blob/main/TRADEMARKS.md">Trademark policy</a> · <a href="/privacy">Privacy</a></span>
+</div></footer>
+<script>
+// A workout as a stepped shape, colored by power zone. Segments: [seconds, from, to?, allOut?] as shares of FTP.
+function workoutSvg(segs, top) {
+  var limits = [0.55, 0.75, 0.9, 1.05, 1.2, 1.5], total = 0, x = 0, out = "";
+  segs.forEach(function (s) { total += s[0]; });
+  segs.forEach(function (s) {
+    var a = s[1], b = s[2] === undefined ? a : s[2], mid = (a + b) / 2, z = 1;
+    limits.forEach(function (l) { if (mid > l + 1e-9) z++; });
+    var w = s[0] / total * 1000, y = function (v) { return (100 - Math.min(v / top, 1) * 100).toFixed(1); };
+    out += '<path fill="var(--z' + z + ')" d="M' + x.toFixed(1) + " 100V" + y(a) + "L" + (x + w).toFixed(1) + " " + y(b) + 'V100Z"/>';
+    x += w;
+  });
+  return '<svg class="wk" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">' + out + "</svg>";
+}
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  document.querySelectorAll("[data-segs]").forEach(function (el) { el.innerHTML = workoutSvg(JSON.parse(el.dataset.segs), 1.5); });
+  // Same rules as the app's engine: 75% of the best minute, 95% of the best 20 minutes.
+  var MODES = { ramp: [0.75, "Best minute (W)", 320], twenty: [0.95, "Best 20 minutes (W)", 253], known: [1, "Your FTP (W)", 240] };
+  var ZONES = [["Recovery", 0, 0.55], ["Endurance", 0.55, 0.75], ["Tempo", 0.75, 0.9], ["Threshold", 0.9, 1.05], ["VO2 max", 1.05, 1.2], ["Anaerobic", 1.2, 1.5], ["Sprint", 1.5, 0]];
+  var mode = "ramp";
+  function draw() {
+    var watts = Number($("best").value), kg = Number($("kg").value), ftp = Math.round(watts * MODES[mode][0]);
+    var ok = ftp > 50 && ftp < 700;
+    $("ftp").innerHTML = ok ? ftp + "<small>W</small>" : "–";
+    $("wkg").textContent = ok && kg >= 30 && kg <= 200 ? (ftp / kg).toFixed(1) + " W/kg" : "";
+    $("zones").innerHTML = ZONES.map(function (z, i) {
+      var lo = i ? Math.round(ftp * z[1]) + 1 : 0, hi = Math.round(ftp * z[2]);
+      var range = !ok ? "–" : i === 0 ? "up to " + hi + " W" : z[2] ? lo + "–" + hi + " W" : lo + " W and up";
+      return '<div><i style="background:var(--z' + (i + 1) + ')"></i><span>' + z[0] + "</span><span>" + range + "</span></div>";
+    }).join("");
+  }
+  document.querySelectorAll("[data-mode]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      mode = b.dataset.mode;
+      document.querySelectorAll("[data-mode]").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+      $("best-label").textContent = MODES[mode][1];
+      $("best").value = MODES[mode][2];
+      draw();
+    });
+  });
+  $("best").addEventListener("input", draw);
+  $("kg").addEventListener("input", draw);
+  draw();
+})();
+</script>
+</body>
+</html>
