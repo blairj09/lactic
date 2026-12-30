@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { Proposal } from "@/lib/coach/changes";
+import { markReplaced, type Proposal } from "@/lib/coach/changes";
+import { customKey } from "@/lib/engine/workout-library";
 import type { StoredMessage } from "@/lib/coach/store";
 import { applyAllProposals, applyProposal, dismissAllProposals, dismissProposal, markDraftAdded } from "./actions";
 import { isPhone } from "~/platform/native";
@@ -135,7 +136,7 @@ export default function CoachChat({
           text: (delta) => setPartial((p) => p + delta),
         },
       );
-      setMessages((m) => [...m, reply]);
+      setMessages((all) => [...all.map((m) => ({ ...m, proposals: markReplaced(m.proposals, reply.proposals) })), reply]);
       onSent?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -244,6 +245,13 @@ export default function CoachChat({
                   <ProposalCard
                     key={i}
                     proposal={p}
+                    appliedLink={
+                      p.change.kind === "new_workout" ? (
+                        <Link href={`/ride?workout=${encodeURIComponent(customKey(p.change.id))}`} className="text-accent hover:underline">
+                          Open
+                        </Link>
+                      ) : null
+                    }
                     onApply={async () => {
                       const result = await applyProposal(m.id, i);
                       if (!result.ok) return setError(result.message);

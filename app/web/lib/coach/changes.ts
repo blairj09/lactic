@@ -7,12 +7,13 @@ import { HYROX_LIBRARY, hyroxById, hyroxMinutes, type HyroxWorkout } from "../en
 import { RUN_LIBRARY, runById, runSeconds, type RunWorkout } from "@/lib/engine/run-workouts";
 import { addDays } from "../engine/pmc";
 import { BREAK_KIND_LABELS, BREAK_KINDS, BREAK_RIDING, BREAK_RIDING_LABELS, buildPlan, describeDay, type Availability, type Break, type Plan, type PlanDay } from "../engine/plan";
-import { dayOptions, type DayOptionId } from "../engine/overrides";
-import { librarySession, workoutByKey } from "../engine/workout-library";
-import { buildSession, MAX_LEVEL, MIN_LEVEL, type Session } from "../engine/library";
+import { dayOptions, editedSession, type DayOptionId } from "../engine/overrides";
+import { customLibraryWorkout, librarySession, workoutByKey } from "../engine/workout-library";
+import { freeName, mainSet, workoutFromSteps, type WorkoutStep } from "../engine/workout-steps";
+import { buildSession, MAX_LEVEL, MIN_LEVEL, ZONE_LABELS, type Session } from "../engine/library";
 import { checkTweaks, templateById, type Params } from "../engine/templates";
 import type { TrainingState } from "../training";
-import type { Workout } from "../engine/workout";
+import { plannedStress, workoutDuration, type Workout } from "../engine/workout";
 import { describeAppSetting, type AppSetting } from "./app-tools";
 import { EXTRA_KINDS, EXTRA_LABELS, EXTRA_WARNINGS, extraWarning, type ExtraKind, type ExtraVia } from "../engine/extras";
 import { resolveEventChange, resolvePlanChange, type EventChange, type EventEffect, type PlanEffect, type ProposalPreview, type SavedPlanChange } from "./event-changes";
@@ -26,6 +27,11 @@ export type PlanChange =
   | { kind: "workout"; date: string; template: string; level?: number; minutes?: number; tweaks?: Params }
   /** A fixed workout on a day, as it is: one from the starter library (`library:<id>`) or My workouts (`custom:<id>`). */
   | { kind: "fixed"; date: string; workout: string }
+  /**
+   * A workout the coach wrote as steps, saved to My workouts under `id`, and put on `date` when given.
+   * `replaces` names the earlier proposal in the conversation it's a new version of.
+   */
+  | { kind: "new_workout"; id: string; name: string; steps: WorkoutStep[]; date?: string; replaces?: string }
   | { kind: "swap"; date: string; otherDate: string }
   | { kind: "reset"; date: string }
   | { kind: "availability"; availability?: Availability; rampRate?: number }
@@ -45,7 +51,8 @@ export interface Proposal {
   summary: string;
   /** The coach's one-line reason. */
   reason: string;
-  status: "pending" | "applied" | "dismissed";
+  /** "replaced": a new workout the coach has since proposed a newer version of. */
+  status: "pending" | "applied" | "dismissed" | "replaced";
   /** The workout a single-day change puts on the day, and the FTP then, for the card's chart. Missing on older proposals. */
   workout?: { workout: Workout; ftp: number | null };
   /** For event and plan changes: the engine's details and the days that change (older proposals have none). */
@@ -54,6 +61,7 @@ export interface Proposal {
 
 /** The one new workout a change puts on a day, if that's what it does (not a swap, rest day or reset). */
 export function proposedWorkout(effect: ChangeEffect): Workout | null {
+  if (effect.kind === "new_workout") return effect.workout;
   if (effect.kind !== "days" || effect.days.length !== 1) return null;
   const session = effect.days[0].session;
   return session && session !== "reset" ? session.workout : null;
@@ -62,6 +70,7 @@ export function proposedWorkout(effect: ChangeEffect): Workout | null {
 /** What applying a change writes: the session for each day (null for rest, "reset" to go back to the plan), or settings. */
 export type ChangeEffect =
   | { kind: "days"; days: { date: string; session: Session | null | "reset" }[]; summary: string }
+  | { kind: "new_workout"; id: string; workout: Workout; day: { date: string; session: Session } | null; summary: string; preview: ProposalPreview }
   | { kind: "settings"; availability: Availability; rampRate: number; summary: string }
   | { kind: "break"; break: Omit<Break, "id">; summary: string }
   | { kind: "extra"; date: string; extra: ExtraKind; minutes: number; run?: RunWorkout; hyrox?: HyroxWorkout; via: ExtraVia; position: "before" | "after"; summary: string }
@@ -101,6 +110,8 @@ export function resolveChange(state: State, change: PlanChange): ChangeEffect {
       const session = librarySession(entry);
       return { kind: "days", days: [{ date: day.date, session }], summary: `${label(day.date)}: ${describe(day.session)} → ${describe(session)}` };
     }
+    case "new_workout":
+      return resolveNewWorkout(state, change);
     case "swap": {
       if (change.date === change.otherDate) throw new Error("Pick two different days to swap");
       const a = changeableDay(state, change.date);
@@ -140,6 +151,43 @@ export function resolveChange(state: State, change: PlanChange): ChangeEffect {
     case "plan":
       return resolvePlanChange(state, change);
   }
+}
+
+/** The coach's steps as a workout, with what the engine makes of it: length, stress, zone and level against the athlete's. */
+function resolveNewWorkout(state: State, change: Extract<PlanChange, { kind: "new_workout" }>): Extract<ChangeEffect, { kind: "new_workout" }> {
+  const built = workoutFromSteps(change.name, change.steps);
+  const workout = { ...built, name: freeName(built.name, (state.customWorkouts ?? []).map((c) => c.workout.name)) };
+  const entry = customLibraryWorkout(change.id, workout);
+  const day = change.date === undefined ? null : changeableDay(state, change.date);
+  const main = mainSet(change.steps);
+  const yours = entry ? Math.round(state.levels[entry.zone] * 10) / 10 : 0;
+  return {
+    kind: "new_workout",
+    id: change.id,
+    workout,
+    day: day && { date: day.date, session: entry ? librarySession(entry) : editedSession(workout, day.session, state.levels) },
+    summary: day ? `${label(day.date)}: ${day.session?.workout.name ?? "Rest"} → ${workout.name}` : `New workout: ${workout.name}`,
+    preview: {
+      fields: [
+        ...(day ? [{ label: "New workout", value: "Saved to My workouts too" }] : []),
+        { label: "Length", value: `${Math.round(workoutDuration(workout) / 60)} min · ${Math.round(plannedStress(workout))} TSS` },
+        ...(entry ? [{ label: "Type", value: entry.zone === "recovery" ? ZONE_LABELS.recovery : `${ZONE_LABELS[entry.zone]}, level ${entry.level} (you’re at ${yours})` }] : []),
+        ...(main ? [{ label: "Main set", value: main }] : []),
+      ],
+    },
+  };
+}
+
+/** Whether `p` is a waiting new workout that `newer` is the next version of. */
+export function isReplacedBy(p: Proposal, newer: Proposal): boolean {
+  if (p.status !== "pending" || p.change.kind !== "new_workout" || newer.change.kind !== "new_workout" || !newer.change.replaces) return false;
+  return p.change.id !== newer.change.id && p.change.name.toLowerCase() === newer.change.replaces.toLowerCase();
+}
+
+/** `proposals` with the waiting new workouts that `newer` holds a next version of marked replaced; the same array when none are. */
+export function markReplaced(proposals: Proposal[], newer: Proposal[]): Proposal[] {
+  if (!proposals.some((p) => newer.some((n) => isReplacedBy(p, n)))) return proposals;
+  return proposals.map((p) => (newer.some((n) => isReplacedBy(p, n)) ? { ...p, status: "replaced" } : p));
 }
 
 /** A plan day from today through the change window that isn't an event. */

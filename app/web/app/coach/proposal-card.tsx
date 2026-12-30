@@ -11,6 +11,16 @@ export function ProposalWorkout({ proposal }: { proposal: Proposal }) {
   return <WorkoutProfile workout={proposal.workout.workout} height={56} details ftp={proposal.workout.ftp} fit />;
 }
 
+/** The words on a proposal's button and once it's decided: a new workout is saved, everything else applied. */
+export function proposalWords(proposal: Proposal) {
+  const saves = proposal.change.kind === "new_workout" && !proposal.change.date;
+  return {
+    apply: saves ? "Save to My workouts" : "Apply",
+    applying: saves ? "Saving..." : "Applying...",
+    decided: { applied: saves ? "Saved to My workouts" : "Applied", dismissed: "Dismissed", replaced: "Replaced by a newer version" },
+  };
+}
+
 /** Days shown before the rest fold away. */
 const SHOWN_DAYS = 5;
 
@@ -95,7 +105,8 @@ export function ProposalPlan({ proposal }: { proposal: Proposal }) {
 }
 
 /** A plan change the coach proposed: the engine's summary, the workout's chart, the coach's reason, and Apply or Dismiss. */
-export function ProposalCard({ proposal, onApply, onDismiss }: { proposal: Proposal; onApply: () => Promise<void>; onDismiss: () => Promise<void> }) {
+export function ProposalCard({ proposal, onApply, onDismiss, appliedLink }: { proposal: Proposal; onApply: () => Promise<void>; onDismiss: () => Promise<void>; /** Beside "Saved" or "Applied": where to see it. */ appliedLink?: React.ReactNode }) {
+  const words = proposalWords(proposal);
   const [pending, start] = useTransition();
   return (
     <div className="space-y-2 rounded-lg border border-line bg-surface p-4 text-sm">
@@ -107,14 +118,17 @@ export function ProposalCard({ proposal, onApply, onDismiss }: { proposal: Propo
       {proposal.status === "pending" ? (
         <div className="flex gap-2">
           <button className={button.smallPrimary} disabled={pending} onClick={() => start(onApply)}>
-            {pending ? "Applying..." : "Apply"}
+            {pending ? words.applying : words.apply}
           </button>
           <button className={button.small} disabled={pending} onClick={() => start(onDismiss)}>
             Dismiss
           </button>
         </div>
       ) : (
-        <p className="text-xs text-muted">{proposal.status === "applied" ? "Applied" : "Dismissed"}</p>
+        <p className="text-xs text-muted">
+          {words.decided[proposal.status]}
+          {proposal.status === "applied" && appliedLink && <span className="ml-2">{appliedLink}</span>}
+        </p>
       )}
     </div>
   );

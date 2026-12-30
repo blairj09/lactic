@@ -18,6 +18,7 @@ import {
   currentConversation,
   loadUnsummarized,
   saveConversationSummary,
+  replaceOlderWorkouts,
   saveMessage,
   type StoredMessage,
 } from "./store";
@@ -66,6 +67,7 @@ export async function answer(
   const history = await loadUnsummarized(supabase, conversation, HISTORY_MESSAGES);
   const reply = await coachChat(coach.complete, data, history, conversation.summary, hooks, page);
   const saved = await saveMessage(supabase, conversation, { role: "assistant", content: reply.message, proposals: reply.proposals, model: coach.model, ...replyMeta(reply) });
+  await replaceOlderWorkouts(supabase, history, saved);
   if (reply.memory.length) await applyMemory(supabase, reply.memory);
   return saved;
 }

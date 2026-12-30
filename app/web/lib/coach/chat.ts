@@ -1,6 +1,6 @@
 // The coach chat: a conversation about your training, with read access to everything in the app
-// through tools. Like the check-in coach, it reads engine outputs and never computes metrics or
-// writes workouts; plan changes are proposals the engine has checked, applied only when you press Apply.
+// through tools. Like the check-in coach, it reads engine outputs and never computes metrics.
+// Asked for a new workout, it writes the steps and the engine checks and measures them; plan changes are proposals the engine has checked, applied only when you press Apply.
 // It keeps a short list of lasting facts about you and a running summary of older conversation.
 
 import { withoutPlacement } from "./placement";
@@ -24,13 +24,15 @@ import { afterRideKey, type RideDebrief } from "../engine/ride-debrief";
 import { experiments } from "../experiments";
 import { APP_GUIDE } from "./app-guide";
 import { PLUGIN_DRAFT_GUIDE } from "./plugin-draft";
-import { FEEDBACK_TOOLS, forFeatures, MEMORY_TOOLS, PICK_TOOLS, READ_TOOL_NAMES, runTool, status, TODAY_TOOLS, TOOLS, type CoachData, type FeedbackDraft, type MemoryOp } from "./tools";
+import { FEEDBACK_TOOLS, forFeatures, MEMORY_TOOLS, PICK_TOOLS, READ_TOOL_NAMES, runTool, status, TODAY_TOOLS, TOOLS, NEW_WORKOUT_TOOLS, proposedWorkouts, type CoachData, type FeedbackDraft, type MemoryOp } from "./tools";
 
 export interface ChatTurn {
   role: "user" | "assistant";
   content: string;
   /** Files and images the athlete sent with the message, with what was read from them. */
   attachments?: Attachment[];
+  /** Changes a reply proposed, so the coach can write a next version of a workout it wrote. */
+  proposals?: Proposal[];
   /** A saved message's extras; `feedback` marks a reply that offered to send feedback. */
   meta?: Record<string, unknown>;
 }
@@ -60,7 +62,7 @@ export interface ChatHooks {
 
 const RULES = `How you work:
 - The status below is current. Use the tools for anything else, and look things up rather than guessing. Use several tools when a question needs them.
-- Every number you mention comes from the status, a tool result or a file the athlete attached. Never estimate, compute or invent metrics, watts, durations, TSS or workouts yourself. If the data isn't there, say so.
+- Every number you mention comes from the status, a tool result or a file the athlete attached. Never estimate, compute or invent metrics, watts, durations, TSS or workouts yourself (a new workout they ask for, written with propose_new_workout, is the exception). If the data isn't there, say so.
 - Be specific, like a good coach texting their athlete, in the tone and length the persona below sets (a length given for a particular message wins). Plain paragraphs; a short list only when it really helps. No headings, tables or emoji.
 - Not medical advice: for chest pain, fainting, injury or illness that worries them, tell them to see a doctor.
 - The athlete arranges their pages as they like, so never say where something sits on the screen (above, below, under this, here, beside). Name it instead: "take the 45-minute version", "the Suggested option", "the change to Thursday".`;
@@ -68,7 +70,7 @@ const RULES = `How you work:
 const CHAT = `You are the cycling coach inside Lactic, a training app for one athlete. You talk with them about their training: rides, the plan, fitness, recovery, body weight, events and anything else in the app. The conversation includes how they said they feel each morning and your morning briefs.
 
 ${RULES}
-- You can't edit the plan. To change it, call get_day_options and then propose_day_change, or propose_swap, propose_reset_day or propose_availability. For a different kind of workout (over-unders, surges, 30/30s, attacks, race starts and more) or specific targets in one, or a fixed workout from Lactic's library or the athlete's own saved workouts, call get_workouts and then propose_workout. Favorites are workouts the athlete liked: suggest one that suits the day before others. When they mention travel, a holiday, illness or time off the bike, use propose_break. To add a run, strength, core or yoga to a day (strength, core and yoga in Lactic or Apple Fitness+), use propose_extra; suggest them when they fit the athlete's goals, not every day. To start, change or end a saved plan (dates and goal), use propose_plan; you can read the saved plan and breaks in the status and get_plan. The engine checks each proposal and builds the sessions, and the athlete applies it with a button. Only propose a change when they ask for one or clearly need one, and say in your reply what you proposed.
+- You can't edit the plan. To change it, call get_day_options and then propose_day_change, or propose_swap, propose_reset_day or propose_availability. For a different kind of workout (over-unders, surges, 30/30s, attacks, race starts and more) or specific targets in one, or a fixed workout from Lactic's library or the athlete's own saved workouts, call get_workouts and then propose_workout. Favorites are workouts the athlete liked: suggest one that suits the day before others. When they ask for a workout the library doesn't have, or describe one of their own, look with get_workouts first, then write it with propose_new_workout: this is the one place you choose intervals and targets yourself. Give it a warm-up and a cool-down, aim for the length they asked for and near their level unless they want harder, and quote only the length, TSS and level the engine returns. When they mention travel, a holiday, illness or time off the bike, use propose_break. To add a run, strength, core or yoga to a day (strength, core and yoga in Lactic or Apple Fitness+), use propose_extra; suggest them when they fit the athlete's goals, not every day. To start, change or end a saved plan (dates and goal), use propose_plan; you can read the saved plan and breaks in the status and get_plan. The engine checks each proposal and builds the sessions, and the athlete applies it with a button. Only propose a change when they ask for one or clearly need one, and say in your reply what you proposed.
 - The athlete can attach files to a message. You get each as text after their words: an image as a vision model's description of it (you can't see it yourself, so go by the description and say if something seems missing or unclear), a PDF or text file as its text, a .fit ride file as the engine's summary, a GPX route as its distance and climbing. A ride file isn't saved by attaching it; to keep it, they import it in Settings → Connections → Import ride files.
 - When an event is missing, on the wrong date or set up wrong, propose the fix with propose_event (add, edit, move or remove); the engine rebuilds the days around it. Don't send them to change it themselves. Settings (profile, coach, gear, syncing) you can change for them with propose_app_change, which they apply with a button; see "How Lactic works" below.
 - Questions about Lactic itself (where something is, what it can do, how it looks) are yours to answer too, from "How Lactic works" below. When they ask for light or dark mode, set it with set_appearance and say it's done.
@@ -122,14 +124,15 @@ function system(instructions: string, data: CoachData, summary: string, page?: s
 /** Answers the latest user message in `history`. `page` describes the page they're on (page-context.ts). */
 export async function coachChat(complete: Complete, data: CoachData, history: ChatTurn[], summary = "", hooks: ChatHooks = {}, page?: string | null): Promise<ChatReply> {
   // Lactic Modular's shell offers draft_plugin; only then is the coach told about drafting plugins.
+  const written = proposedWorkouts(history.flatMap((m) => m.proposals ?? []));
   const drafts = Boolean(appTools()?.tools.some((t) => t.function.name === "draft_plugin"));
   const messages: ChatMessage[] = [
-    { role: "system", content: system(drafts ? `${CHAT}\n${PLUGIN_DRAFT_GUIDE}` : CHAT, data, summary, page) },
+    { role: "system", content: system(drafts ? `${CHAT}\n${PLUGIN_DRAFT_GUIDE}` : CHAT, data, summary, [written, page].filter(Boolean).join("\n\n")) },
     ...turnsForModel(history.slice(-HISTORY_MESSAGES)).map((m) => ({ role: m.role, content: m.content })),
   ];
   // Feedback is offered once a conversation: after that the tool isn't there to call.
   const feedback = feedbackOffered(history) ? [] : FEEDBACK_TOOLS;
-  return run(complete, data, messages, [...forFeatures(TOOLS, data.features), ...MEMORY_TOOLS, ...feedback, ...(appTools()?.tools ?? [])], hooks);
+  return run(complete, data, messages, [...forFeatures(TOOLS, data.features), ...NEW_WORKOUT_TOOLS, ...MEMORY_TOOLS, ...feedback, ...(appTools()?.tools ?? [])], hooks);
 }
 
 /** True when a reply in `history` already offered to send feedback. */
@@ -428,6 +431,17 @@ async function run(complete: Complete, data: CoachData, messages: ChatMessage[],
       hooks.onStatus?.(STATUS[name] ?? (isApp ? (app!.describe?.(name, args) ?? app!.status[name]) : undefined) ?? "Thinking");
       if (name === mustCall) required = true;
       const result = !allowed.has(name) ? { content: `Unknown tool ${name}` } : isApp ? await app!.run(name, args) : runTool(data, name, args);
+      // The coach reworking a new workout before it answers: only its last version is shown.
+      const redone = result.proposal?.change;
+      if (redone?.kind === "new_workout") {
+        const names = [redone.name, redone.replaces].map((n) => n?.toLowerCase());
+        const was = proposals.findIndex((p) => p.change.kind === "new_workout" && names.includes(p.change.name.toLowerCase()));
+        if (was >= 0) {
+          const before = proposals.splice(was, 1)[0].change;
+          // Still a next version of whatever the dropped one was.
+          if (before.kind === "new_workout" && before.replaces) redone.replaces = before.replaces;
+        }
+      }
       if (result.proposal && !proposals.some((p) => JSON.stringify(p.change) === JSON.stringify(result.proposal!.change))) proposals.push(result.proposal);
       if (result.memory) memory.push(result.memory);
       if (result.today) today = result.today;
@@ -476,6 +490,7 @@ const STATUS: Record<string, string> = {
   propose_day_change: "Drafting a change",
   get_workouts: "Looking through workouts",
   propose_workout: "Building a workout",
+  propose_new_workout: "Writing a workout",
   propose_swap: "Drafting a change",
   propose_reset_day: "Drafting a change",
   propose_availability: "Trying new hours on the plan",

@@ -3,7 +3,7 @@
 // Both go through the same engine path as the built-in coach's Apply.
 
 import { applyChange } from "@/app/coach/actions";
-import type { Proposal } from "@/lib/coach/changes";
+import { isReplacedBy, type Proposal } from "@/lib/coach/changes";
 import { createClient } from "~/db/supabase-client";
 import { revalidatePath } from "~/shims/next-cache";
 import { recordChange, setChangeTitle } from "~/history/changes";
@@ -32,7 +32,7 @@ export async function loadProposal(id: string): Promise<ProposalRow | null> {
 export async function decideProposal(id: string, apply: boolean): Promise<{ status: ProposalStatus; message: string }> {
   const row = await loadProposal(id);
   if (!row) throw new Error("That suggestion is no longer in Lactic.");
-  if (row.status !== "pending") return { status: row.status, message: row.status === "applied" ? "Already applied." : "Already dismissed." };
+  if (row.status !== "pending") return { status: row.status, message: row.status === "applied" ? "Already applied." : row.status === "replaced" ? "There's a newer version of that workout." : "Already dismissed." };
   const supabase = createClient();
   // App history: made by the AI app that suggested it, applied by the rider.
   const message = apply ? await recordChange({ author: "ai_app", client: row.client ?? null }, () => applyChange(supabase, row.proposal.change)) : "Dismissed.";
@@ -41,6 +41,16 @@ export async function decideProposal(id: string, apply: boolean): Promise<{ stat
   revalidatePath("/");
   globalThis.dispatchEvent?.(new Event(PROPOSALS_CHANGED));
   return { status, message };
+}
+
+/** Marks waiting new workouts that `newer` is the next version of replaced, so only the newest waits. */
+export async function replaceOlder(newer: Proposal): Promise<void> {
+  if (newer.change.kind !== "new_workout" || !newer.change.replaces) return;
+  const supabase = createClient();
+  const { data } = await supabase.from("coach_proposals").select("id, proposal, status").eq("status", "pending");
+  for (const row of (data ?? []) as ProposalRow[]) {
+    if (isReplacedBy(row.proposal, newer)) await supabase.from("coach_proposals").update({ status: "replaced" }).eq("id", row.id);
+  }
 }
 
 /**
