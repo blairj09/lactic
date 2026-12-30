@@ -5,6 +5,7 @@ import { localDate } from "./engine/activity";
 import { doesKind, extraWarning, matchExtras, readExtra, type ExtraWarning, type PlanExtra } from "./engine/extras";
 import type { Plan } from "./engine/plan";
 import type { RunDetails } from "./engine/runs";
+import { RUNNING_OFFERED } from "./sports";
 import type { createClient } from "./supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -35,7 +36,10 @@ export async function loadExtras(supabase: Supabase, from: string, through: stri
   if (activityError) console.error(activityError);
   const activities = (rows ?? []).map((a) => ({ id: a.id, sport: a.sport, planId: (a.details as RunDetails | null)?.planId ?? null, day: localDate(new Date(a.started_at), timeZone) }));
   const days = plan?.weeks.flatMap((w) => w.days).map((d) => ({ date: d.date, role: d.role, priority: d.goal?.priority ?? null })) ?? [];
-  return matchExtras(extras, activities).map((e) => ({ ...e, warning: e.done ? null : extraWarning(e, days) }));
+  // Runs and Hyrox sessions added by hand or by the coach before running was hidden stay stored, but only
+  // show once done (sports.ts).
+  const shown = matchExtras(extras, activities).filter((e) => RUNNING_OFFERED || e.done || (e.kind !== "run" && e.kind !== "hyrox"));
+  return shown.map((e) => ({ ...e, warning: e.done ? null : extraWarning(e, days) }));
 }
 
 /** Days with strength, planned or done, from `from` through `through`: for race readiness. */
