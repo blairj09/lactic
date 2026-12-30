@@ -2,8 +2,9 @@
 // Needs an installed Lactic (or Lactic Preview). CI runs it on Windows, where nobody tests by hand.
 //
 //   node app/scripts/check-claude-plugin.mjs           the plugin finds Lactic and lists its tools
-//   node app/scripts/check-claude-plugin.mjs --opens   and using a tool opens Lactic, which keeps
-//                                                      running when Claude stops the plugin's server
+//   node app/scripts/check-claude-plugin.mjs --opens   and using a tool opens Lactic, which answers
+//                                                      with the sample rider (scripts/sample-rider.ts)
+//                                                      and keeps running when Claude stops the server
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -61,7 +62,9 @@ if (process.argv.includes("--opens")) {
   const running = () => execFileSync("tasklist", ["/fi", "imagename eq lactic.exe", "/fo", "csv", "/nh"], { encoding: "utf8" }).split("\n").filter((l) => l.includes("lactic.exe")).length;
   if (running() !== 1) fail(`expected only the plugin's Lactic process before a tool is used, found ${running()}`);
   const answer = await ask("tools/call", { name: tools[0].name, arguments: {} }, 90);
-  console.log(`✓ ${tools[0].name} opened Lactic, which answered: ${answer.content[0].text.slice(0, 160)}`);
+  const said = answer.content[0].text;
+  if (answer.isError || !said.includes("268")) fail(`expected the sample rider's FTP, 268 W, in: ${said.slice(0, 600)}`);
+  console.log(`✓ ${tools[0].name} opened Lactic, which answered: ${said.slice(0, 160)}`);
   // How AI apps stop a server on Windows: it and every process under it.
   execFileSync("taskkill", ["/pid", String(server.pid), "/t", "/f"], { stdio: "inherit" });
   await new Promise((r) => setTimeout(r, 2000));

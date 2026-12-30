@@ -44,6 +44,10 @@ Tools that act straight away: `remember` and `forget` (facts about you that Clau
 - "I'm travelling Thursday to Sunday. Move my key workouts." Claude suggests the moved days, and you apply them in Lactic.
 - "Am I on track for my race in six weeks?" Claude reads your fitness trend and event and suggests a plan change if you need one.
 
+## Try it with a sample rider
+
+To see the plugin work without your own rides, download [Lactic-sample-rider.db](https://github.com/blairj09/lactic/releases/download/preview/Lactic-sample-rider.db): a made-up rider with twelve weeks of rides, sleep and weight, a training plan and an event in six weeks, already set to let Claude connect. Open Lactic for the first time, choose "Bring your data across" on the first screen and pick the file. (In a Lactic you already use, Settings → Your data → Restore from a backup swaps your data for the sample, so back up first.) Then ask any of the examples.
+
 ## Privacy policy
 
 Lactic keeps your training on your computer. There's no Lactic account and no Lactic server holding your rides, health or settings. With this plugin, Claude reads the training data its tools return (plan, rides, fitness and recovery numbers, and facts you asked it to remember) from the Lactic app on your computer, over 127.0.0.1. That data then goes to Claude as part of your conversation, under [Anthropic's privacy policy](https://www.anthropic.com/legal/privacy). The plugin sends nothing anywhere else and keeps nothing itself; Lactic keeps your data until you delete it in Settings → Your data. Lactic isn't aimed at children under 13. The full policy is at [lactic.fit/privacy](https://lactic.fit/privacy/). Questions: help@lactic.fit.
