@@ -2,7 +2,7 @@
 // corner of every page, each with Apply and Dismiss. Applying goes through the engine again.
 
 import { useCallback, useEffect, useState } from "react";
-import { ProposalFields, ProposalPlan, ProposalWorkout } from "@/app/coach/proposal-card";
+import { ProposalFields, ProposalPlan, proposalWords, ProposalWorkout } from "@/app/coach/proposal-card";
 import { button, Result } from "@/components/ui";
 import type { Proposal } from "@/lib/coach/changes";
 import { createClient } from "~/db/supabase-client";
@@ -85,7 +85,7 @@ export function ExternalSuggestions() {
           </div>
           <div className="flex gap-2">
             <button type="button" className={button.smallPrimary} disabled={busy !== null} onClick={() => void decide(row, true)}>
-              {busy === row.id ? "Applying…" : "Apply"}
+              {busy === row.id ? proposalWords(row.proposal).applying : proposalWords(row.proposal).apply}
             </button>
             <button type="button" className={button.small} disabled={busy !== null} onClick={() => void decide(row, false)}>
               Dismiss

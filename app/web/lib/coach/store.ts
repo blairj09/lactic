@@ -8,7 +8,7 @@ import { loadPlanDays, loadTrainingState } from "../training";
 import type { createClient } from "../supabase/server";
 import { ATTACHMENT_BUCKET, type Attachment } from "./attachments";
 import { createAdminClient } from "../supabase/admin";
-import type { Proposal } from "./changes";
+import { markReplaced, type Proposal } from "./changes";
 import { titleFrom } from "./chat";
 import { toPersona, type Persona } from "./persona";
 import type { CoachData, MemoryFact, MemoryOp, RecoveryDay } from "./tools";
@@ -234,6 +234,17 @@ export async function deleteMessage(supabase: Supabase, id: string) {
 export async function saveProposals(supabase: Supabase, id: string, proposals: Proposal[]) {
   const { error } = await supabase.from("coach_messages").update({ proposals }).eq("id", id);
   if (error) throw error;
+}
+
+/** Marks waiting new workouts in a conversation replaced, once a reply in it (`reply`) holds their next version. */
+export async function replaceOlderWorkouts(supabase: Supabase, earlier: StoredMessage[], reply: StoredMessage) {
+  for (const m of earlier) {
+    if (m.id === reply.id) continue;
+    // Read again: a card may have been saved while the reply was written.
+    if (markReplaced(m.proposals, reply.proposals) === m.proposals) continue;
+    const { proposals } = await loadMessage(supabase, m.id);
+    await saveProposals(supabase, m.id, markReplaced(proposals, reply.proposals));
+  }
 }
 
 export async function loadMemory(supabase: Supabase): Promise<MemoryFact[]> {

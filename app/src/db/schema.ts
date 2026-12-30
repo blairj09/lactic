@@ -232,6 +232,8 @@ export const TABLES: Record<string, Table> = {
       user_id: user,
       name: { type: "text", notNull: true },
       segments: { type: "json", notNull: true },
+      /** "coach" for one the coach (built in, or in an AI app) wrote; empty for the rider's own. */
+      source: { type: "text" },
       created_at: now,
       updated_at: now,
     },
