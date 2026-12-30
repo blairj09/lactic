@@ -34,7 +34,7 @@ const { setSetting } = await import("~/settings/store");
 const { DEFAULT_SETUP } = await import("~/ai/settings");
 await setupDemo();
 const raceDay = new Date(Date.now() + 42 * 86_400_000).toISOString().slice(0, 10);
-const { error } = await createLocalClient().from("training_goals").insert({ name: "Sample Gran Fondo", event_date: raceDay, priority: "A", kind: "gran_fondo" });
+const { error } = await createLocalClient().from("training_goals").insert({ name: "Sample Gran Fondo", event_date: raceDay, priority: "A", kind: "granFondo" });
 if (error) throw new Error(error.message);
 // The coach is an AI app, so Lactic's tools answer right away.
 await setSetting("coach.setup", { ...DEFAULT_SETUP, mode: "external" });
