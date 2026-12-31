@@ -73,6 +73,15 @@ describe("rideImage", () => {
     expect(i.columns[5].height).toBeGreaterThan(0.45);
     expect(i.columns.at(-1)!.height).toBe(1);
   });
+  it("shows a flat virtual road by its power, not as an empty chart", () => {
+    const virtualSpeed = watts.map(() => 10);
+    for (const ripple of [0, 15]) {
+      const virtualAltitude = watts.map((_, i) => 12 + (i % 2) * ripple);
+      const i = image({ virtualDistance: true }, chart({ target: null, virtualAltitude, virtualSpeed }));
+      expect(i.line).toBe("Virtual · 15.0 km · 200 W average");
+      expect(i.columns).toEqual(image({}, chart()).columns);
+    }
+  });
   it("colors by power without heart rate, and keeps the color through a dropped strap", () => {
     const i = image({ averageHr: null }, chart({ heartRate: null }));
     expect(i.columns[12].heat).toBeGreaterThan(i.columns[22].heat);
