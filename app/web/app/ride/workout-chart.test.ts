@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { thinTrace, traceStep, type TracePoint } from "./workout-chart";
+import { openTo, thinTrace, traceStep, type TracePoint } from "./workout-chart";
 
 const ride = (seconds: number): TracePoint[] => Array.from({ length: seconds }, (_, t) => [t, 200 + (t % 7), 140, 90]);
 
@@ -28,5 +28,20 @@ describe("thinTrace", () => {
   it("starts a new stretch after a jump back", () => {
     const trace: TracePoint[] = [[0, 1, 0, 0], [12, 1, 0, 0], [5, 1, 0, 0]];
     expect(thinTrace(trace, 10).map(([p]) => p)).toEqual([0, 12, 5]);
+  });
+});
+
+describe("openTo", () => {
+  const steady = { kind: "steady" as const, duration: 100, target: 0.6 };
+  const free = { kind: "freeRide" as const, duration: 300 };
+
+  it("runs a free ride's last block on to the end of the window", () => {
+    expect(openTo({ name: "Free ride", segments: [steady, free] }, 690).segments).toEqual([steady, { ...free, duration: 590 }]);
+  });
+
+  it("leaves a ride that already reaches the end alone", () => {
+    const ride = { name: "Free ride", segments: [steady, free] };
+    expect(openTo(ride, 400)).toBe(ride);
+    expect(openTo({ name: "Free ride", segments: [] }, 400).segments).toEqual([]);
   });
 });
