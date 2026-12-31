@@ -29,7 +29,7 @@ export interface RideImage {
   /** "3 × 15 min at 240 W", or the distance and average power of a ride without intervals. */
   line: string;
   stats: ImageStat[];
-  /** Even slices of the ride's time, or of the road on a hilly virtual route. Empty without readings. */
+  /** Even slices of the ride's time. Empty without readings. */
   columns: ImageColumn[];
 }
 
@@ -56,7 +56,7 @@ const USUAL_MAX_HR = 185;
 /** Without heart rate the colors follow power: shares of FTP where they start and end. */
 const COOL_POWER = 0.45;
 const HOT_POWER = 1.2;
-/** A road with less between its lowest and highest point than this, in meters, is flat: its shape would say nothing about the ride. */
+/** A road with less between its lowest and highest point than this, in meters, is flat, and its climb isn't worth a mention. */
 const FLAT_ROAD = 40;
 /** An interval counts as ridden from this share of its time. */
 const RIDDEN_SHARE = 0.8;
@@ -105,33 +105,13 @@ function heats(watts: (number | null)[], beats: (number | null)[] | null, ftp: n
   return beats.map((v) => share((last = v ?? last) / maxHr, COOL, HOT));
 }
 
-/** Which slice of the road each reading was on, for a virtual route; the road is cut into even distances. */
-function alongRoad(speed: number[], step: number): number[] {
-  const total = speed.reduce((a, b) => a + b * step, 0);
-  if (total <= 0) return [];
-  let meters = 0;
-  return speed.map((v) => Math.min(COLUMNS - 1, Math.floor(((meters += v * step) / total) * COLUMNS)));
-}
-
-/** Means of the readings in each slice; a slice a fast descent skipped over takes the one before it. */
-function bySlice(values: number[], slices: number[], skipZeros: boolean): (number | null)[] {
-  const sums = Array.from({ length: COLUMNS }, () => ({ sum: 0, n: 0 }));
-  slices.forEach((at, i) => {
-    if (values[i] === undefined || (skipZeros && values[i] <= 0)) return;
-    sums[at].sum += values[i];
-    sums[at].n++;
-  });
-  let last: number | null = null;
-  return sums.map(({ sum, n }) => (last = n ? sum / n : last));
-}
-
 function climbed(altitude: number[]): number {
   let gain = 0;
   for (let i = 1; i < altitude.length; i++) gain += Math.max(0, altitude[i] - altitude[i - 1]);
   return gain;
 }
 
-/** The road's elevation when it has hills to show. A flat virtual road (many Zwift courses) is pictured by its power, like any other ride. */
+/** A virtual road's elevation when it has hills, for the climb in the line under the title. */
 function hills(stream: ImageStream | null): number[] | null {
   const altitude = stream?.virtualAltitude;
   if (!altitude?.length || !stream?.virtualSpeed?.length) return null;
@@ -144,17 +124,6 @@ function columnsOf(stream: ImageStream, ftp: number | null, maxHr: number | null
   const watts = stream.watts?.length ? stream.watts : null;
   const beats = stream.heartRate?.some((v) => v > 0) ? stream.heartRate : null;
   const top = Math.max(maxHr ?? USUAL_MAX_HR, highest(beats ?? []));
-
-  const altitude = hills(stream);
-  const slices = altitude ? alongRoad(stream.virtualSpeed!.slice(0, altitude.length), stream.step) : [];
-  if (slices.length) {
-    const road = bySlice(altitude!, slices, false).map((v) => v ?? altitude![0]);
-    const low = road.reduce((a, b) => Math.min(a, b), Infinity);
-    // Averaging can take the top off a short, sharp hill; it isn't stretched back up.
-    const climb = Math.max(highest(road.map((v) => v - low)), FLAT_ROAD);
-    const heat = heats(bySlice(watts ?? [], slices, false), beats && bySlice(beats, slices, true), ftp, top);
-    return road.map((v, i) => ({ height: (v - low) / climb, heat: heat[i] }));
-  }
 
   if (!watts && !beats) return [];
   const power = watts && thin(watts, COLUMNS, false);

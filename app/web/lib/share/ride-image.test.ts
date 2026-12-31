@@ -62,18 +62,13 @@ describe("rideImage", () => {
   it("shows distance and average power when there was no workout", () => {
     expect(image({}, chart({ target: null })).line).toBe("15.0 km · 200 W average");
   });
-  it("shows a virtual route by its climb, evenly by distance", () => {
-    const virtualAltitude = Array.from({ length: 100 }, (_, i) => 100 + i * 2);
-    // The first half of the time covers a tenth of the road.
-    const virtualSpeed = virtualAltitude.map((_, i) => (i < 50 ? 1 : 9));
-    const i = image({ distanceMeters: 500 }, chart({ virtualAltitude, virtualSpeed }));
-    expect(i.line).toBe("Virtual route · 0.5 km · 198 m up");
-    expect(i.columns).toHaveLength(COLUMNS);
-    expect(i.columns[0].height).toBe(0);
-    expect(i.columns[5].height).toBeGreaterThan(0.45);
-    expect(i.columns.at(-1)!.height).toBe(1);
+  it("shows a hilly virtual route by its power too, with the climb in its line", () => {
+    const virtualAltitude = watts.map((_, i) => 100 + i / 10);
+    const i = image({}, chart({ target: null, virtualAltitude, virtualSpeed: watts.map((_, k) => (k < 900 ? 3 : 12)) }));
+    expect(i.line).toBe("Virtual route · 15.0 km · 177 m up");
+    expect(i.columns).toEqual(image({}, chart()).columns);
   });
-  it("shows a flat virtual road by its power, not as an empty chart", () => {
+  it("leaves the climb out of a flat virtual road's line", () => {
     const virtualSpeed = watts.map(() => 10);
     for (const ripple of [0, 15]) {
       const virtualAltitude = watts.map((_, i) => 12 + (i % 2) * ripple);
