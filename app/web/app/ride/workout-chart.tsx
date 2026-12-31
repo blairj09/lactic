@@ -27,6 +27,15 @@ export function thinTrace(trace: TracePoint[], step: number, keep: (point: Trace
   });
 }
 
+/** An open ride (a free ride) with its last block running on to `to`: nothing is planned to end it, so the chart shouldn't stop short. */
+export function openTo(workout: Workout, to: number): Workout {
+  const { segments } = workout;
+  const missing = to - segments.reduce((sum, s) => sum + s.duration, 0);
+  if (!segments.length || missing <= 0) return workout;
+  const last = segments[segments.length - 1];
+  return { ...workout, segments: [...segments.slice(0, -1), { ...last, duration: last.duration + missing }] };
+}
+
 /**
  * The workout profile, colored by zone, with ridden power on top and a playhead. `from`/`to` crop it
  * to a window of the workout (the overlay shows the next few minutes).

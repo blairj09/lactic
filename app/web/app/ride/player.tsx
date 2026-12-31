@@ -13,7 +13,7 @@ import { DEFAULT_RIDE_PAGE, pageSlots, type FieldRef, type RidePage } from "@/li
 import { ChangeArrow, FieldChart, FieldGrid, FieldValuesCompact, chartOwnsNumber, PageDots, PluginMark, TONE, hasChart, swipeHandlers, usePageKeys, useWheelSwipe, type Shown, type Tone } from "./field-grid";
 import type { FieldLook, FieldValue, RideChart } from "@/lib/sdk/plugin-fields";
 import { zoneStyle } from "./blocks";
-import WorkoutChart, { type TracePoint } from "./workout-chart";
+import WorkoutChart, { openTo, type TracePoint } from "./workout-chart";
 import { PartsLine } from "./route-card";
 import { feelLabel } from "./route-bike";
 import ClimbView from "./climb-view";
@@ -957,6 +957,9 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
   const { ftp } = data;
   const next = data.upcoming[0];
   const from = Math.max(0, data.position - MINI_BEHIND);
+  const to = from + MINI_BEHIND + MINI_AHEAD;
+  // A free ride's chart workout ends a few minutes ahead, short of the overlay's window.
+  const charted = data.erg || data.appTrainer ? openTo(data.workout, to) : data.workout;
   const fields = fieldsOf(data);
   const page = pageOf(fields.overlay, fields.page);
   const shown = pageShown(page, { ...data, fields }, true);
@@ -1062,7 +1065,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
             ) : route && routeView === "profile" ? (
               <PartsLine live={route} labels={false} colored className="min-h-0 w-full flex-1" />
             ) : (
-              <WorkoutChart workout={data.workout} profile={data.profile} ftp={ftp} position={data.position} trace={data.trace} from={from} to={from + MINI_BEHIND + MINI_AHEAD} className="min-h-0 w-full flex-1 text-ink" />
+              <WorkoutChart workout={charted} profile={data.profile} ftp={ftp} position={data.position} trace={data.trace} from={from} to={to} className="min-h-0 w-full flex-1 text-ink" />
             )}
             {data.adapt ? (
               <MiniAdapt data={data} controls={controls} />
