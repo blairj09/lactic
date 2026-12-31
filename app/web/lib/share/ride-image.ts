@@ -29,7 +29,7 @@ export interface RideImage {
   /** "3 × 15 min at 240 W", or the distance and average power of a ride without intervals. */
   line: string;
   stats: ImageStat[];
-  /** Even slices of the ride's time, or of the road on a virtual route. Empty without readings. */
+  /** Even slices of the ride's time, or of the road on a hilly virtual route. Empty without readings. */
   columns: ImageColumn[];
 }
 
@@ -56,6 +56,8 @@ const USUAL_MAX_HR = 185;
 /** Without heart rate the colors follow power: shares of FTP where they start and end. */
 const COOL_POWER = 0.45;
 const HOT_POWER = 1.2;
+/** A road with less between its lowest and highest point than this, in meters, is flat: its shape would say nothing about the ride. */
+const FLAT_ROAD = 40;
 /** An interval counts as ridden from this share of its time. */
 const RIDDEN_SHARE = 0.8;
 
@@ -129,18 +131,27 @@ function climbed(altitude: number[]): number {
   return gain;
 }
 
+/** The road's elevation when it has hills to show. A flat virtual road (many Zwift courses) is pictured by its power, like any other ride. */
+function hills(stream: ImageStream | null): number[] | null {
+  const altitude = stream?.virtualAltitude;
+  if (!altitude?.length || !stream?.virtualSpeed?.length) return null;
+  const low = altitude.reduce((a, b) => Math.min(a, b), Infinity);
+  const high = altitude.reduce((a, b) => Math.max(a, b), -Infinity);
+  return high - low >= FLAT_ROAD ? altitude : null;
+}
+
 function columnsOf(stream: ImageStream, ftp: number | null, maxHr: number | null): ImageColumn[] {
   const watts = stream.watts?.length ? stream.watts : null;
   const beats = stream.heartRate?.some((v) => v > 0) ? stream.heartRate : null;
   const top = Math.max(maxHr ?? USUAL_MAX_HR, highest(beats ?? []));
 
-  const altitude = stream.virtualAltitude;
-  const slices = altitude?.length && stream.virtualSpeed ? alongRoad(stream.virtualSpeed.slice(0, altitude.length), stream.step) : [];
+  const altitude = hills(stream);
+  const slices = altitude ? alongRoad(stream.virtualSpeed!.slice(0, altitude.length), stream.step) : [];
   if (slices.length) {
     const road = bySlice(altitude!, slices, false).map((v) => v ?? altitude![0]);
     const low = road.reduce((a, b) => Math.min(a, b), Infinity);
-    // A flat road stays flat rather than having its ripples stretched into hills.
-    const climb = Math.max(highest(road.map((v) => v - low)), 40);
+    // Averaging can take the top off a short, sharp hill; it isn't stretched back up.
+    const climb = Math.max(highest(road.map((v) => v - low)), FLAT_ROAD);
     const heat = heats(bySlice(watts ?? [], slices, false), beats && bySlice(beats, slices, true), ftp, top);
     return road.map((v, i) => ({ height: (v - low) / climb, heat: heat[i] }));
   }
@@ -158,7 +169,7 @@ function columnsOf(stream: ImageStream, ftp: number | null, maxHr: number | null
 /** Everything the picture says about a ride. `day` is the ride's date as shown elsewhere. */
 export function rideImage(ride: ImageRide, stream: ImageStream | null, options: { ftp: number | null; maxHr: number | null; units: UnitSystem; day: string }): RideImage {
   const { units } = options;
-  const altitude = stream?.virtualAltitude?.length && stream.virtualSpeed?.length ? stream.virtualAltitude : null;
+  const altitude = hills(stream);
   const distance = ride.distanceMeters ? formatDistance(ride.distanceMeters, units) : null;
   const set = altitude ? null : mainSet(stream?.workout, stream?.intervals);
 
