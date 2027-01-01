@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Set things up where you notice them. A missing FTP, weight, intervals.icu connection or trainer feel now opens a small dialog on the page you're on instead of sending you to Settings, and each Finish setting up step opens over Today.
 - On Android 17, Lactic asks for the Nearby devices permission so the phone can sync with your computer. Android 17 blocks syncing without it.
 - Health Connect's "Read privacy policy" says everything Lactic reads and adds, and opens the full policy.
 - Rides and Health numbers open over the page you're on. Look, then close it (on a phone, swipe down) and you're back at the same month, filter and scroll. Open as a page still gives you the full page on a computer.

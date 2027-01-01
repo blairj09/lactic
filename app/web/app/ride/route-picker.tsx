@@ -11,6 +11,7 @@ import { isPhone } from "~/platform/native";
 import { Segmented, button } from "@/components/ui";
 import { climbParts, lastPart, ownPart, profileLine, wholeRoute, type RouteCourse, type RouteFinish, type RoutePart } from "@/lib/engine/course/route-plan";
 import { M_PER_MILE, distanceIn, distanceUnit, elevationIn, elevationUnit, type UnitSystem } from "@/lib/units";
+import { FixLink } from "~/setup/fix";
 
 export interface RouteChoice {
   id: string;
@@ -296,17 +297,17 @@ export default function RoutePicker({
         ) : (
           <p className="text-sm text-muted">
             The trainer feels {feel === 0.5 ? "half" : `${Math.round(feel * 100)}% of`} the grade.{" "}
-            <Link href="/settings#virtual-route" className="text-accent underline-offset-4 hover:underline">
-              Change in Settings
-            </Link>
+            <FixLink fix="feel" className="text-accent underline-offset-4 hover:underline">
+              Change
+            </FixLink>
           </p>
         )}
         {!weightKg && (
           <p className="text-sm text-muted">
             Speed needs your weight.{" "}
-            <Link href="/settings#profile" className="text-accent underline-offset-4 hover:underline">
-              Add it in Settings
-            </Link>
+            <FixLink fix="weight" className="text-accent underline-offset-4 hover:underline">
+              Add it
+            </FixLink>
           </p>
         )}
       </div>
