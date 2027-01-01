@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openTo, thinTrace, traceStep, type TracePoint } from "./workout-chart";
+import { liveWindow, thinTrace, traceStep, type TracePoint } from "./workout-chart";
 
 const ride = (seconds: number): TracePoint[] => Array.from({ length: seconds }, (_, t) => [t, 200 + (t % 7), 140, 90]);
 
@@ -31,17 +31,17 @@ describe("thinTrace", () => {
   });
 });
 
-describe("openTo", () => {
-  const steady = { kind: "steady" as const, duration: 100, target: 0.6 };
-  const free = { kind: "freeRide" as const, duration: 300 };
-
-  it("runs a free ride's last block on to the end of the window", () => {
-    expect(openTo({ name: "Free ride", segments: [steady, free] }, 690).segments).toEqual([steady, { ...free, duration: 590 }]);
+describe("liveWindow", () => {
+  it("shows the ride so far up to now", () => {
+    expect(liveWindow(1200)).toEqual({ from: 0, to: 1200 });
   });
 
-  it("leaves a ride that already reaches the end alone", () => {
-    const ride = { name: "Free ride", segments: [steady, free] };
-    expect(openTo(ride, 400)).toBe(ride);
-    expect(openTo({ name: "Free ride", segments: [] }, 400).segments).toEqual([]);
+  it("keeps to the last minutes when asked", () => {
+    expect(liveWindow(1200, 600)).toEqual({ from: 600, to: 1200 });
+    expect(liveWindow(180, 600)).toEqual({ from: 0, to: 180 });
+  });
+
+  it("spans at least a minute, so the start isn't stretched", () => {
+    expect(liveWindow(0, 600)).toEqual({ from: 0, to: 60 });
   });
 });
