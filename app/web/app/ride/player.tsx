@@ -3,6 +3,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { segmentRoles } from "@/lib/engine/segment-roles";
 import { intervalAt, powerZone, segmentRange, type Interval, type Workout } from "@/lib/engine/workout";
 import { describeTarget, formatTime } from "@/lib/format";
+import { DIFFICULTIES, DIFFICULTY_LABELS, RPE_LABELS, type Difficulty } from "@/lib/engine/feedback";
 import { ERG_MAX, ERG_MIN, ERG_STEP } from "@/lib/ride/erg";
 import { EXTEND_KINDS, type ExtendKind } from "@/lib/ride/extend";
 import type { RideTotals } from "@/lib/ride/totals";
@@ -19,6 +20,7 @@ import { PartsLine } from "./route-card";
 import { feelLabel } from "./route-bike";
 import ClimbView from "./climb-view";
 import { useSettledTap } from "./keep-or-discard";
+import { feltLine } from "../ride-survey";
 
 const OverlayRouteMap = lazy(() => import("./overlay-route-map"));
 
@@ -93,6 +95,8 @@ export interface PlayerData {
   ended: boolean;
   /** After End: "ask" until the rider saves or discards it (onSave, onDiscard), then where that got to. Null when there's nothing to keep. */
   keep?: "ask" | "saving" | "saved" | "discarded" | null;
+  /** How the ride felt, as answered so far at its end (onFelt). */
+  felt?: { difficulty: Difficulty | null; rpe: number | null; note: string };
   /** Adaptive workouts (an experiment): null when it doesn't apply to this ride; `on` is this ride's switch. */
   adaptive: { on: boolean } | null;
   /** A change adaptive workouts just made (an ease, with Undo) or suggests (a bump). */
@@ -140,6 +144,13 @@ export interface PlayerControls {
   onExtend: () => void;
   /** Stops the ride, closes the overlay and asks whether to save or discard it. */
   onEnd: () => void;
+  /** After End: how it felt, saved with the ride. */
+  onFelt: (difficulty: Difficulty | null, rpe: number | null) => void;
+  /** After End: a note on the ride. Only where the ride runs, not over a link. */
+  onNote?: (note: string) => void;
+  /** After Save, in the overlay: opens the ride in Lactic, or just closes the overlay. */
+  onSeeRide: () => void;
+  onDone: () => void;
   /** After End: saves the ride. */
   onSave: () => void;
   /** After End: throws the ride away. */
@@ -975,11 +986,12 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
   const route = data.route ?? null;
   const chart = hasChart(page.template) || !!route;
   const paused = pausedMidRide(data);
-  const keep = data.ended && (data.keep === "ask" || data.keep === "saving");
+  // The ride's over: its end takes the whole strip, the live numbers go.
+  const keep = data.ended && (data.keep === "ask" || data.keep === "saving" || data.keep === "saved");
   const middle = chart || data.finished || !!data.adapt || paused || !!data.routeEnd || keep;
   const split = page.template === "standard" ? 5 : chart ? Math.ceil(shown.length / 2) : shown.length;
-  const left = slots.slice(0, split).filter((i) => shown[i]);
-  const right = slots.slice(split).filter((i) => shown[i]);
+  const left = keep ? [] : slots.slice(0, split).filter((i) => shown[i]);
+  const right = keep ? [] : slots.slice(split).filter((i) => shown[i]);
   // More than six big numbers don't fit in one row of the strip.
   const twoRows = page.template !== "standard" && Math.max(left.length, right.length) > 6;
   const mini = (i: number) => {
@@ -1007,7 +1019,9 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
     const small = twoRows || (page.template === "standard" ? i >= 3 : shown.length > 4 && i >= 3);
     return <Mini key={`${i} ${fieldKey(ref)}`} label={label} value={f.value} tone={tone} sub={sub} small={small} plugin={f.plugin} chart={f.chart} values={f.values} unit={f.unit} look={f.look} showUnit={f.showUnit} room={f.room} />;
   };
-  const [drawer, setDrawer] = useState(false);
+  const [opened, setDrawer] = useState(false);
+  // The controls go with the ride: its end is on the strip itself.
+  const drawer = opened && !keep;
   const root = useRef<HTMLDivElement>(null);
   /** Bumped on each touch inside the drawer, restarting its idle timer. */
   const [touched, setTouched] = useState(0);
@@ -1031,7 +1045,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
       localStorage.setItem(routeViewKey(routeWorkout), v);
     } catch {}
   };
-  const paging = fields.overlay.length > 1 && !drawer ? controls.onPage : undefined;
+  const paging = fields.overlay.length > 1 && !drawer && !keep ? controls.onPage : undefined;
   usePageKeys(win, paging);
   const wheel = useWheelSwipe(paging);
 
@@ -1052,7 +1066,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
       {middle ? (
       <div className={`flex ${data.routeEnd || keep || route ? "min-w-[30vw]" : data.finished || paused || data.adapt ? "min-w-[20vw]" : "min-w-[12vw]"} flex-1 flex-col [container:end/size]`}>
         {keep ? (
-          <MiniKeep data={data} controls={controls} />
+          <MiniFinish data={data} controls={controls} />
         ) : data.finished ? (
           <MiniExtendOrEnd data={data} controls={controls} />
         ) : data.routeEnd ? (
@@ -1129,7 +1143,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
 
       ) : null}
 
-      {page.template === "standard" ? (
+      {keep ? null : page.template === "standard" ? (
         <dl aria-label="Ride so far" className="flex shrink-0 flex-col justify-center">
           {right.map((i) => {
             const f = shown[i];
@@ -1170,7 +1184,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
         </button>
       )}
 
-      {fields.overlay.length > 1 && (
+      {fields.overlay.length > 1 && !keep && (
         <div className="absolute bottom-0 left-1/2 flex -translate-x-1/2" aria-label={`Page ${fields.overlay.indexOf(page) + 1} of ${fields.overlay.length}: ${page.name}`}>
           {fields.overlay.map((p, i) => (
             <button
@@ -1189,7 +1203,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
       )}
 
       {/* Controls: a full-height grey rail at the right edge (same width and grey as the panel's close column) opens a panel over the strip; the rest dims behind it. */}
-      {!drawer && (
+      {!drawer && !keep && (
         <button
           className="absolute inset-y-0 right-0 z-20 flex w-[clamp(26px,10vh,48px)] items-center justify-center border-l border-line bg-raised text-muted transition-colors hover:bg-active hover:text-ink"
           onClick={() => setDrawer(true)}
@@ -1535,45 +1549,127 @@ function MiniRouteEnd({ data, controls }: { data: PlayerData; controls: PlayerCo
   );
 }
 
+/** How the ride felt, from the page, with a press shown at once: over the link to the computer the answer takes a moment to come back. */
+export function useFelt(data: PlayerData, controls: PlayerControls) {
+  const difficulty = data.felt?.difficulty ?? null;
+  const rpe = data.felt?.rpe ?? null;
+  const [felt, setFelt] = useState({ difficulty, rpe });
+  useEffect(() => setFelt({ difficulty, rpe }), [difficulty, rpe]);
+  const set = (next: { difficulty: Difficulty | null; rpe: number | null }) => {
+    setFelt(next);
+    controls.onFelt(next.difficulty, next.rpe);
+  };
+  return { ...felt, setDifficulty: (d: Difficulty) => set({ difficulty: d, rpe: felt.rpe }), setRpe: (n: number) => set({ difficulty: felt.difficulty, rpe: n === felt.rpe ? null : n }) };
+}
+
+/** The saved strip closes by itself after this. */
+const SAVED_MS = 10_000;
+
+/** What the ride came to, in a line: time, average power, stress. */
+export const endLine = (data: PlayerData) =>
+  [formatTime(data.elapsed), data.totals.power !== null && `${data.totals.power} W avg`, data.totals.tss !== null && `Stress ${data.totals.tss}`].filter(Boolean).join(" · ");
+
 /**
- * The overlay's middle after End: Save or Discard (a second tap), so the ride's kept or not without going back to Lactic.
- * Save sits where End was (Paused's right-hand button) and Discard ignores taps for a moment, so a stray second tap on End can't throw the ride away.
+ * The overlay after End: how it felt beside Save and Discard (a second tap), then that it's saved, so a
+ * ride is finished without going back to Lactic. Save sits at the right, where End was, and Discard ignores
+ * taps for a moment, so a stray second tap on End can't throw the ride away.
  */
-function MiniKeep({ data, controls }: { data: PlayerData; controls: PlayerControls }) {
-  const h = `${MINI_H} end-wide:h-[clamp(28px,34vh,72px)]`;
-  const text = `${MINI_TEXT} end-wide:text-[clamp(13px,11vh,26px)]`;
-  const base = `inline-flex ${h} flex-1 items-center justify-center whitespace-nowrap rounded-md px-[0.8em] ${text} font-medium transition-colors disabled:opacity-40`;
+function MiniFinish({ data, controls }: { data: PlayerData; controls: PlayerControls }) {
+  const h = `${MINI_H} end-wide:h-[clamp(26px,22vh,64px)]`;
+  const text = `${MINI_TEXT} end-wide:text-[clamp(12px,8.5vh,24px)]`;
+  const base = `inline-flex ${h} items-center justify-center whitespace-nowrap rounded-md px-[0.8em] ${text} font-medium transition-colors disabled:opacity-40`;
+  const plain = "bg-raised text-ink hover:bg-active";
   const saving = data.keep === "saving";
+  const saved = data.keep === "saved";
   const [confirm, setConfirm] = useState(false);
   const counts = useSettledTap(confirm);
+  const felt = useFelt(data, controls);
   const ref = useRef<HTMLDivElement>(null);
+  const done = useRef(controls.onDone);
+  done.current = controls.onDone;
+  // The overlay's own timers: its window stays visible, so they aren't throttled.
   useEffect(() => {
     const win = ref.current?.ownerDocument.defaultView;
     if (!confirm || !win) return;
     const id = win.setTimeout(() => setConfirm(false), 4000);
     return () => win.clearTimeout(id);
   }, [confirm]);
-  const { power, tss } = data.totals;
+  useEffect(() => {
+    const win = ref.current?.ownerDocument.defaultView;
+    if (!saved || !win) return;
+    const id = win.setTimeout(() => done.current(), SAVED_MS);
+    return () => win.clearTimeout(id);
+  }, [saved]);
   return (
-    <div ref={ref} className="flex h-full min-w-0 flex-col justify-center gap-[2vh] end-wide:flex-row end-wide:items-center end-wide:gap-x-[4vh]">
+    <div ref={ref} className="flex h-full min-w-0 flex-col justify-center gap-[2vh] end-wide:flex-row end-wide:items-center end-wide:gap-x-[8vh]">
       <div className="min-w-0 end-wide:flex-1">
-        <div className={`truncate font-semibold ${MINI_LABEL} text-ink`}>Ride ended</div>
-        <div className={`num truncate text-muted ${MINI_LABEL}`}>
-          {[formatTime(data.elapsed), power !== null && `${power} W avg`, tss !== null && `Stress ${tss}`].filter(Boolean).join(" · ")}
+        <div className={`truncate font-semibold ${MINI_LABEL} end-wide:text-[clamp(13px,10vh,32px)] text-ink`}>{saved ? "Saved" : "Ride ended"}</div>
+        <div className={`num text-muted ${MINI_LABEL} ${saved ? "truncate" : "max-h-[2.6em] overflow-hidden leading-[1.3]"}`}>
+          {endLine(data)}
+          {saved && felt.difficulty && ` · ${feltLine({ difficulty: felt.difficulty, rpe: felt.rpe })}`}
         </div>
       </div>
-      <div className="flex gap-1.5 end-wide:shrink-0 end-wide:basis-[60%]">
-        <button
-          className={`${base} ${confirm ? "bg-negative text-on-primary hover:opacity-85" : "bg-raised text-ink hover:bg-active"}`}
-          disabled={saving}
-          onClick={() => counts() && (confirm ? controls.onDiscard() : setConfirm(true))}
-          title="Throw this ride away"
-        >
-          {confirm ? "Tap to discard" : "Discard"}
-        </button>
-        <button className={`${base} bg-primary text-on-primary hover:opacity-85`} disabled={saving} onClick={() => controls.onSave()}>
-          {saving ? "Saving…" : "Save"}
-        </button>
+      {!saved && (
+        <div role="group" aria-label="How did it feel?" className="flex min-w-0 flex-col gap-[2vh] end-wide:w-[46%] end-wide:shrink-0">
+          <div className={`truncate text-muted ${MINI_LABEL}`}>{felt.difficulty ? "Effort is optional" : "How did it feel?"}</div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {DIFFICULTIES.map((d) => (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={felt.difficulty === d}
+                disabled={saving}
+                className={`${base} !px-[0.3em] ${felt.difficulty === d ? "bg-accent text-white" : plain}`}
+                onClick={() => felt.setDifficulty(d)}
+              >
+                {DIFFICULTY_LABELS[d]}
+              </button>
+            ))}
+          </div>
+          {felt.difficulty && (
+            <div role="group" aria-label="Effort, 1 to 10" className="grid grid-cols-10 gap-1">
+              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={felt.rpe === n}
+                  title={RPE_LABELS[n]}
+                  disabled={saving}
+                  className={`num ${base} !px-0 ${felt.rpe === n ? "bg-accent text-white" : plain}`}
+                  onClick={() => felt.setRpe(n)}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <div className="flex gap-1.5 end-wide:shrink-0">
+        {saved ? (
+          <>
+            <button className={`${base} flex-1 ${plain}`} onClick={() => controls.onSeeRide()} title="Open the ride in Lactic">
+              See the ride
+            </button>
+            <button className={`${base} flex-1 bg-primary text-on-primary hover:opacity-85`} onClick={() => controls.onDone()} title="Close the overlay">
+              Done
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              className={`${base} flex-1 ${confirm ? "bg-negative text-on-primary hover:opacity-85" : plain}`}
+              disabled={saving}
+              onClick={() => counts() && (confirm ? controls.onDiscard() : setConfirm(true))}
+              title="Throw this ride away"
+            >
+              {confirm ? "Tap to discard" : "Discard"}
+            </button>
+            <button className={`${base} flex-1 bg-primary text-on-primary hover:opacity-85`} disabled={saving} onClick={() => controls.onSave()}>
+              {saving ? "Saving…" : "Save"}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
