@@ -77,7 +77,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 37]
+        api: ["34", "37.0"]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
