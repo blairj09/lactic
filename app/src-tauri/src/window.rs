@@ -110,10 +110,14 @@ fn remember_geometry(window: &tauri::WebviewWindow) {
 }
 
 #[tauri::command]
-pub async fn overlay_open(app: AppHandle, width: Option<f64>, height: Option<f64>) -> Result<(), String> {
+pub async fn overlay_open(app: AppHandle, width: Option<f64>, height: Option<f64>, focus: Option<bool>) -> Result<(), String> {
+    // Opened because the rider went to another screen, it leaves the keyboard with Lactic's window.
+    let focus = focus.unwrap_or(true);
     if let Some(w) = app.get_webview_window("overlay") {
         let _ = w.show();
-        let _ = w.set_focus();
+        if focus {
+            let _ = w.set_focus();
+        }
         return Ok(());
     }
     // Back where the rider left it last time, at that size; the first time, the size the Ride page asks for.
@@ -131,6 +135,7 @@ pub async fn overlay_open(app: AppHandle, width: Option<f64>, height: Option<f64
         .decorations(false)
         .resizable(true)
         .skip_taskbar(true)
+        .focused(focus)
         .build()
         .map_err(|e| e.to_string())?;
     float_over_full_screen(&window);

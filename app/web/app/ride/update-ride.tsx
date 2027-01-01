@@ -3,6 +3,7 @@
 // (src/updates/updates.ts, src/ride/resume-store.ts).
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { button } from "@/components/ui";
 import type { SensorState } from "@/lib/ble/sensor-hub";
 import { dismissInstalled, installUpdate, justInstalled, updatesSupported, useUpdates } from "~/updates/updates";
@@ -35,12 +36,12 @@ export function UpdatePill() {
   return null;
 }
 
-/** Over the ride while the update installs and Lactic restarts. */
+/** Over the ride, or whatever screen is open, while the update installs and Lactic restarts. */
 export function UpdatingRide() {
   const update = useUpdates();
   const showing = (update.status === "installing" || update.status === "restarting") && update.keepRiding;
   if (!showing) return null;
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-6">
       <div role="alertdialog" aria-modal="true" aria-labelledby="updating-title" className="w-full max-w-sm space-y-3 rounded-xl border border-line bg-surface p-6 shadow-2xl">
         <h2 id="updating-title" className="text-lg font-semibold tracking-tight">
@@ -52,7 +53,8 @@ export function UpdatingRide() {
         </div>
         <p className="text-sm text-muted">{update.status === "restarting" ? "Restarting…" : "Installing…"}</p>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

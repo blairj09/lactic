@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Suspense, lazy, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { isRiding, setLiveRide } from "@/lib/live-ride";
+import { useRideAway } from "@/lib/ride-away";
 import { POWER_SOURCE_PREF, SensorHub, isWebBluetoothAvailable, type PowerSource } from "@/lib/ble/sensor-hub";
 import { rampTestFtp, twentyMinuteTestFtp } from "@/lib/engine/ftp";
 import { isRampTest, type Levels, type Session } from "@/lib/engine/library";
@@ -256,6 +257,8 @@ function RideOnThisDevice({
   const planned = todayPick === "suggested" && suggested ? suggested.session : plan;
   const state = useSyncExternalStore(hub.subscribe, hub.getState, hub.getState);
   const pip = usePipWindow();
+  /** On another screen: the ride carries on here, hidden. */
+  const { away, back: backToRide } = useRideAway();
   const [supported, setSupported] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [ftp, setFtp] = useState(initialFtp ?? 250);
@@ -701,10 +704,11 @@ function RideOnThisDevice({
   }, [unsaved]);
 
   // No ⌘K coach drawer over the workout; the top bar's Coach button still opens it.
-  useEffect(() => (running ? holdCoachShortcut() : undefined), [running]);
+  useEffect(() => (running && !away ? holdCoachShortcut() : undefined), [running, away]);
 
-  // No new-day refresh from the moment a ride starts until it's saved or thrown away.
-  const midRide = running || (elapsed > 0 && saveState !== "saved" && saveState !== "discarded");
+  // No new-day refresh from the moment a ride starts until it's saved or thrown away, or ends with nothing to save.
+  const over = saveState === "saved" || saveState === "discarded" || (ended && !(canSave && elapsed >= 60));
+  const midRide = running || (elapsed > 0 && !over);
   useEffect(() => (midRide ? holdNewDayRefresh() : undefined), [midRide]);
   // The coach's app check reads the sensors from here, and only looks while a ride is under way.
   useEffect(() => setLiveRide({ hub, riding: midRide }), [hub, midRide]);
@@ -719,10 +723,36 @@ function RideOnThisDevice({
     if (!running && elapsed === 0) setPhoneHidden(false);
   }, [running, elapsed]);
 
-  const openOverlay = () => {
+  /** The overlay was opened by going to another screen, so it goes again back on Ride. */
+  const openedAway = useRef(false);
+  const openOverlay = (focus = true) => {
+    openedAway.current = !focus;
     const { width, height } = OVERLAY_SIZES[overlaySize];
-    pip.open(width, height).catch((e) => setError(`Couldn't open the overlay: ${String(e)}`));
+    pip.open(width, height, focus).catch((e) => setError(`Couldn't open the overlay: ${String(e)}`));
   };
+
+  // Off to another screen mid-ride: the overlay opens so the ride stays in view, and one opened this way
+  // goes again back on Ride. Closing it on another screen (Back to Lactic) opens Ride.
+  const overlayWasOpen = useRef(false);
+  const overlayOpen = !!pip.pip;
+  const followScreen = useRef((_moved: boolean) => {});
+  followScreen.current = (moved) => {
+    const closed = overlayWasOpen.current && !overlayOpen;
+    overlayWasOpen.current = overlayOpen;
+    if (away && midRide && !ended) {
+      if (moved && !overlayOpen && pip.supported && !pip.needsClick) openOverlay(false);
+      else if (closed) backToRide();
+    } else if (!away && overlayOpen && openedAway.current) {
+      openedAway.current = false;
+      pip.close();
+    }
+  };
+  const wasAway = useRef(away);
+  useEffect(() => {
+    const moved = wasAway.current !== away;
+    wasAway.current = away;
+    followScreen.current(moved);
+  }, [away, overlayOpen]);
 
   // A step bigger or smaller, from the shrink and enlarge buttons in the overlay (the click there lets it resize itself).
   const resizeOverlay = (step: 1 | -1) => {
@@ -1313,6 +1343,11 @@ function RideOnThisDevice({
   const save = async () => {
     const started = startedAt.current;
     if (!started) return;
+    // Saved from the overlay on another screen: Ride opens, for how it felt and a link to the ride.
+    if (away) {
+      backToRide();
+      window.focus();
+    }
     const ride = recording(started);
     const rideName = ride.name;
     const session = endSession();
@@ -1403,6 +1438,7 @@ function RideOnThisDevice({
     // A ride worth keeping asks Save or Discard in the overlay too, so it stays open till then;
     // otherwise it shuts and Lactic comes forward.
     if (!(pip.pip && canSave && !onFinished && elapsedRef.current >= 60)) {
+      if (away && elapsedRef.current >= 60) backToRide();
       pip.close();
       window.focus();
     }
@@ -1632,7 +1668,7 @@ function RideOnThisDevice({
     setFieldPage((p) => (p + step + pageCount) % pageCount);
   };
   // ← and → change page, unless typing somewhere or editing the fields. The overlay listens in its own window.
-  usePageKeys(typeof window === "undefined" ? null : window, pageCount > 1 && !editingFields ? stepPage : undefined);
+  usePageKeys(typeof window === "undefined" ? null : window, pageCount > 1 && !editingFields && !away ? stepPage : undefined);
 
   const controls: PlayerControls = {
     canPlay: canStart || (appTrainer && (!!state.connected.heartRate || state.heartSource === "watch")),
