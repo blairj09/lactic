@@ -30,6 +30,7 @@ import { installSupportTools } from "~/support/tools";
 import { UpdatePrompt } from "~/updates/prompt";
 import { UndoToast } from "~/history/undo-toast";
 import { HandoffSheet } from "~/handoff/sheet";
+import { RideHost } from "~/ride/ride-host";
 import { RecoverRide } from "~/ride/recover-ride";
 import { RouteInbox } from "~/routes/inbox";
 import { isPhone } from "~/platform/native";
@@ -153,7 +154,8 @@ function Shell() {
         <Route path="/progress/vo2max" element={<ServerPage load={vo2max} />} />
         <Route path="/health" element={<ServerPage load={health} />} />
         <Route path="/health/:metric" element={<ServerPage load={metric} />} />
-        <Route path="/ride" element={<ServerPage load={ride} />} />
+        {/* Drawn by RideHost, which keeps it running on other screens during a ride. */}
+        <Route path="/ride" element={null} />
         <Route path="/ride/draw" element={<ServerPage load={drawRoute} />} />
         <Route path="/lift" element={<ServerPage load={lift} />} />
         <Route path="/hyrox" element={<ServerPage load={hyrox} />} />
@@ -167,6 +169,7 @@ function Shell() {
           </>
         )}
       </Routes>
+      {onboarded && <RideHost load={ride} />}
       <NewDayRefresh />
       {onboarded && <PullToRefresh />}
       <BluetoothPicker />

@@ -59,7 +59,8 @@ if (typeof window !== "undefined") {
 /** Changes that arrive together (a sync, an Apply all) reload the screen once. */
 const CHANGE_GROUP_MS = 50;
 
-export function ServerPage({ load }: { load: () => Promise<PageModule> }) {
+/** `hold`: changed data waits, and is loaded once it's let go (the Ride screen during a ride). */
+export function ServerPage({ load, hold = false }: { load: () => Promise<PageModule>; hold?: boolean }) {
   const params = useParams();
   const [search] = useSearchParams();
   const location = useLocation();
@@ -68,6 +69,10 @@ export function ServerPage({ load }: { load: () => Promise<PageModule> }) {
   const [shownTree, setShownTree] = useState<{ tree: ReactNode; key: string } | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const run = useRef(0);
+  const holding = useRef(hold);
+  holding.current = hold;
+  /** Loads the data that changed while it was held. */
+  const held = useRef<(() => void) | null>(null);
   const routeKey = `${location.pathname}?${search.toString()}`;
 
   useEffect(() => {
@@ -104,11 +109,15 @@ export function ServerPage({ load }: { load: () => Promise<PageModule> }) {
         if (!cancelled && n === run.current) setError(e as Error);
       }
     };
+    held.current = null;
     void render(true);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onChange = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => void render(false), CHANGE_GROUP_MS);
+      timer = setTimeout(() => {
+        if (holding.current) held.current = () => void render(false);
+        else void render(false);
+      }, CHANGE_GROUP_MS);
     };
     window.addEventListener(DATA_CHANGED, onChange);
     return () => {
@@ -118,6 +127,12 @@ export function ServerPage({ load }: { load: () => Promise<PageModule> }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeKey, load]);
+
+  useEffect(() => {
+    if (hold) return;
+    held.current?.();
+    held.current = null;
+  }, [hold]);
 
   if (error) return <PageError error={error} />;
   if (shownTree === null) return <Loading />;
