@@ -28,8 +28,9 @@ export function usePipWindow() {
 
   useEffect(() => setSupported("documentPictureInPicture" in window), []);
 
-  /** Must be called from a user gesture (a click). */
-  const open = useCallback(async (width: number, height: number) => {
+  /** Must be called from a user gesture (a click). `focus` is for the app's own overlay window. */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const open = useCallback(async (width: number, height: number, focus?: boolean) => {
     const api = window.documentPictureInPicture;
     if (!api) return null;
     if (api.window) return api.window;

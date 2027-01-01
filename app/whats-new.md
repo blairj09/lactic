@@ -8,11 +8,12 @@ Write for riders: what they can now do or what works better, one short line each
 
 - The long ride builds up to your event by at most half an hour at a time, starting from the longest ride you've done lately, instead of jumping there in one week.
 - Event fuel now suggests 90 g of carbs an hour, not 60, for moderate events over two and a half hours, like most gran fondos and gravel races.
+- A ride keeps going when you open another screen in Lactic. On the computer the overlay opens by itself so the ride stays in view, and the Ride tab takes you back to it.
 - The update notice shows on every page, including Ride and your saved rides. During a ride it waits until you've saved, and the sensor bar offers the update instead.
 - Starting a plan on a day with nothing planned shows a rest day when you already have rides in Lactic. "Your first ride" is now only for new riders.
 - A lift finished on Apple Watch is saved once and always with its sets, even if it reaches the phone twice or saving is interrupted.
 - Adding Lactic to Claude Desktop leaves Claude's settings file alone when it has a mistake in it, and tells you how to fix it.
-- In a free ride, the overlay's chart now fills its whole width instead of stopping a bit past halfway.
+- A free ride's chart is all about what you just rode: live power, heart rate and cadence fill it, up to now at the right edge, instead of leaving most of it empty for what's ahead. The overlay shows your last 10 minutes; the Ride page and phone show the whole ride.
 - Ask Coach for a workout the library doesn't have ("50 minutes that feels like a hockey game") and it writes one for you, with its chart, length, TSS and level against yours. Ask for changes, save it to My workouts or put it on a day. Find it in Plan → Workouts under Mine, tagged From your coach. Works from Claude and other connected AI apps too.
 - **Share image** on a ride's page makes a picture of the ride, light or dark: your power as a stepped shape that goes from blue to orange as your heart rate rises, with its totals. Save it to your photos or share it from the phone, or copy or save it on the computer, then add it to your Strava post.
 - Max power on a ride's page is your true highest second, matching the power curve. It used to be the highest 5-second average, which cut sprints short.
