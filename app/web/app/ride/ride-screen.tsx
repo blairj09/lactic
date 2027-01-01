@@ -56,7 +56,7 @@ import { holdNewDayRefresh } from "@/lib/new-day";
 import RideSurvey, { type SurveyAnswers } from "../ride-survey";
 import { saveRideFeedback } from "../ride-feedback";
 import { StartBar } from "./start-bar";
-import { OVERLAY_SIZES, PlayerView, formatTime, pausedMidRide, type AdaptNotice, type PlayerControls, type PlayerData } from "./player";
+import { OVERLAY_SIZES, PlayerView, formatTime, isDocked, pausedMidRide, type AdaptNotice, type PlayerControls, type PlayerData } from "./player";
 import RideNow, { DEFAULT_LIBRARY, librarySession, type LibraryChoice, type RideSource, type SuggestedRide, type TodayPick, type Trainer } from "./ride-now";
 import SensorPanel from "./sensor-panel";
 import DemoGear, { countDemoRide, noteDemoRide } from "~/demo/gear";
@@ -2172,6 +2172,8 @@ function RideOnThisDevice({
             }
           />
         )}
+        {/* Room at the end of the page for the phone's docked ride controls. */}
+        {isDocked(data) && <div aria-hidden="true" className="h-48 md:hidden" />}
         {pip.pip && (
           <OverlayPortal
             pip={pip.pip}

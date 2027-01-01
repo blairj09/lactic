@@ -417,7 +417,7 @@ export function PlayerView({
   tools?: React.ReactNode;
 }) {
   // On a phone, once a ride is under way its controls dock above the tab bar, so they're never a scroll away.
-  const docked = data.elapsed > 0 && !data.ended && !data.finished;
+  const docked = isDocked(data);
   const fields = fieldsOf(data);
   const page = pageOf(fields.pages, fields.page);
   const { erg } = data;
@@ -480,7 +480,7 @@ export function PlayerView({
         <PageDots names={fields.pages.map((p) => p.name)} page={fields.pages.indexOf(page)} onPage={controls.onPage} />
       </div>
 
-      <div className={`${upNext ? "flex flex-col gap-6 md:flex-col-reverse" : "grid gap-6 md:grid-cols-2"} ${docked ? "md:mb-0" : ""}`}>
+      <div className={upNext ? "flex flex-col gap-6 md:flex-col-reverse" : "grid gap-6 md:grid-cols-2"}>
         {erg && !data.ended && !data.ergOn ? (
           <GradeAdjuster grade={data.grade} onGrade={controls.onGrade} />
         ) : erg && !data.ended ? (
@@ -504,23 +504,24 @@ export function PlayerView({
         </div>
       </div>
       {docked && (
-        <>
-          {/* Room at the end of the page for the docked bar. */}
-          <div aria-hidden="true" className="h-48 md:hidden" />
-          <div
-            aria-label="Ride controls"
-            className="fixed inset-x-0 z-20 border-t border-line bg-surface px-4 py-3 md:hidden"
-            style={{ bottom: "calc(3.5rem + env(safe-area-inset-bottom, 0px))" }}
-          >
-            <div className="mx-auto max-w-md space-y-3">
-              <PageControls data={data} controls={controls} />
-              {dock}
-            </div>
+        <div
+          aria-label="Ride controls"
+          className="fixed inset-x-0 z-20 border-t border-line bg-surface px-4 py-3 md:hidden"
+          style={{ bottom: "calc(3.5rem + env(safe-area-inset-bottom, 0px))" }}
+        >
+          <div className="mx-auto max-w-md space-y-3">
+            <PageControls data={data} controls={controls} />
+            {dock}
           </div>
-        </>
+        </div>
       )}
     </section>
   );
+}
+
+/** Whether a phone docks the ride controls over the foot of the page. */
+export function isDocked(data: Pick<PlayerData, "elapsed" | "ended" | "finished">): boolean {
+  return data.elapsed > 0 && !data.ended && !data.finished;
 }
 
 /** The current interval and the next few: a list on a phone, one row of columns on a computer. */
