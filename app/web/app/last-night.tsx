@@ -25,6 +25,7 @@ export default function LastNight({
   timeZone,
   hrefs,
   exertionUsual = null,
+  foot,
 }: {
   recovery: RecoveryToday;
   source: RecoverySourceInfo | null;
@@ -33,6 +34,8 @@ export default function LastNight({
   hrefs?: Partial<Record<GlanceKey | "recovery", string>>;
   /** Your usual day's exertion (the mean), shown in place of a range that spans rest days and big days. */
   exertionUsual?: number | null;
+  /** One line under the card's columns: the night's times and stages. */
+  foot?: React.ReactNode;
 }) {
   const units = useUnits();
   const { glance, score } = recovery;
@@ -58,7 +61,7 @@ export default function LastNight({
               )}
             </div>
           </div>
-          <WeekBars scores={glance.scores} />
+          <WeekBars scores={glance.scores} wide />
           {shownSignals(glance).length > 0 && (
             <ul className="mt-3 space-y-1 text-sm text-warning">
               {shownSignals(glance).map((s) => (
@@ -83,6 +86,7 @@ export default function LastNight({
 
         <SleepCell recovery={recovery} timeZone={timeZone} href={hrefs?.sleepHours} />
       </div>
+      {foot && <div className="mt-4">{foot}</div>}
     </Panel>
   );
 }
@@ -113,11 +117,11 @@ function clock(iso: string) {
   return at.toLocaleString("en-US", sameDay ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" });
 }
 
-export function ScoreRing({ score, size = 88 }: { score: number | null; size?: number }) {
+export function ScoreRing({ score, size = 88, className = "" }: { score: number | null; size?: number; className?: string }) {
   const r = 40;
   const circumference = 2 * Math.PI * r;
   return (
-    <svg width={size} height={size} viewBox="0 0 96 96" className="shrink-0" role="img" aria-label={score === null ? "No recovery score yet" : `Recovery ${score} of 100`}>
+    <svg width={size} height={size} viewBox="0 0 96 96" className={`shrink-0 ${className}`} role="img" aria-label={score === null ? "No recovery score yet" : `Recovery ${score} of 100`}>
       <circle cx="48" cy="48" r={r} fill="none" stroke="var(--raised)" strokeWidth="9" />
       {score !== null && (
         <circle
@@ -141,21 +145,22 @@ export function ScoreRing({ score, size = 88 }: { score: number | null; size?: n
 
 const WEEKDAY = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "narrow", timeZone: "UTC" });
 
-export function WeekBars({ scores, label = true, height = 40 }: { scores: { day: string; score: number | null }[]; label?: boolean; height?: number }) {
+export function WeekBars({ scores, label = true, height = 40, wide = false }: { scores: { day: string; score: number | null }[]; label?: boolean; height?: number; /** Fills its column, with the label over the bars. */ wide?: boolean }) {
   if (scores.filter((s) => s.score !== null).length < 2) return null;
   const last = scores.at(-1)!;
+  const bar = wide ? "w-full" : "w-5";
   return (
-    <div className="mt-4 flex items-end gap-1.5" role="img" aria-label={`Recovery the last 7 mornings: ${scores.map((s) => s.score ?? "none").join(", ")}`}>
-      {scores.map((s, i) => (
-        <div key={s.day} className="flex flex-col items-center gap-1 text-[11px] text-faint">
-          <div
-            className={i === scores.length - 1 ? "w-5 rounded-sm bg-accent" : "w-5 rounded-sm bg-accent-soft"}
-            style={{ height: s.score === null ? 2 : Math.max(3, (s.score / 100) * height) }}
-          />
-          <span className={i === scores.length - 1 ? "text-ink" : undefined}>{WEEKDAY(s.day)}</span>
-        </div>
-      ))}
-      {label && last.score !== null && <span className="ml-2 self-center text-xs text-muted">Last 7 mornings</span>}
+    <div className={wide ? "mt-5" : "mt-4"}>
+      {wide && label && last.score !== null && <p className="mb-2 text-xs text-muted">Last 7 mornings</p>}
+      <div className={`flex items-end ${wide ? "gap-2" : "gap-1.5"}`} role="img" aria-label={`Recovery the last 7 mornings: ${scores.map((s) => s.score ?? "none").join(", ")}`}>
+        {scores.map((s, i) => (
+          <div key={s.day} className={`flex flex-col items-center gap-1 text-[11px] text-faint ${wide ? "flex-1" : ""}`}>
+            <div className={`${bar} rounded-sm ${i === scores.length - 1 ? "bg-accent" : "bg-accent-soft"}`} style={{ height: s.score === null ? 2 : Math.max(3, (s.score / 100) * height) }} />
+            <span className={i === scores.length - 1 ? "text-ink" : undefined}>{WEEKDAY(s.day)}</span>
+          </div>
+        ))}
+        {!wide && label && last.score !== null && <span className="ml-2 self-center text-xs text-muted">Last 7 mornings</span>}
+      </div>
     </div>
   );
 }
@@ -199,7 +204,7 @@ function MetricRow({ metric, units, href, usualDay }: { metric: GlanceMetric; un
     </>
   );
   return (
-    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-rule py-1.5 last:border-b-0 sm:grid-cols-[6rem_minmax(0,1fr)_12rem]">
+    <div className="grid grid-cols-[5rem_minmax(0,1fr)_8.5rem] items-center gap-3 border-b border-rule py-1.5 last:border-b-0 sm:grid-cols-[6rem_minmax(0,1fr)_12rem]">
       {href ? (
         <Link href={href} className="text-sm hover:underline hover:underline-offset-4">
           {label}
@@ -592,13 +597,13 @@ function RecoveryTiles({ recovery, exertion }: { recovery: RecoveryToday; exerti
   const { glance, score } = recovery;
   const metrics = TILE_KEYS.flatMap((key) => glance.metrics.filter((m) => m.key === key && m.value !== null));
   const warnings = shownSignals(glance);
-  const aim = glance.sleepDebtHours !== null && glance.sleepDebtHours > 0 ? `Aim for ${hm(glance.sleepNeedTonight)} tonight` : null;
+  const aim = glance.sleepDebtHours !== null && glance.sleepDebtHours > 0 ? `Aim ${hm(glance.sleepNeedTonight)}` : null;
   return (
-    <div className="space-y-3">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
-        <div className="flex items-center gap-3 md:w-44 md:flex-none">
-          <ScoreRing score={score?.score ?? null} size={56} />
-          <div className="min-w-0 flex-1">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-x-6">
+        {/* The score stands beside everything to its right, centered on it. */}
+        <div className="flex items-center gap-3 md:flex-col md:justify-center md:gap-2 md:text-center">
+          <ScoreRing score={score?.score ?? null} size={56} className="md:size-24" />
+          <div className="min-w-0 flex-1 md:flex-none">
             {score ? (
               <div className="text-lg font-medium capitalize">{recoveryWord(score.score)}</div>
             ) : (
@@ -611,16 +616,17 @@ function RecoveryTiles({ recovery, exertion }: { recovery: RecoveryToday; exerti
             </Link>
           </div>
         </div>
+        <div className="space-y-2">
         {metrics.length > 0 && (
-          <div className="grid flex-1 grid-cols-2 gap-2 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {metrics.map((m) => (
               <RangeTile key={m.key} metric={m} units={units} note={m.key === "sleepHours" ? aim : null} />
             ))}
           </div>
         )}
-      </div>
-      {exertion && exertion.soFar !== null && <ExertionTile exertion={exertion} />}
-      {warnings.length > 0 && <p className="text-sm text-warning">{warnings.map((s) => `${s.reason}.`).join(" ")}</p>}
+        {exertion && exertion.soFar !== null && <ExertionTile exertion={exertion} />}
+        </div>
+      {warnings.length > 0 && <p className="text-sm text-warning md:col-span-2">{warnings.map((s) => `${s.reason}.`).join(" ")}</p>}
     </div>
   );
 }
@@ -632,7 +638,7 @@ export function ExertionTile({ exertion }: { exertion: ExertionToday }) {
   const at = (v: number) => (Math.min(v, 10) / 10) * 100;
   const { text: status, over } = exertionStatus(exertion);
   return (
-    <Link href={metricHref("exertion")} className="block rounded-md bg-raised px-3 py-2.5 hover:bg-active md:ml-50">
+    <Link href={metricHref("exertion")} className="block rounded-md bg-raised px-3 py-2.5 hover:bg-active">
       <div className="flex items-baseline justify-between gap-3">
         <div className="text-xs text-muted">Exertion today</div>
         {target && <div className="num text-xs text-muted">Target {target.low.toFixed(1)}–{target.high.toFixed(1)}</div>}
@@ -666,9 +672,12 @@ function RangeTile({ metric, units, note }: { metric: GlanceMetric; units: UnitS
   return (
     <div className="rounded-md bg-raised px-3 py-2.5" title={range ? `${LABEL[key]} ${format(key, value!, units)}, usual ${usual(key, range, units)}` : undefined}>
       <div className="text-xs text-muted">{LABEL[key]}</div>
-      <div className="num text-lg font-semibold leading-tight">
+      <div className="num flex flex-wrap items-baseline justify-between gap-x-2 text-lg font-semibold leading-tight">
+        <span>
         <span className={concern ? "text-warning" : undefined}>{number}</span>
-        {suffix && <span className="ml-1 text-xs font-normal text-muted">{suffix}</span>}
+          {suffix && <span className="ml-1 text-xs font-normal text-muted">{suffix}</span>}
+        </span>
+        {note && <span className="text-xs font-normal whitespace-nowrap text-muted">{note}</span>}
       </div>
       <div className="relative mt-2 h-1.5 rounded-full bg-active" role="img" aria-label={range ? `Usual ${usual(key, range, units)}` : "No usual range yet"}>
         {range && <div className="absolute inset-y-0 rounded-full bg-accent/45" style={{ left: `${at(range.low)}%`, width: `${Math.max(at(range.high) - at(range.low), 2)}%` }} />}
@@ -677,7 +686,6 @@ function RangeTile({ metric, units, note }: { metric: GlanceMetric; units: UnitS
           style={{ left: `${at(value!)}%` }}
         />
       </div>
-      {note && <div className="mt-1.5 text-xs text-muted">{note}</div>}
     </div>
   );
 }

@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Tidier screens: today's workout takes the full width with Something else beside Start ride, Ride shows its controls and what's next in two neat rows, Plan opens on your weeks with the forecast after them, and cards across Progress, Health and Plan setup line up without empty gaps.
 - A ride keeps going when you open another screen in Lactic. On the computer the overlay opens by itself so the ride stays in view, and the Ride tab takes you back to it.
 - The update notice shows on every page, including Ride and your saved rides. During a ride it waits until you've saved, and the sensor bar offers the update instead.
 - Starting a plan on a day with nothing planned shows a rest day when you already have rides in Lactic. "Your first ride" is now only for new riders.

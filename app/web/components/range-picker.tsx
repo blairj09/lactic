@@ -22,11 +22,14 @@ export default function RangePicker({
   earliest,
   compare,
   onCompareChange,
+  summary,
 }: {
   range: DateRange;
   onChange: (range: DateRange) => void;
   today: string;
   earliest: string;
+  /** What the range holds, at the end of the row. */
+  summary?: React.ReactNode;
   /** Leave out `onCompareChange` to hide the compare control. */
   compare?: CompareMode | null;
   onCompareChange?: (mode: CompareMode | null) => void;
@@ -90,6 +93,7 @@ export default function RangePicker({
         </label>
       )}
       {compared && <span className="text-sm text-muted tabular-nums">{formatRange(compared)}</span>}
+      {summary && <span className="num text-sm font-medium lg:ml-auto">{summary}</span>}
     </div>
   );
 }

@@ -2049,7 +2049,7 @@ function RideOnThisDevice({
         <div data-tour="ride-setup">
           <Panel
             // Collapsed, the title row's bottom margin stands in for the padding.
-            className={setupOpen ? undefined : "pb-1"}
+            className={setupOpen ? undefined : "pb-1 sm:pb-1"}
             title={
               <button type="button" onClick={() => setSetupOpen((o) => !o)} aria-expanded={setupOpen} className="flex items-center gap-2 hover:text-muted">
                 <span aria-hidden className={`inline-block text-xs transition-transform ${setupOpen ? "rotate-90" : ""}`}>

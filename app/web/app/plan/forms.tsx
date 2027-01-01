@@ -96,16 +96,14 @@ export function GoalForm({ today, goal, onDone }: { today: string; goal?: Goal; 
     <form key={found?.event.id ?? "form"} action={action} className="space-y-3 text-sm">
       {goal && <input type="hidden" name="id" value={goal.id} />}
       <input type="hidden" name="minutes" value={minutes} />
-      <div className="flex flex-wrap gap-2">
-        <input name="name" placeholder="Event name" defaultValue={filled?.name} className={`${input} min-w-0 flex-1`} required />
-        <input name="date" type="date" min={goal ? undefined : today} defaultValue={filled?.date} className={input} required />
-        <input name="start_time" type="time" aria-label="Start time" title="Start time (optional)" defaultValue={filled?.startTime ?? ""} className={`${input} tabular-nums`} />
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Select name="kind" className={input} value={kind} onChange={(v) => pickKind(v as GoalKind)}>
+      <input name="name" placeholder="Event name" defaultValue={filled?.name} className={`${input} w-full`} required />
+      <div className="grid grid-cols-2 gap-2">
+        <input name="date" type="date" min={goal ? undefined : today} defaultValue={filled?.date} className={`${input} w-full min-w-0`} required />
+        <input name="start_time" type="time" aria-label="Start time" title="Start time (optional)" defaultValue={filled?.startTime ?? ""} className={`${input} w-full min-w-0 tabular-nums`} />
+        <Select name="kind" className={`${input} w-full min-w-0`} value={kind} onChange={(v) => pickKind(v as GoalKind)}>
           {kindOptions(groups)}
         </Select>
-        <Select name="priority" className={input} defaultValue={goal?.priority ?? "A"}>
+        <Select name="priority" className={`${input} w-full min-w-0`} defaultValue={goal?.priority ?? "A"}>
           <option value="A">A: peak for it</option>
           <option value="B">B: short taper</option>
           <option value="C">C: train through</option>
@@ -269,7 +267,7 @@ export function AvailabilityForm({ availability, rampRate }: { availability: Ava
               step={15}
               value={minutes[i]}
               onChange={(e) => setMinutes(minutes.map((m, j) => (j === i ? Number(e.target.value) : m)))}
-              className={`${input} num w-full px-1 text-center`}
+              className={`${input} num w-full px-0 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
             />
           </label>
         ))}
@@ -432,19 +430,17 @@ export function BreakForm({ today }: { today: string }) {
   const [riding, setRiding] = useState<BreakRiding>("off");
   return (
     <form action={action} className="space-y-3 text-sm">
-      <div className="flex flex-wrap gap-2">
-        <input name="start" type="date" min={today} aria-label="First day" className={input} required />
-        <input name="end" type="date" min={today} aria-label="Last day" className={input} required />
-        <Select name="kind" defaultValue="travel" className={input}>
+      <div className="grid grid-cols-2 gap-2">
+        <input name="start" type="date" min={today} aria-label="First day" className={`${input} w-full min-w-0`} required />
+        <input name="end" type="date" min={today} aria-label="Last day" className={`${input} w-full min-w-0`} required />
+        <Select name="kind" defaultValue="travel" className={`${input} w-full min-w-0`}>
           {BREAK_KINDS.map((k) => (
             <option key={k} value={k}>
               {BREAK_KIND_LABELS[k]}
             </option>
           ))}
         </Select>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Select name="riding" value={riding} onChange={(v) => setRiding(v as BreakRiding)} className={input}>
+        <Select name="riding" value={riding} onChange={(v) => setRiding(v as BreakRiding)} className={`${input} w-full min-w-0`}>
           {BREAK_RIDING.map((r) => (
             <option key={r} value={r}>
               {BREAK_RIDING_LABELS[r]}

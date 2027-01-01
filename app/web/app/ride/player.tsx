@@ -420,9 +420,11 @@ export function PlayerView({
   const fields = fieldsOf(data);
   const page = pageOf(fields.pages, fields.page);
   const { erg } = data;
+  // A workout's next intervals run in a row under the controls, so neither leaves the other half empty.
+  const upNext = !erg && !data.ended && !data.finished && !data.virtualRoute && !data.appTrainer;
   const wheel = useWheelSwipe(fields.pages.length > 1 ? controls.onPage : undefined);
   return (
-    <section aria-label="Workout" className="space-y-6 rounded-lg bg-surface p-5 sm:p-6">
+    <section aria-label="Workout" className="space-y-6 rounded-lg border border-line bg-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <h2 className="text-xl font-semibold tracking-tight">{data.workout.name}</h2>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -477,7 +479,7 @@ export function PlayerView({
         <PageDots names={fields.pages.map((p) => p.name)} page={fields.pages.indexOf(page)} onPage={controls.onPage} />
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className={`${upNext ? "flex flex-col gap-6 md:flex-col-reverse" : "grid gap-6 md:grid-cols-2"} ${docked ? "md:mb-0" : ""}`}>
         {erg && !data.ended && !data.ergOn ? (
           <GradeAdjuster grade={data.grade} onGrade={controls.onGrade} />
         ) : erg && !data.ended ? (
@@ -495,7 +497,7 @@ export function PlayerView({
         )}
         <div className="space-y-4">
           <div className={docked ? "max-md:hidden" : undefined}>
-            <PageControls data={data} controls={controls} />
+            <PageControls data={data} controls={controls} row={upNext} />
           </div>
           {extra}
         </div>
@@ -520,39 +522,35 @@ export function PlayerView({
   );
 }
 
-/** The current interval and the next few. */
+/** The current interval and the next few: a list on a phone, one row of columns on a computer. */
 function UpNext({ data }: { data: PlayerData }) {
   const { current, ftp } = data;
   return (
-    <div className="space-y-4">
-      <div>
-        <h3 className="mb-2 text-sm text-muted">Now</h3>
+    <div className="num grid gap-x-5 text-[15px] md:auto-cols-fr md:grid-flow-col">
+      <div className="pb-3 md:border-t-2 md:border-ink md:pt-2 md:pb-0">
+        <h3 className="mb-0.5 text-sm text-muted">Now</h3>
         {current ? (
-          <p className="num flex items-center gap-2 text-lg">
+          <p className="flex items-center gap-2 font-medium">
             <ZoneDot zone={zoneOf(current)} />
             {formatTime(current.end - current.start)} at {describeTarget(current, ftp)}
           </p>
         ) : (
-          <p className="text-lg text-muted">{data.position > 0 ? "Workout complete." : "Not started."}</p>
+          <p className="text-muted">{data.position > 0 ? "Workout complete." : "Not started."}</p>
         )}
       </div>
-      <div>
-        <h3 className="mb-2 text-sm text-muted">Up next</h3>
-        {data.upcoming.length ? (
-          <ul className="num text-[15px]">
-            {data.upcoming.map((i) => (
-              <li key={i.index} className="flex items-center gap-3 border-t border-rule py-2">
-                <ZoneDot zone={zoneOf(i)} />
-                <span className="w-14">{formatTime(i.end - i.start)}</span>
-                <span>{describeTarget(i, ftp)}</span>
-                <span className="ml-auto text-muted">in {formatTime(i.start - data.position)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-[15px] text-muted">Nothing after this.</p>
-        )}
-      </div>
+      {data.upcoming.length ? (
+        data.upcoming.map((i) => (
+          <div key={i.index} className="flex items-center gap-3 border-t border-line py-2 md:flex-col-reverse md:items-start md:justify-end md:gap-0.5 md:pb-0">
+            <p className="flex items-center gap-2">
+              <ZoneDot zone={zoneOf(i)} />
+              {formatTime(i.end - i.start)} at {describeTarget(i, ftp)}
+            </p>
+            <span className="ml-auto text-sm text-muted md:ml-0">in {formatTime(i.start - data.position)}</span>
+          </div>
+        ))
+      ) : (
+        <p className="border-t border-line pt-2 text-muted">Nothing after this.</p>
+      )}
     </div>
   );
 }
@@ -781,14 +779,14 @@ export const playLabel = (data: PlayerData) =>
 
 /** A − value + group with its name, for intensity, grade and the ERG target. */
 export function Stepper({ label, value, onDown, onUp, downLabel, upLabel }: { label: string; value: string; onDown: () => void; onUp: () => void; downLabel: string; upLabel: string }) {
-  const step = "inline-flex size-10 items-center justify-center rounded-md text-lg text-ink transition-colors hover:bg-active";
+  const step = "inline-flex size-10 items-center justify-center rounded-md text-lg text-ink transition-colors hover:bg-active max-sm:w-9";
   return (
-    <div className="flex items-center gap-1 rounded-lg bg-raised py-1 pl-3 pr-1 hc:outline hc:outline-1 hc:outline-line">
+    <div className="flex items-center gap-1 rounded-lg max-sm:gap-0 bg-raised py-1 pl-3 pr-1 hc:outline hc:outline-1 hc:outline-line">
       <span className="mr-1 text-sm text-muted">{label}</span>
       <button className={step} onClick={onDown} aria-label={downLabel} title={downLabel}>
         <Icon d={ICON_MINUS} className="size-4" />
       </button>
-      <span className="num w-14 text-center text-[15px]">{value}</span>
+      <span className="num w-14 max-sm:w-12 text-center text-[15px]">{value}</span>
       <button className={step} onClick={onUp} aria-label={upLabel} title={upLabel}>
         <Icon d={ICON_PLUS} className="size-4" />
       </button>
@@ -800,7 +798,7 @@ export function Stepper({ label, value, onDown, onUp, downLabel, upLabel }: { la
  * The page's controls, in two rows: Back, Start/Pause and Skip together, big enough for a sweaty
  * hand; then what you adjust while riding (intensity, ERG, grade).
  */
-function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData; controls: PlayerControls; intensityStep?: number }) {
+function PageControls({ data, controls, intensityStep = 1, row = false }: { data: PlayerData; controls: PlayerControls; intensityStep?: number; /** Everything on one line, when it has the full width. */ row?: boolean }) {
   if (data.finished || data.ended) return null;
   const side =
     "inline-flex size-14 shrink-0 items-center justify-center rounded-lg bg-raised text-ink transition-colors hover:bg-active disabled:opacity-40";
@@ -810,8 +808,8 @@ function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData;
   const noWorkout = !!data.erg || data.appTrainer || !!data.virtualRoute;
   const paused = pausedMidRide(data);
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
+    <div className={row ? "space-y-3 md:flex md:items-center md:gap-3 md:space-y-0" : "space-y-3"}>
+      <div className={`flex items-center gap-2 ${row ? "md:min-w-0 md:flex-1" : ""}`}>
         {!noWorkout && (
           <button className={side} disabled={data.position <= 0} onClick={() => controls.onBack()} aria-label="Back" title="Back to the previous interval">
             <Icon d={ICON_BACK} />

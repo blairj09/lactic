@@ -94,7 +94,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         title={activePlan ? activePlan.name : plan.target ? `Building to ${plan.target.name}` : "Base training"}
         line={
           activePlan
-            ? `${PLAN_GOAL_LABELS[activePlan.goal]} · ${formatDate(activePlan.start)} to ${formatDate(plan.target?.date ?? activePlan.end)} · ${
+            ? `${activePlan.name === PLAN_GOAL_LABELS[activePlan.goal] ? "" : `${PLAN_GOAL_LABELS[activePlan.goal]} · `}${formatDate(activePlan.start)} to ${formatDate(plan.target?.date ?? activePlan.end)} · ${
                 planWeek ? `week ${planWeek} of ${planWeeks}` : `starts in ${daysBetween(today, activePlan.start)} days`
               }.${current && planWeek ? ` ${PHASE_LABELS[current.phase]} phase now.` : ""}`
             : plan.target
@@ -138,7 +138,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       ) : tab === "calendar" ? (
       <>
       <StatStrip cols={4} phone={2}>
-        <Stat label="Fitness now" value={Math.round(state.fitness)} />
+        <Stat label="Fitness now" value={Math.round(state.fitness)} sub={`Form ${signed(state.series[state.series.length - 1].form)} today`} />
         {raceDay ? (
           <Stat label="Fitness on the day" value={Math.round(raceDay.fitness)} sub={`Form ${signed(raceDay.form)} on the day`} />
         ) : planEnd ? (
@@ -160,7 +160,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             sub={current ? `${weekSessions(extras.filter((e) => e.date >= current.start && e.date <= addDays(current.start, 6))).stress} TSS · ${phaseName(current)}` : undefined}
           />
         )}
-        <Stat label="Time available" value={weekHours.toFixed(1)} unit="h a week" sub={<Link href="/plan?tab=setup#time" className="hover:text-ink">Change</Link>} />
+        <Stat label="Time available" value={weekHours.toFixed(1)} unit="h a week" sub={<Link href="/plan?tab=setup#time" className="underline underline-offset-4 hover:text-ink">Change</Link>} />
       </StatStrip>
 
       {timeLimited && (
@@ -182,18 +182,6 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           <PhaseStrip weeks={plan.weeks.filter((w) => !w.beforePlan)} today={today} />
         </Panel>
       )}
-
-      <Panel title="Fitness forecast" meta="Six weeks back, plan dashed">
-        <FitnessChart
-          days={chartDays}
-          label="for the last six weeks and the plan ahead"
-          forecastFrom={today}
-          markers={[
-            ...goals.filter((g) => g.date >= today && g.priority !== "C").map((g) => ({ date: g.date, label: `${g.name} (${g.priority})` })),
-            ...breaks.filter((b) => b.riding === "off").map((b) => ({ date: b.start, label: `${BREAK_KIND_LABELS[b.kind]} break` })),
-          ]}
-        />
-      </Panel>
 
       <section className="space-y-4">
         {sportTabs.length > 2 && (
@@ -249,9 +237,22 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         )}
       </section>
 
+      <Panel title="Fitness forecast" meta="Six weeks back, plan dashed">
+        <FitnessChart
+          days={chartDays}
+          label="for the last six weeks and the plan ahead"
+          forecastFrom={today}
+          markers={[
+            ...goals.filter((g) => g.date >= today && g.priority !== "C").map((g) => ({ date: g.date, label: `${g.name} (${g.priority})` })),
+            ...breaks.filter((b) => b.riding === "off").map((b) => ({ date: b.start, label: `${BREAK_KIND_LABELS[b.kind]} break` })),
+          ]}
+        />
+      </Panel>
+
       </>
       ) : (
       <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+        <div className="space-y-4">
         <Panel title={activePlan ? "Change this plan" : "Build a plan"}>
           <div className="space-y-4">
             {otherPlans.length > 0 && (
@@ -279,6 +280,22 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 </div>
               </details>
             )}
+          </div>
+        </Panel>
+        <div id="time" className="scroll-mt-16">
+          <Panel title="Time to train">
+            <AvailabilityForm availability={athlete.availability} rampRate={athlete.rampRate} />
+          </Panel>
+        </div>
+        </div>
+        <div className="space-y-4">
+        <Panel title="Events">
+          <div className="space-y-4">
+          <GoalList goals={goals.filter((g) => g.date >= today)} today={today} />
+          <p className="text-sm text-muted">
+            A: the plan peaks for it. B: a short taper. C: done as training.
+          </p>
+          <GoalForm today={today} />
           </div>
         </Panel>
         <Panel title="Breaks" meta="Travel, holidays, time off the bike">
@@ -309,19 +326,6 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             <BreakForm today={today} />
           </div>
         </Panel>
-        <Panel title="Events">
-          <div className="space-y-4">
-          <GoalList goals={goals.filter((g) => g.date >= today)} today={today} />
-          <p className="text-sm text-muted">
-            A: the plan peaks for it. B: a short taper. C: done as training.
-          </p>
-          <GoalForm today={today} />
-          </div>
-        </Panel>
-        <div id="time" className="scroll-mt-16">
-          <Panel title="Time to train">
-            <AvailabilityForm availability={athlete.availability} rampRate={athlete.rampRate} />
-          </Panel>
         </div>
       </div>
       )}

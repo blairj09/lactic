@@ -318,10 +318,12 @@ export default function RideNow({
 
   return (
     <Panel>
-      <div className="space-y-5">
+      <div className={mode === "planned" && !suggested ? "flex flex-wrap items-center gap-x-5 gap-y-3" : "space-y-5"}>
         <Segmented
+          fill
           label="What to ride"
           options={modes}
+          className={modes.length > 3 ? "sm:max-w-lg" : "sm:max-w-sm"}
           value={mode}
           onChange={(m) => {
             if (m === "route") return route?.onTab();
