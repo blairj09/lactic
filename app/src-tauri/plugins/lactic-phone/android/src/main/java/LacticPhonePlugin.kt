@@ -148,6 +148,8 @@ class BleCharArgs {
         Permission(strings = [Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT], alias = "bluetooth"),
         Permission(strings = [Manifest.permission.ACCESS_FINE_LOCATION], alias = "bluetoothLegacy"),
         Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
+        // By name: the SDK this compiles against (36) doesn't have the constant yet.
+        Permission(strings = ["android.permission.ACCESS_LOCAL_NETWORK"], alias = "localNetwork"),
     ],
 )
 class LacticPhonePlugin(private val activity: Activity) : Plugin(activity) {
@@ -159,6 +161,8 @@ class LacticPhonePlugin(private val activity: Activity) : Plugin(activity) {
     companion object {
         private const val ASKED = "health.asked"
         private const val RIDE_ASKED = "rideLive.asked"
+        private const val NETWORK_ASKED = "localNetwork.asked"
+        private const val NETWORK_DENIED = "Lactic needs the Nearby devices permission to reach your computer over Wi-Fi. Allow it in Settings → Apps → Lactic → Permissions."
 
         /** The running plugin, for background reads to tell the open app. */
         @Volatile
@@ -281,8 +285,22 @@ class LacticPhonePlugin(private val activity: Activity) : Plugin(activity) {
         Settings.Global.getString(activity.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
             ?: "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
 
+    /** Android 17 keeps apps off the home network (the computer) until the rider allows Nearby devices. */
+    private val networkBlocked get() = Build.VERSION.SDK_INT >= 37 && getPermissionState("localNetwork") != PermissionState.GRANTED
+
+    @PermissionCallback
+    private fun localNetworkAnswered(invoke: Invoke) {
+        if (networkBlocked) return invoke.reject(NETWORK_DENIED)
+        when (invoke.command) {
+            "pair" -> pair(invoke)
+            "send" -> send(invoke)
+            else -> invoke.resolve()
+        }
+    }
+
     @Command
     fun pair(invoke: Invoke) {
+        if (networkBlocked) return requestPermissionForAlias("localNetwork", invoke, "localNetworkAnswered")
         val args = invoke.parseArgs(PairArgs::class.java)
         answer(invoke) {
             val pairing = Pairing.parse(args.url)
@@ -301,6 +319,13 @@ class LacticPhonePlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun send(invoke: Invoke) {
+        // A phone paired before it moved to Android 17 is asked once; syncs run on their own, so
+        // after a no they only say what's missing.
+        if (networkBlocked && PairingStore.load(ctx) != null) {
+            if (prefs.getBoolean(NETWORK_ASKED, false)) return invoke.reject(NETWORK_DENIED)
+            prefs.edit().putBoolean(NETWORK_ASKED, true).apply()
+            return requestPermissionForAlias("localNetwork", invoke, "localNetworkAnswered")
+        }
         val args = invoke.parseArgs(SendArgs::class.java)
         answer(invoke) {
             val pairing = PairingStore.load(ctx) ?: throw LacticError("This phone isn't paired with a computer yet")
