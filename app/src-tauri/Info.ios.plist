@@ -4,9 +4,9 @@
 <plist version="1.0">
 <dict>
   <key>NSHealthShareUsageDescription</key>
-  <string>Lactic reads your sleep, HRV, resting heart rate, breathing, wrist temperature, heart rate, steps and VO2 max to work out how recovered you are each morning, and your runs to count them in your training.</string>
+  <string>Lactic reads your sleep, HRV, resting heart rate, breathing, wrist temperature, heart rate, steps, active energy and VO2 max to work out how recovered you are each morning, your workouts to count them in your training, and your weight and body fat for power to weight.</string>
   <key>NSHealthUpdateUsageDescription</key>
-  <string>Lactic saves your rides to Health as cycling workouts, with heart rate, power, cadence, distance and energy.</string>
+  <string>Lactic saves your rides to Health as cycling workouts, with heart rate, power, cadence, distance and energy, and the weight and body fat you record in Lactic.</string>
   <key>NSPhotoLibraryAddUsageDescription</key>
   <string>Lactic saves the ride images you make to your photos.</string>
   <key>NSCameraUsageDescription</key>

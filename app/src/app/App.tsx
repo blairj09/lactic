@@ -13,6 +13,7 @@ import { setNavigator } from "~/shims/next-navigation";
 import { refreshCoachMode, useCoachMode, useMcpOn } from "./coach-mode";
 import { getSetting } from "~/settings/store";
 import { loadFeatures } from "~/settings/features";
+import { RUNNING_OFFERED } from "@/lib/sports";
 import { loadSports } from "~/settings/sports";
 import { loadLayout } from "@/lib/layout-data";
 import { setCurrentTabs } from "@/lib/layout-tabs";
@@ -52,7 +53,8 @@ const metric = () => import("@/app/health/[metric]/page");
 const ride = () => import("@/app/ride/page");
 const drawRoute = () => import("@/app/ride/draw/page");
 const lift = () => import("@/app/lift/page");
-const hyrox = () => import("@/app/hyrox/page");
+// Only in the app while it's offered (sports.ts).
+const hyrox = RUNNING_OFFERED ? () => import("@/app/hyrox/page") : null;
 const rideDetail = () => import("@/app/rides/[id]/page");
 const raceReport = () => import("@/app/rides/[id]/race/page");
 const preRace = () => import("@/app/plan/events/[id]/page");
@@ -158,7 +160,7 @@ function Shell() {
         <Route path="/ride" element={null} />
         <Route path="/ride/draw" element={<ServerPage load={drawRoute} />} />
         <Route path="/lift" element={<ServerPage load={lift} />} />
-        <Route path="/hyrox" element={<ServerPage load={hyrox} />} />
+        {hyrox && <Route path="/hyrox" element={<ServerPage load={hyrox} />} />}
         <Route path="/rides/:id" element={<ServerPage load={rideDetail} />} />
         <Route path="/rides/:id/race" element={<ServerPage load={raceReport} />} />
         <Route path="/settings" element={<ServerPage load={settings} />} />

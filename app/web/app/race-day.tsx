@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { Result, input } from "@/components/ui";
 import { saveGoalStart } from "./plan/actions";
 import type { Goal } from "@/lib/engine/plan";
+import { RUNNING_OFFERED } from "@/lib/sports";
 import { clockAt, raceDay, relativeLabel } from "@/lib/engine/raceday";
 
 /**
@@ -36,7 +37,7 @@ export default function RaceDayPlan({ goal, ftp, weightKg, summary }: { goal: Go
           Start time
           <input type="time" value={start} onChange={(e) => save(e.target.value)} className={`${input} num w-32`} />
         </label>
-        {goal.kind === "hyrox" && (
+        {RUNNING_OFFERED && goal.kind === "hyrox" && (
           <Link href="/hyrox" className="text-sm text-accent underline-offset-4 hover:underline">
             Time your race split by split
           </Link>

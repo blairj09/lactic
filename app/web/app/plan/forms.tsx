@@ -34,6 +34,7 @@ import { useSports } from "@/lib/use-sports";
 import type { ActionResult } from "../actions";
 import PhaseStrip from "./phase-strip";
 import CourseField from "./course-field";
+import { RUNNING_OFFERED } from "@/lib/sports";
 import HyroxFields from "./hyrox-fields";
 import { HYROX_CATEGORY_LABELS, HYROX_DIVISION_LABELS, clock } from "@/lib/engine/hyrox";
 import EventSearch from "./event-search";
@@ -111,7 +112,7 @@ export function GoalForm({ today, goal, onDone }: { today: string; goal?: Goal; 
           <option value="C">C: train through</option>
         </Select>
       </div>
-      {kind === "hyrox" && <HyroxFields goal={goal} onMinutes={setMinutes} />}
+      {RUNNING_OFFERED && kind === "hyrox" && <HyroxFields goal={goal} onMinutes={setMinutes} />}
       <div className={`flex flex-wrap items-center gap-2 ${kind === "hyrox" ? "hidden" : ""}`}>
         <span>Duration</span>
         <input
@@ -212,7 +213,7 @@ export function GoalList({ goals, today }: { goals: Goal[]; today: string }) {
                 {g.kind === "hyrox" && g.division && g.category ? ` ${HYROX_DIVISION_LABELS[g.division]} ${HYROX_CATEGORY_LABELS[g.category]}` : ""}
                 {g.goalSeconds ? ` · goal ${clock(g.goalSeconds)}` : ` · ${formatMinutes(goalMinutes(g))}`} · {goalIntensity(g)} · {formatDate(g.date)}{g.startTime ? `, ${g.startTime}` : ""}
               </span>
-              {g.kind === "hyrox" && g.date === today && (
+              {RUNNING_OFFERED && g.kind === "hyrox" && g.date === today && (
                 <Link href="/hyrox" className="ml-2 text-accent underline-offset-4 hover:underline">
                   Time your race
                 </Link>
