@@ -6,8 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
-- The long ride builds up to your event by at most half an hour at a time, starting from the longest ride you've done lately, instead of jumping there in one week.
-- Event fuel now suggests 90 g of carbs an hour, not 60, for moderate events over two and a half hours, like most gran fondos and gravel races.
+- Numbers in the ride overlay and on the Ride page keep their width, so nothing shifts when power goes from 2 to 3 to 4 digits.
 - A ride keeps going when you open another screen in Lactic. On the computer the overlay opens by itself so the ride stays in view, and the Ride tab takes you back to it.
 - The update notice shows on every page, including Ride and your saved rides. During a ride it waits until you've saved, and the sensor bar offers the update instead.
 - Starting a plan on a day with nothing planned shows a rest day when you already have rides in Lactic. "Your first ride" is now only for new riders.
@@ -70,6 +69,8 @@ Write for riders: what they can now do or what works better, one short line each
 - Apply and Dismiss on Lactic's cards in an AI app now work only from the card itself. For a card from before this update, use Lactic instead.
 - If your saved keys can't be read, saving a new one no longer erases the old ones.
 - Max heart rate in Settings → Profile fits in a small window.
+- The long ride builds up to your event by at most half an hour at a time, starting from the longest ride you've done lately, instead of jumping there in one week.
+- Event fuel now suggests 90 g of carbs an hour, not 60, for moderate events over two and a half hours, like most gran fondos and gravel races.
 
 ## 0.3.12
 
