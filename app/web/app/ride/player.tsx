@@ -8,9 +8,10 @@ import { EXTEND_KINDS, type ExtendKind } from "@/lib/ride/extend";
 import type { RideTotals } from "@/lib/ride/totals";
 import type { FieldShown } from "@/lib/ride/fields";
 import { fieldKey } from "@/lib/ride/fields";
+import { fieldRoom } from "@/lib/ride/field-room";
 import { stepsTo } from "@/lib/ride/page-switch";
 import { DEFAULT_RIDE_PAGE, pageSlots, type FieldRef, type RidePage } from "@/lib/sdk/layout";
-import { ChangeArrow, FieldChart, FieldGrid, FieldValuesCompact, chartOwnsNumber, PageDots, PluginMark, TONE, hasChart, swipeHandlers, usePageKeys, useWheelSwipe, type Shown, type Tone } from "./field-grid";
+import { ChangeArrow, FieldChart, FieldGrid, FieldValuesCompact, chartOwnsNumber, PageDots, PluginMark, Steady, TONE, hasChart, swipeHandlers, usePageKeys, useWheelSwipe, type Shown, type Tone } from "./field-grid";
 import type { FieldLook, FieldValue, RideChart } from "@/lib/sdk/plugin-fields";
 import { zoneStyle } from "./blocks";
 import WorkoutChart, { liveWindow, type TracePoint } from "./workout-chart";
@@ -387,7 +388,7 @@ export const pageShown = (page: RidePage, data: PlayerData, short = false): (Sho
   Array.from({ length: pageSlots(page) }, (_, i) => {
     const ref = page.fields[i];
     if (!ref) return undefined;
-    const f = shownField(ref, data, short);
+    const f = { ...shownField(ref, data, short), room: fieldRoom(ref, { workout: data.workout, duration: data.duration, open: !!data.erg || data.appTrainer || !!data.virtualRoute }) };
     return ref.wide ? { ...f, wide: true } : f;
   });
 
@@ -1003,7 +1004,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
     const tone = isInterval ? (data.autoPaused || data.startIn !== null ? "warning" : undefined) : f.tone;
     // On the standard page heart rate and cadence are smaller, as they were before layouts.
     const small = twoRows || (page.template === "standard" ? i >= 3 : shown.length > 4 && i >= 3);
-    return <Mini key={i} label={label} value={f.value} tone={tone} sub={sub} small={small} plugin={f.plugin} chart={f.chart} values={f.values} unit={f.unit} look={f.look} showUnit={f.showUnit} />;
+    return <Mini key={`${i} ${fieldKey(ref)}`} label={label} value={f.value} tone={tone} sub={sub} small={small} plugin={f.plugin} chart={f.chart} values={f.values} unit={f.unit} look={f.look} showUnit={f.showUnit} room={f.room} />;
   };
   const [drawer, setDrawer] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -1048,7 +1049,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
       </section>
 
       {middle ? (
-      <div className={`flex ${data.routeEnd || keep || route ? "min-w-[30vw]" : "min-w-[20vw]"} flex-1 flex-col [container:end/size]`}>
+      <div className={`flex ${data.routeEnd || keep || route ? "min-w-[30vw]" : data.finished || paused || data.adapt ? "min-w-[20vw]" : "min-w-[12vw]"} flex-1 flex-col [container:end/size]`}>
         {keep ? (
           <MiniKeep data={data} controls={controls} />
         ) : data.finished ? (
@@ -1132,7 +1133,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
           {right.map((i) => {
             const f = shown[i];
             return f ? (
-              <div key={i} className="flex items-baseline justify-between gap-[3vh]">
+              <div key={`${i} ${fieldKey(page.fields[i])}`} className="flex items-baseline justify-between gap-[3vh]">
                 <dt className={`flex items-center gap-[0.35em] whitespace-nowrap text-muted ${MINI_LABEL}`}>
                   {f.plugin && <PluginMark />}
                   {f.label}
@@ -1143,7 +1144,9 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
                   ) : chartOwnsNumber(f.chart) ? (
                     <FieldChart chart={f.chart!} small valueSize="text-[clamp(13px,13vh,56px)]" />
                   ) : (
-                    (f.value ?? <span className="text-faint">–</span>)
+                    <Steady text={f.value} room={f.room} className="text-right">
+                      {f.value ?? <span className="text-faint">–</span>}
+                    </Steady>
                   )}
                 </dd>
               </div>
@@ -1626,7 +1629,7 @@ function MiniAdapt({ data, controls }: { data: PlayerData; controls: PlayerContr
   );
 }
 
-function Mini({ label, value, tone, sub, small, plugin, chart, values, unit, look, showUnit }: { label: string; value: number | string | undefined; tone?: Tone; sub?: string | null; small?: boolean; plugin?: boolean; chart?: RideChart; values?: FieldValue[]; unit?: string; look?: FieldLook; showUnit?: boolean }) {
+function Mini({ label, value, tone, sub, small, plugin, chart, values, unit, look, showUnit, room }: { label: string; value: number | string | undefined; tone?: Tone; sub?: string | null; small?: boolean; plugin?: boolean; chart?: RideChart; values?: FieldValue[]; unit?: string; look?: FieldLook; showUnit?: boolean; room?: string[] }) {
   if (values)
     // A few numbers in a compact block, so the strip stays the height it is.
     return (
@@ -1641,6 +1644,7 @@ function Mini({ label, value, tone, sub, small, plugin, chart, values, unit, loo
     );
   const owns = chartOwnsNumber(chart);
   const subTone = look?.subTone ?? tone;
+  const unitMark = showUnit && unit && <span className="ml-[0.12em] text-[0.4em] font-normal tracking-normal text-muted">{unit}</span>;
   return (
     <div className={`flex shrink-0 flex-col justify-center ${look?.emphasis === "quiet" ? "opacity-45" : ""}`}>
       <div className={`flex items-center gap-[0.35em] whitespace-nowrap text-muted ${MINI_LABEL}`}>
@@ -1649,9 +1653,11 @@ function Mini({ label, value, tone, sub, small, plugin, chart, values, unit, loo
       </div>
       {(value !== undefined || !chart) && !owns && (
         <div className={`num font-medium tracking-tight ${small ? MINI_VALUE_SMALL : MINI_VALUE} ${tone && !look?.zone ? TONE[tone] : ""}`} style={zoneStyle(look?.zone)}>
-          {value ?? <span className="text-faint">–</span>}
-          {look?.change && value !== undefined && <ChangeArrow change={look.change} />}
-          {showUnit && unit && value !== undefined && <span className="ml-[0.12em] text-[0.4em] font-normal tracking-normal text-muted">{unit}</span>}
+          <Steady text={value} room={room} arrow={!!look?.change} unit={unitMark}>
+            {value ?? <span className="text-faint">–</span>}
+            {look?.change && value !== undefined && <ChangeArrow change={look.change} />}
+            {value !== undefined && unitMark}
+          </Steady>
         </div>
       )}
       {chart && <FieldChart chart={chart} small valueSize={owns ? (small ? MINI_VALUE_SMALL : MINI_VALUE) : undefined} />}
