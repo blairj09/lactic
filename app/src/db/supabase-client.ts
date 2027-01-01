@@ -18,4 +18,6 @@ export function createAdminClient(): AnyClient {
   return client as unknown as AnyClient;
 }
 
+export { writeTogether } from "./supa";
+
 export const localClient = client;

@@ -18,7 +18,7 @@ use crate::secrets::{KeyState, KeyValue, Secrets};
 use crate::sync;
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
-use axum::{body::Bytes, extract::{DefaultBodyLimit, State as AxState}, http::{HeaderMap, StatusCode}, response::IntoResponse, routing::post, Router};
+use axum::{body::{Body, Bytes}, extract::{Request, State as AxState}, http::StatusCode, response::IntoResponse, routing::post, Router};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -290,7 +290,7 @@ pub async fn listen(app: AppHandle) -> Result<u16, String> {
     }
     phone.port.store(port as u64, Ordering::SeqCst);
     phone.listening.store(true, Ordering::SeqCst);
-    let router = with_room(Router::new().route(PATH, post(handle).get(here))).with_state(app.clone());
+    let router = Router::new().route(PATH, post(handle).get(here)).with_state(app.clone());
     // On a Mac, the iPhone can also come straight over peer-to-peer Wi-Fi, whatever network each is on.
     #[cfg(target_os = "macos")]
     if let Some(direct) = direct::listen(port) {
@@ -309,13 +309,16 @@ pub async fn listen(app: AppHandle) -> Result<u16, String> {
     Ok(port)
 }
 
-/// The most one request from the phone may carry. axum turns away anything over 2 MB unless told
-/// otherwise, and a sync page from the phone is about 1.5 MB of rows plus the row that tipped it
-/// over, so one long ride or a big batch went over and every retry failed the same way.
-const MAX_REQUEST_BYTES: usize = 256 * 1024 * 1024;
+/// The most one request from a paired phone may carry. A sync page is about 1.5 MB of rows plus the
+/// row that tipped it over, so this leaves plenty of room for one very long ride.
+const MAX_REQUEST_BYTES: usize = 64 * 1024 * 1024;
+/// From anyone else: enough to answer a phone that was removed, and no more.
+const MAX_STRANGER_BYTES: usize = 64 * 1024;
 
-fn with_room<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> {
-    router.layer(DefaultBodyLimit::max(MAX_REQUEST_BYTES))
+/// A request's body, up to what its sender may send. Refuses without keeping the rest.
+async fn take_body(body: Body, known: bool) -> Result<Bytes, StatusCode> {
+    let (most, refusal) = if known { (MAX_REQUEST_BYTES, StatusCode::PAYLOAD_TOO_LARGE) } else { (MAX_STRANGER_BYTES, StatusCode::UNAUTHORIZED) };
+    axum::body::to_bytes(body, most).await.map_err(|_| refusal)
 }
 
 /// Opened in a browser (Safari on the phone, say), so a rider can check the phone reaches this computer.
@@ -340,9 +343,14 @@ pub struct Envelope {
     body: Value,
 }
 
-async fn handle(AxState(app): AxState<AppHandle>, headers: HeaderMap, sealed: Bytes) -> impl IntoResponse {
+async fn handle(AxState(app): AxState<AppHandle>, req: Request) -> impl IntoResponse {
     let phone = app.state::<Arc<Phone>>().inner().clone();
-    let device = headers.get("x-lactic-device").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let device = req.headers().get("x-lactic-device").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let known = phone.offer.lock().await.as_ref().is_some_and(|o| o.id == device) || phone.saved.lock().await.devices.iter().any(|d| d.id == device);
+    let sealed = match take_body(req.into_body(), known).await {
+        Ok(b) => b,
+        Err(status) => return (status, Vec::new()).into_response(),
+    };
     // The code on screen first (a phone pairing), then the key this phone was given.
     let offered = phone.offer.lock().await.as_ref().filter(|o| o.id == device && o.expires > now_ms()).map(|o| o.key);
     let with_code = offered.and_then(|k| open(&k, &sealed).map(|plain| (k, plain)));
@@ -828,16 +836,26 @@ mod tests {
     fn big_sync_pages_get_through() {
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async {
-            let router = with_room(Router::new().route(PATH, post(|body: Bytes| async move { body.len().to_string() })));
+            let router = Router::new().route(
+                PATH,
+                post(|req: Request| async move {
+                    let known = req.headers().get("x-lactic-device").is_some_and(|v| v == "mine");
+                    take_body(req.into_body(), known).await.map(|b| b.len().to_string())
+                }),
+            );
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let port = listener.local_addr().unwrap().port();
             tokio::spawn(async move {
                 let _ = axum::serve(listener, router).await;
             });
-            let body = vec![b'x'; 12 * 1024 * 1024];
-            let res = reqwest::Client::new().post(format!("http://127.0.0.1:{port}{PATH}")).body(body).send().await.unwrap();
+            let send = |device: &'static str, size: usize| reqwest::Client::new().post(format!("http://127.0.0.1:{port}{PATH}")).header("x-lactic-device", device).body(vec![b'x'; size]).send();
+            let res = send("mine", 12 * 1024 * 1024).await.unwrap();
             assert_eq!(res.status(), 200);
             assert_eq!(res.text().await.unwrap(), (12 * 1024 * 1024).to_string());
+            // A phone that isn't paired here is heard out only for a small request.
+            assert_eq!(send("other", 1024).await.unwrap().status(), 200);
+            // The connection may close before the answer is read; either way it's turned away.
+            assert!(send("other", 12 * 1024 * 1024).await.map_or(true, |r| r.status() == 401));
         });
     }
 
