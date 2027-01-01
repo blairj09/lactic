@@ -10,7 +10,6 @@
 // back) while a ride is open on the computer goes straight to its controls.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useLocation } from "react-router";
 import { fieldsOf, formatTime, type PlayerControls } from "@/app/ride/player";
 import { PhoneRide } from "@/app/ride/phone-ride";
 import { loadLayout } from "@/lib/layout-data";
@@ -81,13 +80,13 @@ export function RidingOnComputer({ ride }: { ride: AwayRide }) {
   );
 }
 
-export function ComputerRide() {
+export function ComputerRide({ page }: { /** The page showing, under a sheet when one is open. */ page: string }) {
   const [computer, setComputer] = useState<string | null>(null);
   const [ride, setRide] = useState<OverlayPayload | null>(null);
   const [open, setOpen] = useState(false);
   const [lost, setLost] = useState(false);
   // The Ride tab shows the ride itself (RidingOnComputer), so the bar would say it twice.
-  const onRideTab = useLocation().pathname === "/ride";
+  const onRideTab = page === "/ride";
   const openRef = useRef(open);
   openRef.current = open;
   const computerRef = useRef(computer);
