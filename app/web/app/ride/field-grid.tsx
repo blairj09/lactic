@@ -31,6 +31,8 @@ export interface Shown {
   showUnit?: boolean;
   /** A plugin field's zone colour, emphasis, change arrow and the line's own tone. */
   look?: FieldLook;
+  /** The widest texts the number normally shows (lib/ride/field-room.ts), so it keeps one width. */
+  room?: string[];
 }
 
 /** Whether a field's chart draws the number itself (a gauge, a status word), so the field doesn't. */
@@ -54,6 +56,34 @@ function useFlash(on: boolean): boolean {
     return () => clearTimeout(id);
   }, [on]);
   return lit;
+}
+
+/** Longer plugin text than this is a message, not a number, so it doesn't set the width from then on. */
+const NUMBER_MAX = 8;
+
+/**
+ * Keeps a number one width while its digits come and go, so nothing beside it moves: the widest
+ * texts it normally shows (`room`), and the longest it has shown, sit invisibly behind it.
+ */
+export function Steady({ text, room = [], arrow, unit, className = "", children }: { text: number | string | undefined; room?: string[]; arrow?: boolean; unit?: React.ReactNode; className?: string; children: React.ReactNode }) {
+  const now = text === undefined ? "" : String(text);
+  const [longest, setLongest] = useState("");
+  const [hadArrow, setHadArrow] = useState(false);
+  if (now.length > longest.length && now.length <= NUMBER_MAX) setLongest(now);
+  if (arrow && !hadArrow) setHadArrow(true);
+  const texts = [...new Set([...room, longest])].filter(Boolean);
+  return (
+    <span className={`inline-grid whitespace-nowrap *:col-start-1 *:row-start-1 ${className}`}>
+      <span>{children}</span>
+      {texts.map((t) => (
+        <span key={t} aria-hidden className="invisible">
+          {t}
+          {hadArrow && <ChangeArrow change={{ dir: "up" }} />}
+          {unit}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 /** The arrow after a number that moved: ▲ or ▼, coloured by whether that's good. */
@@ -156,7 +186,9 @@ export function FieldValuesCompact({ values, valueSize, labelSize }: { values: F
       {values.map((v, i) => (
         <span key={i} className="whitespace-nowrap">
           <span className={`mr-[0.3em] text-muted ${labelSize}`}>{v.label}</span>
-          <span className={`font-medium tracking-tight ${valueSize} ${v.tone ? TONE[v.tone] : ""}`}>{v.value}</span>
+          <span className={`font-medium tracking-tight ${valueSize} ${v.tone ? TONE[v.tone] : ""}`}>
+            <Steady text={v.value}>{v.value}</Steady>
+          </span>
         </span>
       ))}
     </div>
@@ -178,6 +210,7 @@ export function Big({
   wide,
   look,
   compact,
+  room,
 }: {
   label: string;
   value: number | string | undefined;
@@ -195,12 +228,22 @@ export function Big({
   look?: FieldLook;
   /** A narrow column: charts are left out, and a block that shows its own number draws its short form. */
   compact?: boolean;
+  /** Keep the number one width (see Steady), where the field's column is as wide as its number. */
+  room?: string[];
 }) {
   const valueSize = size ?? (lead ? "text-5xl leading-[1.1] sm:text-6xl" : "text-4xl leading-[1.15]");
   const owns = chartOwnsNumber(chart);
   const shownChart = chart && (!compact || owns) ? chart : undefined;
   const flash = useFlash(look?.emphasis === "flash");
   const subTone = look?.subTone ?? tone;
+  const unitMark = unit && <span className="ml-1.5 text-base font-normal tracking-normal text-muted">{unit}</span>;
+  const number = (
+    <>
+      {value ?? <span className="text-2xl text-faint">–</span>}
+      {look?.change && value !== undefined && <ChangeArrow change={look.change} />}
+      {value !== undefined && unitMark}
+    </>
+  );
   return (
     <div
       className={`min-w-0 rounded-lg transition-[opacity,outline-color] duration-300 ${look?.emphasis === "quiet" ? "opacity-45" : ""} ${flash ? "outline-2 outline-offset-4 outline-positive" : "outline-transparent"}`}
@@ -219,9 +262,13 @@ export function Big({
         (value !== undefined || !shownChart) &&
         !owns && (
           <div className={`num font-medium tracking-tight ${valueSize} ${tone && !look?.zone ? TONE[tone] : ""}`} style={zoneStyle(look?.zone)}>
-            {value ?? <span className="text-2xl text-faint">–</span>}
-            {look?.change && value !== undefined && <ChangeArrow change={look.change} />}
-            {unit && value !== undefined && <span className="ml-1.5 text-base font-normal tracking-normal text-muted">{unit}</span>}
+            {room ? (
+              <Steady text={value} room={room} arrow={!!look?.change} unit={unitMark}>
+                {number}
+              </Steady>
+            ) : (
+              number
+            )}
           </div>
         )
       )}
@@ -272,7 +319,7 @@ export function FieldGrid({
     // both columns), the workout in the middle, the ride so far on the right.
     const big = (i: number, lead: boolean) => {
       const f = at(i);
-      return slot(i, f ? <Big label={f.label} value={f.value} unit={f.unit} sub={f.sub} tone={f.tone} lead={lead} reason={f.reason} plugin={f.plugin} chart={f.chart} values={f.values} look={f.look} /> : null);
+      return slot(i, f ? <Big label={f.label} value={f.value} unit={f.unit} sub={f.sub} tone={f.tone} lead={lead} reason={f.reason} plugin={f.plugin} chart={f.chart} values={f.values} look={f.look} room={f.room ?? []} /> : null);
     };
     return (
       <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-start">
@@ -302,7 +349,9 @@ export function FieldGrid({
                         ) : chartOwnsNumber(f.chart) ? (
                           <FieldChart chart={f.chart!} small valueSize="text-2xl" />
                         ) : (
-                          (f.value ?? <span className="text-faint">–</span>)
+                          <Steady text={f.value} room={f.room} className="text-right">
+                            {f.value ?? <span className="text-faint">–</span>}
+                          </Steady>
                         )}
                         {f.unit && f.value !== undefined && <span className="ml-1 text-sm font-normal tracking-normal text-muted">{f.unit}</span>}
                       </dd>

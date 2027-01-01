@@ -88,7 +88,14 @@ jobs:
           swiftc -typecheck -parse-as-library -sdk "$ios" -target arm64-apple-ios17.0-simulator src-tauri/ios/widgets/Shared.swift src-tauri/ios/widgets/iPhone.swift src-tauri/ios/widgets/Fields.swift src-tauri/ios/widgets/RideActivity.swift src-tauri/plugins/lactic-phone/ios/Sources/RideActivityAttributes.swift
           watch=$(xcrun --sdk watchsimulator --show-sdk-path)
           swiftc -typecheck -parse-as-library -sdk "$watch" -target arm64-apple-watchos10.0-simulator src-tauri/ios/widgets/Shared.swift src-tauri/ios/watch/App.swift src-tauri/ios/watch/Ride.swift src-tauri/ios/watch/Lift.swift src-tauri/ios/watch/Hyrox.swift src-tauri/ios/watch/MuscleFigure.swift
+          # Running and Hyrox, which are left out of the app for now (RUNNING_OFFERED), still compile.
+          swiftc -typecheck -parse-as-library -D RUNNING_OFFERED -sdk "$watch" -target arm64-apple-watchos10.0-simulator src-tauri/ios/widgets/Shared.swift src-tauri/ios/watch/App.swift src-tauri/ios/watch/Ride.swift src-tauri/ios/watch/Lift.swift src-tauri/ios/watch/Hyrox.swift src-tauri/ios/watch/MuscleFigure.swift
+          swiftc -typecheck -parse-as-library -D RUNNING_OFFERED -sdk "$ios" -target arm64-apple-ios17.0-simulator src-tauri/plugins/lactic-phone/ios/Sources/WatchRunSchedule.swift
           swiftc -typecheck -parse-as-library -sdk "$watch" -target arm64-apple-watchos10.0-simulator src-tauri/ios/widgets/Shared.swift src-tauri/ios/watch/Widgets.swift
+        working-directory: app
+
+      - name: The privacy manifests and Info.plist are well formed
+        run: plutil -lint src-tauri/ios/PrivacyInfo.xcprivacy src-tauri/ios/widgets/PrivacyInfo.xcprivacy src-tauri/Info.ios.plist
         working-directory: app
 
       - name: The iPhone and the computer speak the same wire format, directly too
@@ -212,7 +219,7 @@ jobs:
         working-directory: app
       - name: Signed entitlements
         # What the app and each extension were signed with, and what their profiles allow. Stops
-        # the upload if any lacks the App Group the widgets share.
+        # the upload if any lacks the App Group the widgets share, or Apple's privacy manifest.
         if: steps.app.outputs.ready == 'true'
         run: |
           dir=$(mktemp -d) && unzip -q "$IPA" -d "$dir"
@@ -227,6 +234,7 @@ jobs:
               *"group.$BUNDLE_ID"*) ;;
               *) echo "::error title=$name::Signed without the App Group the widgets share"; missing=1 ;;
             esac
+            test -f "$b/PrivacyInfo.xcprivacy" || { echo "::error title=$name::No privacy manifest (PrivacyInfo.xcprivacy)"; missing=1; }
           done < <(find "$dir/Payload" -maxdepth 6 \( -name '*.app' -o -name '*.appex' \))
           exit "$missing"
         working-directory: app
