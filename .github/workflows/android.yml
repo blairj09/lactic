@@ -5,7 +5,7 @@ name: Android app
 # project.
 #
 # Every run builds a debug APK (signed with a throwaway debug key, so it installs on an emulator or
-# a phone with "install unknown apps" on) and runs it on an Android 14 emulator: the smoke test
+# a phone with "install unknown apps" on) and runs it on Android 14 and 17 emulators: the smoke test
 # drives the app through its WebView against a stand-in computer and checks pairing, the sealed
 # link, Health Connect and the core.
 #
@@ -72,6 +72,12 @@ jobs:
   emulator:
     needs: apk
     runs-on: ubuntu-latest
+    # 34 is where most phones are; 37 is what the app targets, with the home network behind a
+    # permission (ACCESS_LOCAL_NETWORK), which pairing with the stand-in computer goes through.
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ["34", "37.0"]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -91,10 +97,10 @@ jobs:
           OUT=android-smoke nohup node .github/scripts/android-computer.mjs > computer.log 2>&1 &
           sleep 1
           cat computer.log
-      - name: Smoke test on Android 14
+      - name: Smoke test on API ${{ matrix.api }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           disable-animations: true
@@ -103,7 +109,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-smoke
+          name: android-smoke-${{ matrix.api }}
           path: android-smoke
 
   aab:

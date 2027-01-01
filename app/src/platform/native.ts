@@ -61,9 +61,9 @@ export function fileManagerName(): string {
   return currentOs === "macos" ? "Finder" : currentOs === "windows" ? "File Explorer" : "your file manager";
 }
 
-/** How copy names the device Lactic runs on: "this iPhone" or "this computer". */
+/** How copy names the device Lactic runs on: "this iPhone", "this phone" (Android) or "this computer". */
 export function thisDevice(): string {
-  return isPhone() ? "this iPhone" : "this computer";
+  return isPhone() ? `this ${phoneWord()}` : "this computer";
 }
 
 /** ⌘ on a Mac, Ctrl elsewhere. */

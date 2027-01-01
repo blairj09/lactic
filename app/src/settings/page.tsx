@@ -35,7 +35,7 @@ import { SupplementSetting } from "~/setup/sports";
 import { ExperimentsSetting } from "./experiments";
 import { features } from "@/lib/features";
 import { SettingsShell, type SettingBlock } from "./shell";
-import { isDesktop, isPhone, phoneHealthName, phoneWord } from "~/platform/native";
+import { isDesktop, isPhone, os, phoneHealthName, phoneWord } from "~/platform/native";
 import { ComputerLink, IntervalAlertSetting, NoticeSettingsRows, PairPhone, PhoneHealth } from "~/phone/settings";
 import { phoneStatus } from "~/phone/plugin";
 import { ftpSourceLine } from "@/lib/engine/provenance";
@@ -65,7 +65,7 @@ export default async function SettingsPage() {
   // A paired iPhone leaves intervals.icu to the computer; one used on its own connects it itself.
   const pairedPhone = isPhone() && Boolean((await phoneStatus().catch(() => null))?.paired);
   const pairedFor = (connected: boolean) =>
-    connected ? "Connected on your computer. Rides it brings in come across when this iPhone syncs." : "Connect intervals.icu in Lactic on your computer.";
+    connected ? `Connected on your computer. Rides it brings in come across when this ${phoneWord()} syncs.` : "Connect intervals.icu in Lactic on your computer.";
   const blocks: (SettingBlock | false)[] = [
     {
       key: "sports",
@@ -220,7 +220,7 @@ export default async function SettingsPage() {
       ),
     },
     { key: "strava", section: "connections", text: "Strava post upload rides coach names titles experimental", node: <StravaSection /> },
-    { key: "garmin", section: "connections", text: "Garmin Connect upload rides device Training Effect", node: <GarminSection /> },
+    os() !== "android" && { key: "garmin", section: "connections", text: "Garmin Connect upload rides device Training Effect", node: <GarminSection /> },
     {
       key: "fit-export",
       section: "connections",
