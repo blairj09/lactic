@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
+import Dialog from "@/components/dialog";
 import { button, Result } from "@/components/ui";
 import { MarkTile, Wordmark } from "~/app/brand";
 import { getSetting, setSetting } from "~/settings/store";
@@ -101,10 +102,13 @@ function Frame({
   steps,
   tracking,
   trains,
+  onClose,
   children,
   footer,
 }: {
   step: Step;
+  /** In a dialog over Today rather than on its own screen. */
+  onClose?: () => void;
   steps: Step[] | null;
   tracking: Features;
   trains: Sports;
@@ -113,6 +117,13 @@ function Frame({
 }) {
   const s = stepText(step, tracking, trains);
   const at = steps ? steps.indexOf(step) : -1;
+  if (onClose)
+    return (
+      <Dialog title={s.title} line={s.line} wide onClose={onClose}>
+        {children}
+        <div className="mt-6 flex flex-row-reverse items-center justify-end gap-4">{footer}</div>
+      </Dialog>
+    );
   return (
     <div className="min-h-screen bg-ground">
       <div className="lactic-drag lactic-titlebar flex h-12 items-center px-5">
@@ -281,7 +292,17 @@ async function starterPlan() {
 export default function Onboarding() {
   const params = useParams();
   const navigate = useNavigate();
-  const at = (params["*"] ?? "") as StepId | "";
+  return <Setup at={(params["*"] ?? "") as StepId | ""} go={(to) => navigate(`/welcome/${to}`)} leave={() => navigate("/", { replace: true })} />;
+}
+
+/** One of Today's "Finish setting up" steps, in a dialog over it. */
+export function SetupStep({ step, onClose }: { step: LaterStep; onClose: () => void }) {
+  // Sleep and weight leads on to Apple Health on a phone.
+  const [at, setAt] = useState<StepId | "">(step);
+  return <Setup at={at} go={(to) => setAt(to as StepId)} leave={onClose} dialog />;
+}
+
+function Setup({ at, go, leave, dialog = false }: { at: StepId | ""; go: (to: string) => void; leave: () => void; dialog?: boolean }) {
   // New riders opt in to each; coming back to setup shows what they picked.
   const [tracking, setTracking] = useState<Features>({
     recovery: false,
@@ -292,14 +313,14 @@ export default function Onboarding() {
   const [supplements, setSupplements] = useState<SupplementValues>(() => currentSupplements(sports()));
   const FIRST = firstSteps(trains);
   const step = STEPS.find((s) => s.id === at);
-  const first = step && FIRST.includes(step.id);
+  // Pairing a phone is in the first run too, but from Today it's on its own.
+  const first = step && !dialog && FIRST.includes(step.id);
   const steps = STEPS.filter((s) => FIRST.includes(s.id));
   const index = first ? steps.indexOf(step) : -1;
-  const go = (to: string) => navigate(`/welcome/${to}`);
   // A later step goes back to Today when it's done (sleep follows "track" on an iPhone that tracks recovery).
   const home = () => {
     revalidatePath("/");
-    navigate("/", { replace: true });
+    leave();
   };
   // On the iPhone the first screen is the phone's own welcome (pair, or use it on its own).
   const back = () =>
@@ -392,6 +413,7 @@ export default function Onboarding() {
     <Frame
       step={step}
       steps={first ? steps : null}
+      onClose={dialog ? home : undefined}
       tracking={tracking}
       trains={trains}
       footer={footer(footerButton)}

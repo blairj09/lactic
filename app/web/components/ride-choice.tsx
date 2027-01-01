@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { setOutdoor, type ActionResult } from "@/app/actions";
 import { Result, Segmented, button } from "./ui";
+import { FixLink } from "~/setup/fix";
 
 /**
  * Indoors or outside for a day's workout, and the one action that goes with it: indoors, Start ride;
@@ -42,13 +43,16 @@ export default function RideChoice({
     if (where === "outside" && !outside && !connected) return setNeedsIntervals(true);
     setNeedsIntervals(false);
     if ((where === "outside") === outside) return;
+    send(where);
+  };
+  const send = (where: "indoors" | "outside") =>
     start(async () => {
       const r = await setOutdoor(day, where === "outside");
+      setNeedsIntervals(false);
       if (!r.ok) setResult(r);
       else if (where === "outside") setJustSent(true);
       if (r.ok) router.refresh();
     });
-  };
 
   const showOutside = outside || needsIntervals;
   return (
@@ -69,9 +73,7 @@ export default function RideChoice({
         ) : needsIntervals ? (
           <span className="text-sm text-muted">
             Riding outside sends the workout to your bike computer through intervals.icu.{" "}
-            <Link href="/settings#connections" className="text-ink underline underline-offset-4">
-              Connect intervals.icu
-            </Link>
+            <FixLink fix="intervals" onDone={() => send("outside")}>Connect intervals.icu</FixLink>
           </span>
         ) : outside ? (
           <span className="flex items-center gap-1.5 text-sm text-muted">

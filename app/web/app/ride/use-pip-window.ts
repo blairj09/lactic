@@ -65,10 +65,16 @@ export function usePipWindow() {
 
   const close = useCallback(() => window.documentPictureInPicture?.window?.close(), []);
 
+  /** Closes it and brings the page to the front. */
+  const back = useCallback(() => {
+    close();
+    window.focus();
+  }, [close]);
+
   // Close the overlay with the page, so it doesn't linger with stale numbers.
   useEffect(() => close, [close]);
 
-  return { supported, pip, open, close, needsClick: true, fullScreen: "browser" as OverlayFullScreen };
+  return { supported, pip, open, close, back, needsClick: true, fullScreen: "browser" as OverlayFullScreen };
 }
 
 /** The PiP window starts blank, so it gets a copy of the page's styles (Tailwind included). */

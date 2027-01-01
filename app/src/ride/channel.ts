@@ -12,7 +12,7 @@ export const EV = {
   closed: "ride:overlay-closed",
 } as const;
 
-export type ControlName = Exclude<keyof PlayerControls, "canPlay"> | "resize";
+export type ControlName = Exclude<keyof PlayerControls, "canPlay" | "playNeeds" | "onNote"> | "resize";
 
 export interface OverlayPayload {
   data: PlayerData;

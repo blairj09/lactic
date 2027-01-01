@@ -57,10 +57,15 @@ function useNativePip() {
     void invoke("overlay_close");
     setPip(null);
   }, []);
+  /** Closes it and brings Lactic to the front. */
+  const back = useCallback(() => {
+    void invoke("overlay_back");
+    setPip(null);
+  }, []);
   // Close the overlay with the page, so it doesn't linger with stale numbers.
   useEffect(() => close, [close]);
 
-  return { supported: true, pip, open, close, needsClick: false, fullScreen };
+  return { supported: true, pip, open, close, back, needsClick: false, fullScreen };
 }
 
 /** The website demo runs inside the lactic.fit page (an iframe), where Chrome refuses to open a
@@ -69,7 +74,7 @@ function useNativePip() {
 function useDemoPip() {
   const close = useCallback(() => {}, []);
   const open = useCallback(async () => null, []);
-  return { supported: false, pip: null as Window | null, open, close, needsClick: false, fullScreen: "floats" as OverlayFullScreen };
+  return { supported: false, pip: null as Window | null, open, close, back: close, needsClick: false, fullScreen: "floats" as OverlayFullScreen };
 }
 
 export type { OverlayFullScreen };
@@ -78,7 +83,7 @@ export type { OverlayFullScreen };
 function useNoPip() {
   const close = useCallback(() => {}, []);
   const open = useCallback(async () => null, []);
-  return { supported: false, pip: null as Window | null, open, close, needsClick: false, fullScreen: "floats" as OverlayFullScreen };
+  return { supported: false, pip: null as Window | null, open, close, back: close, needsClick: false, fullScreen: "floats" as OverlayFullScreen };
 }
 
 function useAppPip() {
