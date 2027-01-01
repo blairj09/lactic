@@ -350,6 +350,7 @@ export default async function RideDetail({
               <RideSurvey
                 ride={{ id: counted.id }}
                 name={counted.name ?? "this ride"}
+                always
               />
             ) : (
               <p className="text-sm text-muted">No answer yet.</p>

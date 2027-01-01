@@ -8,6 +8,8 @@ Write for riders: what they can now do or what works better, one short line each
 
 - On Android 17, Lactic asks for the Nearby devices permission so the phone can sync with your computer. Android 17 blocks syncing without it.
 - Health Connect's "Read privacy policy" says everything Lactic reads and adds, and opens the full policy.
+- Finish a ride where you are. In the overlay, say how it felt and save right there, and your game stays in front. On the Ride page, Save ride turns into how it went: your numbers, planned against done, Share image and Favorite. On iPhone and Android the ride screen does the same, full screen. You're asked how it felt once, and can change it after.
+- Ending a computer's ride from your phone asks how it felt too. Saving an unfinished ride keeps you on the screen you were on.
 - Numbers in the ride overlay and on the Ride page keep their width, so nothing shifts when power goes from 2 to 3 to 4 digits.
 - A ride keeps going when you open another screen in Lactic. On the computer the overlay opens by itself so the ride stays in view, and the Ride tab takes you back to it.
 - The update notice shows on every page, including Ride and your saved rides. During a ride it waits until you've saved, and the sensor bar offers the update instead.

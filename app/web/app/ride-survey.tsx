@@ -30,7 +30,22 @@ function skippedRides(): string[] {
   }
 }
 
-function skipRide(id: string) {
+/** The survey as it's being filled in. */
+export interface SurveyDraft {
+  difficulty: Difficulty | null;
+  rpe: number | null;
+  note: string;
+}
+export const EMPTY_SURVEY: SurveyDraft = { difficulty: null, rpe: null, note: "" };
+
+/** The answers worth saving: null until the difficulty is picked. */
+export const surveyAnswers = (d: SurveyDraft): SurveyAnswers | null => (d.difficulty ? { ...d, difficulty: d.difficulty } : null);
+
+/** "Felt about right, effort 7". */
+export const feltLine = (d: { difficulty: Difficulty; rpe: number | null }) => `Felt ${DIFFICULTY_LABELS[d.difficulty].toLowerCase()}${d.rpe ? `, effort ${d.rpe}` : ""}`;
+
+/** Asked once: a ride saved without an answer isn't asked about again on Today. */
+export function skipRide(id: string) {
   try {
     localStorage.setItem(
       SKIPPED,
@@ -39,85 +54,11 @@ function skipRide(id: string) {
   } catch {}
 }
 
-/**
- * After a ride: was it the right difficulty, how hard (RPE), and a note. Only the first answer is
- * needed; Skip hides it. Moves progression levels and the next check-in, and the coach reads it.
- */
-export default function RideSurvey({
-  ride,
-  name,
-  session,
-  onDone,
-  question,
-  narrow = false,
-  onAnswers,
-}: {
-  /** A stored ride's id, or the start time of a ride just saved on the Ride page. */
-  ride: { id: string } | { appStartedAt: string };
-  name: string;
-  /** The library workout ridden, when it wasn't the plan's session. */
-  session?: Pick<Session, "zone" | "level" | "duration" | "stress"> | null;
-  onDone?: () => void;
-  /** In place of "How was {name}?", where the ride is already named. */
-  question?: string;
-  /** In a narrow column: the answers stay two by two. */
-  narrow?: boolean;
-  /**
-   * Asked before the ride is saved (the end of a ride, beside Save ride and Discard): no Save or Skip
-   * of its own, the answers go here as they change and are saved with the ride.
-   */
-  onAnswers?: (answers: SurveyAnswers | null) => void;
-}) {
-  const router = useRouter();
-  const key = "id" in ride ? ride.id : ride.appStartedAt;
-  const [difficulty, setDifficulty] = useState<Difficulty | null>(null);
-  const [rpe, setRpe] = useState<number | null>(null);
-  const [note, setNote] = useState("");
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(
-    null,
-  );
-  const [hidden, setHidden] = useState(false);
-  const [pending, start] = useTransition();
-
-  useEffect(() => {
-    if (!onAnswers && skippedRides().includes(key)) setHidden(true);
-  }, [key, onAnswers]);
-  useEffect(
-    () => onAnswers?.(difficulty ? { difficulty, rpe, note } : null),
-    [onAnswers, difficulty, rpe, note],
-  );
-
-  if (hidden) return null;
-  if (result?.ok) return <p className="text-sm text-muted">{result.message}</p>;
-
-  const submit = () =>
-    start(async () => {
-      if (!difficulty) return;
-      const saved = await saveRideFeedback({
-        ...("id" in ride
-          ? { rideId: ride.id }
-          : { appStartedAt: ride.appStartedAt }),
-        difficulty,
-        rpe,
-        note,
-        session,
-      });
-      setResult(saved);
-      if (saved.ok) {
-        onDone?.();
-        router.refresh();
-      }
-    });
-
-  const skip = () => {
-    skipRide(key);
-    setHidden(true);
-    onDone?.();
-  };
-
+/** Difficulty, effort and a note, held by whoever shows them. */
+export function SurveyFields({ value, onChange, disabled, narrow = false }: { value: SurveyDraft; onChange: (next: SurveyDraft) => void; disabled?: boolean; narrow?: boolean }) {
+  const { difficulty, rpe, note } = value;
   return (
-    <div className="space-y-4">
-      <p className="text-sm font-medium">{question ?? `How was ${name}?`}</p>
+    <>
       <Segmented
         label="Difficulty"
         options={DIFFICULTIES.map((d) => ({
@@ -125,8 +66,8 @@ export default function RideSurvey({
           label: DIFFICULTY_LABELS[d],
         }))}
         value={difficulty}
-        onChange={setDifficulty}
-        disabled={pending}
+        onChange={(d) => onChange({ ...value, difficulty: d })}
+        disabled={disabled}
         wrap={narrow ? "always" : true}
       />
       {difficulty && (
@@ -145,8 +86,8 @@ export default function RideSurvey({
                 label: <span className="num">{i + 1}</span>,
               }))}
               value={rpe}
-              onChange={(v) => setRpe(v === rpe ? null : v)}
-              disabled={pending}
+              onChange={(v) => onChange({ ...value, rpe: v === rpe ? null : v })}
+              disabled={disabled}
             />
           </div>
           <AutoTextarea
@@ -155,24 +96,109 @@ export default function RideSurvey({
             placeholder="Anything to add? (optional)"
             value={note}
             maxLength={1000}
-            onChange={(e) => setNote(e.target.value)}
-            disabled={pending}
+            onChange={(e) => onChange({ ...value, note: e.target.value })}
+            disabled={disabled}
             aria-label="Note"
           />
         </>
       )}
+    </>
+  );
+}
+
+/**
+ * After a ride: was it the right difficulty, how hard (RPE), and a note. Only the first answer is
+ * needed; Skip hides it. Moves progression levels and the next check-in, and the coach reads it.
+ */
+export default function RideSurvey({
+  ride,
+  name,
+  session,
+  onDone,
+  question,
+  narrow = false,
+  onAnswers,
+  className = "",
+  always = false,
+}: {
+  /** A stored ride's id, or the start time of a ride just saved on the Ride page. */
+  ride: { id: string } | { appStartedAt: string };
+  name: string;
+  /** The library workout ridden, when it wasn't the plan's session. */
+  session?: Pick<Session, "zone" | "level" | "duration" | "stress"> | null;
+  onDone?: () => void;
+  /** In place of "How was {name}?", where the ride is already named. */
+  question?: string;
+  /** In a narrow column: the answers stay two by two. */
+  narrow?: boolean;
+  /**
+   * Asked before the ride is saved (the end of a ride, beside Save ride and Discard): no Save or Skip
+   * of its own, the answers go here as they change and are saved with the ride.
+   */
+  onAnswers?: (answers: SurveyAnswers | null) => void;
+  className?: string;
+  /** On the ride's own page: there even when skipped, with no Skip. */
+  always?: boolean;
+}) {
+  const router = useRouter();
+  const key = "id" in ride ? ride.id : ride.appStartedAt;
+  const [draft, setDraft] = useState(EMPTY_SURVEY);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(
+    null,
+  );
+  const [hidden, setHidden] = useState(false);
+  const [pending, start] = useTransition();
+
+  useEffect(() => {
+    if (!onAnswers && !always && skippedRides().includes(key)) setHidden(true);
+  }, [key, onAnswers, always]);
+  useEffect(() => onAnswers?.(surveyAnswers(draft)), [onAnswers, draft]);
+
+  if (hidden) return null;
+  if (result?.ok) return <p className={`text-sm text-muted ${className}`}>{result.message}</p>;
+
+  const submit = () =>
+    start(async () => {
+      const answers = surveyAnswers(draft);
+      if (!answers) return;
+      const saved = await saveRideFeedback({
+        ...("id" in ride
+          ? { rideId: ride.id }
+          : { appStartedAt: ride.appStartedAt }),
+        ...answers,
+        session,
+      });
+      setResult(saved);
+      if (saved.ok) {
+        onDone?.();
+        router.refresh();
+      }
+    });
+
+  const skip = () => {
+    skipRide(key);
+    setHidden(true);
+    onDone?.();
+  };
+
+  return (
+    <div className={`space-y-4 ${className}`}>
+      <p className="text-sm font-medium">{question ?? `How was ${name}?`}</p>
+      <SurveyFields value={draft} onChange={setDraft} disabled={pending} narrow={narrow} />
       {!onAnswers && (
         <div className="flex flex-wrap items-center gap-3">
           <button
             className={button.smallPrimary}
-            disabled={!difficulty || pending}
+            disabled={!draft.difficulty || pending}
             onClick={submit}
           >
             {pending ? "Saving..." : "Save"}
           </button>
-          <button className={button.ghost} disabled={pending} onClick={skip}>
-            Skip
-          </button>
+          {!always && (
+            <button className={button.ghost} disabled={pending} onClick={skip}>
+              Skip
+            </button>
+          )}
         </div>
       )}
       {result && !result.ok && (
