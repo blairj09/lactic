@@ -158,7 +158,7 @@ export default function RoutePicker({
             return (
               <li key={r.id}>
                 {saved ? (
-                  <SwipeToRemove name={r.name} onRemove={saved} edit={r.drawn ? `/ride/draw?id=${r.id.slice("saved:".length)}` : undefined}>
+                  <SwipeToRemove name={r.name} onRemove={saved} edit={r.drawn ? `/ride/draw?id=${r.id.slice("saved:".length)}&from=${encodeURIComponent(r.id)}` : undefined}>
                     {label}
                   </SwipeToRemove>
                 ) : (
@@ -169,7 +169,7 @@ export default function RoutePicker({
           })}
         </ul>
         <div className="flex flex-wrap items-center gap-x-6">
-        <Link href="/ride/draw" className="inline-flex h-9 items-center text-sm text-accent underline-offset-4 hover:underline">
+        <Link href={`/ride/draw?from=${encodeURIComponent(routeId)}`} className="inline-flex h-9 items-center text-sm text-accent underline-offset-4 hover:underline">
           Draw a route
         </Link>
         <label className={`inline-flex h-9 items-center text-sm text-accent underline-offset-4 ${adding ? "opacity-60" : "cursor-pointer hover:underline"}`}>

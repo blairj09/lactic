@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Fewer detours: Ride now on today's workout in the Plan calendar, Last ride on Today opens that ride, Time available changes right on Plan, a search in Plan's workouts is still there when you come back, and leaving Draw a route returns you to your virtual route.
 - Set things up where you notice them. A missing FTP, weight, intervals.icu connection or trainer feel now opens a small dialog on the page you're on instead of sending you to Settings, and each Finish setting up step opens over Today.
 - On Android 17, Lactic asks for the Nearby devices permission so the phone can sync with your computer. Android 17 blocks syncing without it.
 - Health Connect's "Read privacy policy" says everything Lactic reads and adds, and opens the full policy.
