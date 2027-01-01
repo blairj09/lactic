@@ -961,7 +961,13 @@ export function LastRide({
       unit="TSS"
       sub={
         <>
-          {ride.name ?? "Ride"} · {formatDay(ride.startedAt, timeZone)} ·{" "}
+          <Link
+            href={`/rides/${ride.id}`}
+            className="text-ink underline underline-offset-4"
+          >
+            {ride.name ?? "Ride"}
+          </Link>{" "}
+          · {formatDay(ride.startedAt, timeZone)} ·{" "}
           {formatHours(ride.durationSeconds / 3600)}.{" "}
           <Link
             href="/progress?tab=rides"

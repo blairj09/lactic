@@ -64,8 +64,9 @@ const pointName = (d: Drawing, i: number) => (i === 0 ? "Start" : i === d.points
 
 type Heights = { for: Drawing; h: number[] } | null;
 
-export default function RouteBuilder({ near, editing = null }: { near: LatLng | null; editing?: { id: string; name: string; drawing: Drawing } | null }) {
+export default function RouteBuilder({ near, editing = null, from }: { /** The route picked on the Ride page, to go back to. */ from?: string; near: LatLng | null; editing?: { id: string; name: string; drawing: Drawing } | null }) {
   const router = useRouter();
+  const back = from ? `/ride?route=${encodeURIComponent(from)}` : "/ride";
   const phone = isPhone();
   const [units] = useState<UnitSystem>(() => readUnits());
   const [name, setName] = useState(editing?.name ?? "");
@@ -252,7 +253,7 @@ export default function RouteBuilder({ near, editing = null }: { near: LatLng | 
     return (
       <div className="fixed inset-0 z-40 flex flex-col bg-ground pt-[env(safe-area-inset-top)]">
         <div className="flex items-center gap-2 px-3 py-2">
-          <Link href="/ride" className="text-sm text-accent">
+          <Link href={back} className="text-sm text-accent">
             Cancel
           </Link>
           <input aria-label="Route name" placeholder="Name this route" value={name} onChange={(e) => setName(e.target.value)} className="min-w-0 flex-1 bg-transparent text-center text-[15px] font-semibold outline-none" />
@@ -281,7 +282,7 @@ export default function RouteBuilder({ near, editing = null }: { near: LatLng | 
       <Page>
         <div className="overflow-hidden rounded-lg border border-line bg-surface">
           <div className="flex flex-wrap items-center gap-3 border-b border-rule px-5 py-3">
-            <Link href="/ride" className="text-sm text-muted hover:text-ink">
+            <Link href={back} className="text-sm text-muted hover:text-ink">
               ‹ Ride
             </Link>
             <input aria-label="Route name" placeholder="Name this route" value={name} onChange={(e) => setName(e.target.value)} className={`${input} max-w-xs text-base font-semibold`} />
@@ -291,7 +292,7 @@ export default function RouteBuilder({ near, editing = null }: { near: LatLng | 
                 Export GPX
               </button>
             )}
-            <Link href="/ride" className={button.secondary}>
+            <Link href={back} className={button.secondary}>
               Cancel
             </Link>
             <button type="button" className={button.primary} onClick={save} disabled={!canSave}>
