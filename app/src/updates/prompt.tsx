@@ -1,11 +1,13 @@
 // The update cards, bottom left of every page. "Lactic X is available" lists what's new, with
-// Update and restart; it's hidden on the Ride screen so nobody restarts mid-workout. After the
-// restart, "Updated to X" lists the same changes once. A check from the Mac menu that finds nothing
-// says so here too.
+// Update and restart. While a ride is under way they stay off its controls: the sensor bar's pill
+// (web/app/ride/update-ride.tsx) offers the update instead, and the card is back once the ride is
+// saved. After the restart, "Updated to X" lists the same changes once. A check from the Mac menu
+// that finds nothing says so here too.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router";
 import { button, Result } from "@/components/ui";
+import { isRiding, subscribeRiding } from "@/lib/live-ride";
 import { openExternal } from "~/platform/native";
 import { dismiss, dismissedVersion, dismissInstalled, installUpdate, justInstalled, releaseUrl, startUpdateChecks, useUpdates } from "./updates";
 
@@ -13,9 +15,9 @@ const SHOWN = 5;
 
 export function UpdatePrompt() {
   const state = useUpdates();
-  const { pathname } = useLocation();
+  const { search } = useLocation();
+  const riding = useSyncExternalStore(subscribeRiding, isRiding, isRiding);
   useEffect(() => startUpdateChecks(), []);
-  const onRide = pathname.startsWith("/ride");
 
   if ((state.status === "current" || state.status === "error") && state.announce && !("version" in state && state.version)) {
     return (
@@ -30,11 +32,14 @@ export function UpdatePrompt() {
     );
   }
 
+  if (riding) return null;
+
   const version = "version" in state ? state.version : undefined;
   const waiting = state.status === "available" || state.status === "error";
   const installed = justInstalled();
-  if (!version || (waiting && (dismissedVersion() === version || onRide))) {
-    if (!installed || onRide) return null;
+  if (!version || (waiting && dismissedVersion() === version)) {
+    // A ride kept through the update says "Updated to X" on its own card (ResumedRide).
+    if (!installed || new URLSearchParams(search).has("resume")) return null;
     return (
       <Card label="Lactic updated" title={`Updated to Lactic ${installed.version}`}>
         <WhatsNew version={installed.version} notes={installed.notes} />
@@ -72,7 +77,7 @@ export function UpdatePrompt() {
 
 function Card({ label, title, children }: { label: string; title: string; children: React.ReactNode }) {
   return (
-    <aside className="fixed bottom-4 left-4 z-30 w-[min(22rem,calc(100vw-2rem))] space-y-3 rounded-lg border border-line bg-surface p-4 shadow-xl" aria-label={label}>
+    <aside className="fixed bottom-[calc(4.5rem+var(--start-bar,0px))] left-4 z-30 w-[min(22rem,calc(100vw-2rem))] space-y-3 rounded-lg border border-line bg-surface p-4 shadow-xl md:bottom-[calc(1rem+var(--start-bar,0px))]" aria-label={label}>
       <p className="text-sm font-semibold">{title}</p>
       {children}
     </aside>
