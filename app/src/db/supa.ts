@@ -130,6 +130,7 @@ function decodeRow(t: Table, row: Row): Record<string, unknown> {
 }
 
 const q = (name: string) => `"${name.replace(/"/g, "")}"`;
+const insertSql = (table: string, cols: string[]) => `INSERT INTO ${q(table)} (${cols.map(q).join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`;
 
 // --- select lists -----------------------------------------------------------------------------
 
@@ -484,6 +485,23 @@ export class Query<T = unknown> implements PromiseLike<Result<T>> {
     return out;
   }
 
+  /** An insert or update as plain statements, for writeTogether(). */
+  statements(): { sql: string; params: SqlValue[] }[] {
+    if (this.failure) throw pgError(this.failure.message, this.failure.code);
+    const stamp = (row: Record<string, SqlValue>) => ("updated_at" in this.t.columns && !("updated_at" in row) ? { ...row, updated_at: nowIso() } : row);
+    if (this.op === "insert")
+      return this.rows.map((r) => {
+        const row = stamp(this.prepareRow(r, true));
+        return { sql: insertSql(this.name, Object.keys(row)), params: Object.values(row) };
+      });
+    if (this.op === "update") {
+      const row = stamp(this.prepareRow(this.patch, false));
+      const [w, p] = this.whereSql();
+      return [{ sql: `UPDATE ${q(this.name)} SET ${Object.keys(row).map((c) => `${q(c)} = ?`).join(", ")}${w}`, params: [...Object.values(row), ...p] }];
+    }
+    throw pgError("Only inserts and updates can be written together", "0A000");
+  }
+
   private async run(): Promise<{ rows: Record<string, unknown>[]; count: number | null }> {
     const db = sql();
     const t = this.t;
@@ -507,7 +525,7 @@ export class Query<T = unknown> implements PromiseLike<Result<T>> {
         // Set on every write; the column default only covers inserts.
         if ("updated_at" in t.columns && !("updated_at" in prepared)) prepared.updated_at = nowIso();
         const cols = Object.keys(prepared);
-        let text = `INSERT INTO ${q(this.name)} (${cols.map(q).join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`;
+        let text = insertSql(this.name, cols);
         if (this.op === "upsert") {
           const given = cols.filter((k) => k in row || k === "updated_at").filter((k) => !target.includes(k));
           const sets = given.map((k) => `${q(k)} = excluded.${q(k)}`);
@@ -578,6 +596,18 @@ export class Query<T = unknown> implements PromiseLike<Result<T>> {
   then<A = Result<T>, B = never>(onfulfilled?: ((value: Result<T>) => A | PromiseLike<A>) | null, onrejected?: ((reason: unknown) => B | PromiseLike<B>) | null): PromiseLike<A | B> {
     return this.execute().then(onfulfilled, onrejected);
   }
+}
+
+/**
+ * Runs inserts and updates in one transaction: all of them are saved, or none. Rows that later ones point at need
+ * their id given. Not for what App history records (history/changes.ts): these writes aren't noted there.
+ */
+export async function writeTogether(writes: unknown[]): Promise<void> {
+  const statements = writes.flatMap((w) => {
+    if (!(w instanceof Query)) throw new Error("Not a local database write");
+    return w.statements();
+  });
+  await sql().batch(statements);
 }
 
 class RpcCall implements PromiseLike<Result> {

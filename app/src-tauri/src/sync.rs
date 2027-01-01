@@ -204,7 +204,7 @@ fn read_row(conn: &Connection, table: &str, s: &Shape, key: &[Value]) -> Result<
     }
     let cond = s.pk.iter().enumerate().map(|(i, c)| format!("{} = ?{}", quote(c), i + 1)).collect::<Vec<_>>().join(" AND ");
     let mut stmt = conn.prepare_cached(&format!("SELECT * FROM {} WHERE {cond}", quote(table))).map_err(|e| e.to_string())?;
-    let names: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
+    let names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
     stmt.query_row(params_from_iter(key.iter().map(to_sql)), |r| {
         let mut m = Map::new();
         for (i, n) in names.iter().enumerate() {
@@ -275,7 +275,7 @@ fn snapshot(conn: &Connection, at: Option<(String, i64)>) -> Result<(Vec<Change>
             continue;
         }
         let mut stmt = conn.prepare(&format!("SELECT rowid, * FROM {} WHERE rowid > ?1 ORDER BY rowid LIMIT ?2", quote(t))).map_err(|e| e.to_string())?;
-        let names: Vec<String> = stmt.column_names().iter().skip(1).map(|s| s.to_string()).collect();
+        let names: Vec<String> = stmt.column_names().skip(1).map(|s| s.to_string()).collect();
         let mut rows = stmt.query(rusqlite::params![after, PAGE_ROWS as i64]).map_err(|e| e.to_string())?;
         let mut count = 0;
         while let Some(r) = rows.next().map_err(|e| e.to_string())? {

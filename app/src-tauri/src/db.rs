@@ -18,9 +18,9 @@ impl Db {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let conn = Connection::open(&path)?;
+        let mut conn = Connection::open(&path)?;
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;")?;
-        confine(&conn);
+        confine(&mut conn)?;
         Ok(Db { conn: Mutex::new(conn), path })
     }
 }
@@ -28,12 +28,12 @@ impl Db {
 /// The web layer sends SQL, and SQL can open other files (ATTACH, VACUUM INTO). Nothing in the
 /// app does, so the database refuses: its SQL only ever touches lactic.db. (A plain VACUUM
 /// attaches a nameless temporary database, which stays allowed.)
-fn confine(conn: &Connection) {
+fn confine(conn: &mut Connection) -> rusqlite::Result<()> {
     use rusqlite::hooks::{AuthAction, Authorization};
     conn.authorizer(Some(|ctx: rusqlite::hooks::AuthContext<'_>| match ctx.action {
         AuthAction::Attach { filename } if !filename.is_empty() => Authorization::Deny,
         _ => Authorization::Allow,
-    }));
+    }))
 }
 
 pub(crate) fn to_sql(v: &Value) -> SqlValue {
@@ -68,7 +68,7 @@ pub(crate) fn from_sql(v: rusqlite::types::ValueRef) -> Value {
 
 fn run_select(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<Map<String, Value>>, String> {
     let mut stmt = conn.prepare_cached(sql).map_err(|e| e.to_string())?;
-    let names: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
+    let names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
     let values: Vec<SqlValue> = params.iter().map(to_sql).collect();
     let mut rows = stmt.query(rusqlite::params_from_iter(values)).map_err(|e| e.to_string())?;
     let mut out = Vec::new();

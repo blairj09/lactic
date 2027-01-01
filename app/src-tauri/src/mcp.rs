@@ -502,6 +502,18 @@ mod tests {
     }
 
     #[test]
+    fn adding_lactic_to_claude_keeps_the_rest_and_never_replaces_a_broken_file() {
+        let kept = with_lactic(Some(r#"{ "theme": "dark", "mcpServers": { "other": { "command": "x" } } }"#), "/lactic").unwrap();
+        let v: Value = serde_json::from_str(&kept).unwrap();
+        assert_eq!((&v["theme"], &v["mcpServers"]["other"]["command"]), (&json!("dark"), &json!("x")));
+        assert_eq!(v["mcpServers"][server_name()]["command"], "/lactic");
+        assert!(with_lactic(None, "/lactic").is_ok() && with_lactic(Some(" "), "/lactic").is_ok());
+        for broken in [r#"{ "mcpServers": { "other": {}, } }"#, "[]", r#"{ "mcpServers": [] }"#] {
+            assert_eq!(with_lactic(Some(broken), "/lactic"), Err(CONFIG_UNREADABLE.to_string()));
+        }
+    }
+
+    #[test]
     fn finds_the_mac_app_to_open() {
         assert_eq!(app_bundle(std::path::Path::new("/Applications/Lactic Preview.app/Contents/MacOS/lactic")), Some(std::path::Path::new("/Applications/Lactic Preview.app")));
         assert_eq!(app_bundle(std::path::Path::new("/repo/target/debug/lactic")), None);
@@ -583,24 +595,33 @@ fn claude_has_lactic() -> bool {
 #[tauri::command]
 pub fn mcp_install_claude() -> Result<String, String> {
     let path = claude_config_path().ok_or("Couldn't find Claude Desktop's settings folder")?;
-    let mut config: Value = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| json!({}));
     let exe = own_exe().map_err(|e| e.to_string())?;
-    if !config.is_object() {
-        config = json!({});
-    }
-    let servers = config.as_object_mut().unwrap().entry("mcpServers").or_insert_with(|| json!({}));
-    if !servers.is_object() {
-        *servers = json!({});
-    }
-    servers.as_object_mut().unwrap().insert(server_name().into(), json!({ "command": exe.to_string_lossy(), "args": ["--mcp"] }));
+    let was = match std::fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return Err(CONFIG_UNREADABLE.into()),
+    };
+    let config = with_lactic(was.as_deref(), &exe.to_string_lossy())?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    if path.exists() {
+    if was.is_some() {
         let _ = std::fs::copy(&path, path.with_extension("json.bak"));
     }
-    std::fs::write(&path, serde_json::to_string_pretty(&config).unwrap()).map_err(|e| e.to_string())?;
+    std::fs::write(&path, config).map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+const CONFIG_UNREADABLE: &str = "Lactic couldn't read Claude Desktop's settings file, so it left it alone. In Claude Desktop, open Settings → Developer → Edit Config and fix the file, then try again.";
+
+/// Claude Desktop's config with Lactic in its MCP servers and everything else as it was. An error when
+/// it isn't one Lactic understands, so a file with a typo in it is never replaced.
+fn with_lactic(was: Option<&str>, exe: &str) -> Result<String, String> {
+    let text = was.unwrap_or("").trim_start_matches('\u{feff}').trim();
+    let mut config: Value = if text.is_empty() { json!({}) } else { serde_json::from_str(text).map_err(|_| CONFIG_UNREADABLE)? };
+    let servers = config.as_object_mut().ok_or(CONFIG_UNREADABLE)?.entry("mcpServers").or_insert_with(|| json!({}));
+    servers.as_object_mut().ok_or(CONFIG_UNREADABLE)?.insert(server_name().into(), json!({ "command": exe, "args": ["--mcp"] }));
+    serde_json::to_string_pretty(&config).map_err(|e| e.to_string())
 }
 
 /// Tauri keeps app data in <data dir>/<identifier> on every OS (Lactic Preview has its own).
