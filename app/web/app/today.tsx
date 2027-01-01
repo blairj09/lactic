@@ -83,6 +83,7 @@ import type { ExertionToday } from "@/lib/engine/recovery-glance";
 import { formatHours } from "@/lib/engine/hours";
 import { sports } from "@/lib/sports";
 import type { SafetyRule } from "@/lib/engine/plan";
+import { FixLink } from "~/setup/fix";
 
 /**
  * Today answers "what do I ride, and am I up for it?": Morning (recovery, how you feel, the brief), a weekly weigh-in when one is due, then the session, with
@@ -308,9 +309,7 @@ export default function TodayView({
             <p className="text-[15px]">Your fitness, fatigue and form start with your first {sports().cycling ? "ride" : "session"}.</p>
             <p className="text-sm text-muted">
               Have older {sports().cycling ? "rides" : "workouts"}?{" "}
-              <Link href="/settings#connections" className="text-ink underline underline-offset-4">
-                Bring them in
-              </Link>{" "}
+              <BringRidesButton label="Bring them in" className="text-ink underline underline-offset-4" />{" "}
               and they start from there.
             </p>
           </div>
@@ -727,12 +726,7 @@ export function TodayWorkout({
   } else if (!athlete.ftp) {
     body = (
       <p className="text-[15px] text-muted">
-        <Link
-          href="/settings"
-          className="text-ink underline underline-offset-4"
-        >
-          Set your FTP
-        </Link>{" "}
+        <FixLink fix="ftp">Set your FTP</FixLink>{" "}
         to get a plan.
       </p>
     );
@@ -919,12 +913,7 @@ function FtpNudge({
       sub={
         <>
           {hasPowerRides ? "Rides need an FTP to count toward fitness. " : ""}
-          <Link
-            href="/settings#profile"
-            className="text-ink underline underline-offset-4"
-          >
-            Set your FTP
-          </Link>
+          <FixLink fix="ftp">Set your FTP</FixLink>
         </>
       }
     />
