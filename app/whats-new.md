@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Starting a plan on a day with nothing planned shows a rest day when you already have rides in Lactic. "Your first ride" is now only for new riders.
 - A lift finished on Apple Watch is saved once and always with its sets, even if it reaches the phone twice or saving is interrupted.
 - Adding Lactic to Claude Desktop leaves Claude's settings file alone when it has a mistake in it, and tells you how to fix it.
 - In a free ride, the overlay's chart now fills its whole width instead of stopping a bit past halfway.
