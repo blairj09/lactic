@@ -7,11 +7,15 @@ import { loadAthlete } from "@/lib/activities";
 import { effortStress } from "@/lib/engine/all-training";
 import { EXTRA_LABELS, EXTRA_SPORT, type ExtraKind } from "@/lib/engine/extras";
 import { readSet } from "@/lib/engine/lifts";
-import { createClient } from "@/lib/supabase/server";
+import { oneAtATime } from "@/lib/one-at-a-time";
+import { createClient, writeTogether } from "@/lib/supabase/server";
 
 export type FinishResult = { ok: true; id: string } | { ok: false; message: string };
 
 const MAX_SETS = 200;
+
+/** A lift can arrive from the Watch twice at once; the second waits and finds it saved. */
+const queue = oneAtATime();
 
 /**
  * Saves the session: `extraId` ties it to the planned one it did. A lift logged on the Apple Watch
@@ -19,7 +23,11 @@ const MAX_SETS = 200;
  * Watch saved to Health (`healthId`): when Lactic has read that workout already, the sets join it
  * rather than making a second session.
  */
-export async function finishLift(input: {
+export async function finishLift(input: LiftInput): Promise<FinishResult> {
+  return queue(() => saveLift(input));
+}
+
+interface LiftInput {
   extraId?: string | null;
   name: string;
   startedAt: string;
@@ -28,7 +36,9 @@ export async function finishLift(input: {
   sets: unknown[];
   watchId?: string | null;
   healthId?: string | null;
-}): Promise<FinishResult> {
+}
+
+async function saveLift(input: LiftInput): Promise<FinishResult> {
   try {
     const effort = Math.round(Number(input.effort));
     if (!(effort >= 1 && effort <= 10)) throw new Error("Pick an effort from 1 to 10");
@@ -56,21 +66,20 @@ export async function finishLift(input: {
     }
     const healthId = typeof input.healthId === "string" && input.healthId ? input.healthId : null;
     const { data: recorded } = healthId ? await supabase.from("activities").select("id, details").eq("source", "apple_health").eq("external_id", healthId).maybeSingle() : { data: null };
-    let activity: { id: string };
+    // The session, its sets and the link to the planned one are saved together, or not at all.
+    const writes: unknown[] = [];
+    let id: string;
     if (recorded) {
       // Health's copy came in first: it becomes the lift, keeping the Watch's heart rate.
       const was = ((recorded as { details: Record<string, unknown> | null }).details ?? {}) as Record<string, unknown>;
       const details = { ...was, ...(was.effortFrom === "rated" ? {} : { effort, effortFrom: "logged" }), watchId };
-      const { error: updateError } = await supabase
-        .from("activities")
-        .update({ name, training_stress: effortStress(seconds, Number(details.effort) || effort), details, updated_at: new Date().toISOString() })
-        .eq("id", (recorded as { id: string }).id);
-      if (updateError) throw updateError;
-      activity = { id: (recorded as { id: string }).id };
+      id = (recorded as { id: string }).id;
+      writes.push(supabase.from("activities").update({ name, training_stress: effortStress(seconds, Number(details.effort) || effort), details }).eq("id", id));
     } else {
-      const { data, error: insertError } = await supabase
-        .from("activities")
-        .insert({
+      id = crypto.randomUUID();
+      writes.push(
+        supabase.from("activities").insert({
+          id,
           user_id: athlete.userId,
           source: "app",
           sport: EXTRA_SPORT[kind],
@@ -80,25 +89,18 @@ export async function finishLift(input: {
           training_stress: effortStress(seconds, effort),
           stress_method: "effort",
           details: { effort, effortFrom: "logged", ...(watchId ? { watchId } : {}) },
-        })
-        .select("id")
-        .single();
-      if (insertError) throw insertError;
-      activity = data as { id: string };
+        }),
+      );
     }
-    const { error: setsError } = await supabase
-      .from("lift_sets")
-      .insert(sets.map((s, i) => ({ user_id: athlete.userId, activity_id: activity.id, exercise: s.exercise, position: i, kg: s.kg, reps: s.reps, seconds: s.seconds ?? null, metres: s.metres ?? null })));
-    if (setsError) throw setsError;
-    if (input.extraId) {
-      const { error: linkError } = await supabase
-        .from("plan_extras")
-        .update({ activity_id: activity.id, effort, minutes: Math.max(5, Math.round(seconds / 60)), updated_at: new Date().toISOString() })
-        .eq("id", input.extraId);
-      if (linkError) throw linkError;
-    }
+    writes.push(
+      supabase
+        .from("lift_sets")
+        .insert(sets.map((s, i) => ({ user_id: athlete.userId, activity_id: id, exercise: s.exercise, position: i, kg: s.kg, reps: s.reps, seconds: s.seconds ?? null, metres: s.metres ?? null }))),
+    );
+    if (input.extraId) writes.push(supabase.from("plan_extras").update({ activity_id: id, effort, minutes: Math.max(5, Math.round(seconds / 60)) }).eq("id", input.extraId));
+    await writeTogether(writes);
     revalidatePath("/", "layout");
-    return { ok: true, id: activity.id };
+    return { ok: true, id };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };
   }

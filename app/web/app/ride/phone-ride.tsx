@@ -37,7 +37,7 @@ import {
   type PlayerControls,
   type PlayerData,
 } from "./player";
-import WorkoutChart from "./workout-chart";
+import WorkoutChart, { liveWindow } from "./workout-chart";
 import { PartsLine } from "./route-card";
 import { useSafeArea } from "~/platform/safe-area";
 
@@ -325,9 +325,11 @@ function RideMap({ data, className }: { data: PlayerData; className: string }) {
         <PartsLine live={data.route} labels={false} className="h-full min-w-0 flex-1" />
       </div>
     );
+  // A free ride has nothing ahead to show: its chart is the ride so far.
+  const live = !!data.erg || data.appTrainer;
   return (
     <div aria-label="Workout map" className={className}>
-      <WorkoutChart workout={data.workout} profile={data.profile} ftp={data.ftp} position={data.position} trace={data.trace} to={Math.max(data.duration, 1)} className="h-full w-full text-ink" />
+      <WorkoutChart workout={data.workout} profile={data.profile} ftp={data.ftp} position={data.position} trace={data.trace} to={live ? liveWindow(data.position).to : Math.max(data.duration, 1)} live={live} className="h-full w-full text-ink" />
     </div>
   );
 }

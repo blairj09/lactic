@@ -46,8 +46,8 @@ function useNativePip() {
   }, []);
 
   const open = useCallback(
-    async (width: number, height: number) => {
-      await invoke("overlay_open", { width, height });
+    async (width: number, height: number, focus = true) => {
+      await invoke("overlay_open", { width, height, focus });
       setPip(standIn);
       return standIn;
     },

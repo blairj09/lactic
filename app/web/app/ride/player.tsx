@@ -13,7 +13,7 @@ import { DEFAULT_RIDE_PAGE, pageSlots, type FieldRef, type RidePage } from "@/li
 import { ChangeArrow, FieldChart, FieldGrid, FieldValuesCompact, chartOwnsNumber, PageDots, PluginMark, TONE, hasChart, swipeHandlers, usePageKeys, useWheelSwipe, type Shown, type Tone } from "./field-grid";
 import type { FieldLook, FieldValue, RideChart } from "@/lib/sdk/plugin-fields";
 import { zoneStyle } from "./blocks";
-import WorkoutChart, { type TracePoint } from "./workout-chart";
+import WorkoutChart, { liveWindow, type TracePoint } from "./workout-chart";
 import { PartsLine } from "./route-card";
 import { feelLabel } from "./route-bike";
 import ClimbView from "./climb-view";
@@ -261,7 +261,10 @@ function HoverChart({ data }: { data: PlayerData }) {
   const [hover, setHover] = useState<number | null>(null);
   const { ftp } = data;
   const roles = useMemo(() => segmentRoles(data.workout), [data.workout]);
-  const at = hover === null ? null : hover * data.duration;
+  // A free ride has nothing ahead to show: its chart is the ride so far.
+  const live = !!data.erg || data.appTrainer;
+  const to = live ? liveWindow(data.position).to : data.duration;
+  const at = hover === null ? null : hover * to;
   const interval = at === null ? null : intervalAt(data.workout, at);
   const range = interval && segmentRange(interval.segment);
   const ridden = interval ? data.trace.filter(([p]) => p > interval.start && p <= interval.end) : [];
@@ -292,7 +295,8 @@ function HoverChart({ data }: { data: PlayerData }) {
         ftp={ftp}
         position={data.position}
         trace={data.trace}
-        to={data.duration}
+        to={to}
+        live={live}
         highlight={interval?.index}
         className="h-44 w-full text-ink sm:h-52"
       />
@@ -912,6 +916,8 @@ function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData;
 /** Upcoming minutes shown in the overlay's chart. */
 const MINI_AHEAD = 10 * 60;
 const MINI_BEHIND = 90;
+/** Recent minutes a free ride shows there instead: it has nothing coming up. */
+const MINI_LIVE = 10 * 60;
 
 /** Overlay window sizes, smallest first. Everything inside scales with the window's height. */
 export const OVERLAY_SIZES = [
@@ -956,7 +962,9 @@ const gradeTone = (g: number) => (g >= 1 ? "text-warning" : g <= -1 ? "text-acce
 export function MiniPlayer({ data, controls, onResize, onClose }: { data: PlayerData; controls: PlayerControls; onResize: (step: 1 | -1) => void; onClose?: () => void }) {
   const { ftp } = data;
   const next = data.upcoming[0];
-  const from = Math.max(0, data.position - MINI_BEHIND);
+  const live = !!data.erg || data.appTrainer;
+  const start = Math.max(0, data.position - MINI_BEHIND);
+  const { from, to } = live ? liveWindow(data.position, MINI_LIVE) : { from: start, to: start + MINI_BEHIND + MINI_AHEAD };
   const fields = fieldsOf(data);
   const page = pageOf(fields.overlay, fields.page);
   const shown = pageShown(page, { ...data, fields }, true);
@@ -1062,7 +1070,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
             ) : route && routeView === "profile" ? (
               <PartsLine live={route} labels={false} colored className="min-h-0 w-full flex-1" />
             ) : (
-              <WorkoutChart workout={data.workout} profile={data.profile} ftp={ftp} position={data.position} trace={data.trace} from={from} to={from + MINI_BEHIND + MINI_AHEAD} className="min-h-0 w-full flex-1 text-ink" />
+              <WorkoutChart workout={data.workout} profile={data.profile} ftp={ftp} position={data.position} trace={data.trace} from={from} to={to} live={live} className="min-h-0 w-full flex-1 text-ink" />
             )}
             {data.adapt ? (
               <MiniAdapt data={data} controls={controls} />

@@ -27,6 +27,18 @@ export function thinTrace(trace: TracePoint[], step: number, keep: (point: Trace
   });
 }
 
+/** The shortest stretch a free ride's chart spans, so the first seconds aren't stretched across it. */
+const LIVE_MIN = 60;
+
+/**
+ * The stretch a free ride's chart shows. Nothing is planned ahead, so it ends at now: the ride so
+ * far, or its last `back` seconds.
+ */
+export function liveWindow(position: number, back = Infinity): { from: number; to: number } {
+  const to = Math.max(position, LIVE_MIN);
+  return { from: Math.max(0, to - back), to };
+}
+
 /**
  * The workout profile, colored by zone, with ridden power on top and a playhead. `from`/`to` crop it
  * to a window of the workout (the overlay shows the next few minutes).
@@ -40,6 +52,7 @@ export default function WorkoutChart({
   from = 0,
   to,
   highlight,
+  live = false,
   className,
 }: {
   workout: Workout;
@@ -52,6 +65,8 @@ export default function WorkoutChart({
   to: number;
   /** Index of an interval to outline (the one under the pointer). */
   highlight?: number;
+  /** A free ride (see liveWindow): the right edge is now, so no playhead, and no block where there was no target. */
+  live?: boolean;
   className?: string;
 }) {
   const all = intervals(workout);
@@ -92,6 +107,7 @@ export default function WorkoutChart({
       {blocks.map(({ index, start, end, segment }) => {
         const done = end <= position;
         const opacity = done ? 0.45 : 0.9;
+        if (segment.kind === "freeRide" && live) return null;
         if (segment.kind === "freeRide")
           return <rect key={index} x={start} width={end - start} y={y(0.5)} height={100 - y(0.5)} fill="var(--zone-free)" opacity={opacity} />;
         if (segment.kind === "steady")
@@ -116,7 +132,7 @@ export default function WorkoutChart({
           <polyline key={`${key}${i}`} points={line.join(" ")} fill="none" stroke={color} strokeWidth={width} strokeOpacity={opacity} vectorEffect="non-scaling-stroke" />
         )),
       )}
-      <line x1={position} x2={position} y1={0} y2={100} stroke="currentColor" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+      {!live && <line x1={position} x2={position} y1={0} y2={100} stroke="currentColor" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
     </svg>
   );
 }

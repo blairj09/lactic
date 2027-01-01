@@ -6,10 +6,10 @@ import type { TrainingState } from "./training";
 
 export const FIRST_RIDE_MINUTES = 30;
 
-/** Whether today is the plan's first day (or it hasn't started yet) and nothing has been ridden today. */
+/** Whether today is the plan's first day (or it hasn't started yet), for a rider with no rides yet. */
 export function firstRideDay(state: TrainingState, rodeToday: boolean): boolean {
   const start = state.plan.frame?.start;
-  return Boolean(start && state.today <= start && !rodeToday && !state.todayPlan?.session);
+  return Boolean(start && !state.rides.length && state.today <= start && !rodeToday && !state.todayPlan?.session);
 }
 
 /** An easy 30 minutes of endurance: enough to try the trainer and the app. */
