@@ -24,14 +24,14 @@ export const canSendRuns = () => isPhone() && os() !== "android";
 
 /** Makes the Watch's list match the plan. `ask` shows Apple's permission prompt if it hasn't been answered. */
 export async function sendRunsToWatch(ask = false): Promise<WatchRunsStatus | null> {
-  if (!canSendRuns()) return null;
+  // While running is hidden (sports.ts) the app is built without the part that sends them.
+  if (!RUNNING_OFFERED || !canSendRuns()) return null;
   const supabase = createClient() as never;
   const athlete = await loadAthlete(supabase);
   const today = localDate(new Date(), athlete.timezone);
   const planned = await loadExtras(supabase, today, addDays(today, DAYS_AHEAD), athlete.timezone);
   const threshold = runThresholdHr(athlete);
-  // While running is hidden (sports.ts) none go, which clears any sent before.
-  const runs = planned.flatMap((e) => (RUNNING_OFFERED && e.run && !e.done ? [watchRun(e.id, e.date, e.run, threshold)] : []));
+  const runs = planned.flatMap((e) => (e.run && !e.done ? [watchRun(e.id, e.date, e.run, threshold)] : []));
   const status = await scheduleRuns(runs, ask);
   const was = await getSetting<WatchRunsStatus | null>(WATCH_RUNS, null);
   if (JSON.stringify(was) !== JSON.stringify(status)) await setSetting(WATCH_RUNS, status);

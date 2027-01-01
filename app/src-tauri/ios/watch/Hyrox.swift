@@ -3,7 +3,11 @@
 // iPhone sends the steps beforehand, in the "hyrox" field of the lift kit (src/phone/watch-lift.ts), so
 // it works with the phone in a bag. The splits go back to the phone like a finished lift does, and
 // Lactic saves them there (web/app/hyrox/actions.ts). Nothing is worked out here.
+//
+// Not in the app while running and Hyrox are hidden (RUNNING_OFFERED in web/lib/sports.ts): Apple wants
+// no hidden features, so this compiles only with -D RUNNING_OFFERED, which ios.yml checks still works.
 
+#if RUNNING_OFFERED
 import HealthKit
 import SwiftUI
 import WatchConnectivity
@@ -358,3 +362,4 @@ struct HyroxEffortView: View {
     }
   }
 }
+#endif

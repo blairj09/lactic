@@ -37,6 +37,7 @@ import type { ExtraKind } from "@/lib/engine/extras";
 import type { CustomWorkout } from "@/lib/custom-workouts";
 import FavoriteButton from "@/components/favorite-button";
 import RunProfile from "@/components/run-profile";
+import { RUNNING_OFFERED } from "@/lib/sports";
 import HyroxSteps from "@/components/hyrox-steps";
 import { WorkoutRow, WorkoutSheet } from "@/components/workout-list";
 import { Segmented, button, input } from "@/components/ui";
@@ -108,7 +109,7 @@ export default function Workouts({
       {error && <p className="text-sm text-negative">{error}</p>}
       {sport === "rides" ? (
         <RideWorkouts saved={saved} ftp={ftp} days={days} levels={levels} slots={slots} {...fav} />
-      ) : sport === "runs" ? (
+      ) : RUNNING_OFFERED && sport === "runs" ? (
         <RunWorkouts days={days} runThreshold={runThreshold} planned={plannedRuns} {...fav} />
       ) : sport === "lifts" ? (
         <LiftWorkouts days={days} lastLift={lastLift} focus="strength" {...fav} />
@@ -116,9 +117,9 @@ export default function Workouts({
         <LiftWorkouts days={days} lastLift={null} focus="core" {...fav} />
       ) : sport === "flexibility" ? (
         <FlexWorkouts days={days} {...fav} />
-      ) : (
+      ) : RUNNING_OFFERED ? (
         <HyroxWorkouts days={days} {...fav} />
-      )}
+      ) : null}
     </div>
   );
 }
