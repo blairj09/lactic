@@ -3,7 +3,7 @@ import { checkin } from "./checkin";
 import { localDate } from "./activity";
 import { applyOutcomes, bestPowerAt, seedLevels } from "./levels";
 import { buildSession, openers, STARTING_LEVELS, type Session } from "./library";
-import { buildPlan, defaultGoalKind, goalKindGroups, eventStress, phaseLengths, specialtyZones, weekStart, type Availability, type Break, type Goal, type PlanFrame } from "./plan";
+import { buildPlan, defaultGoalKind, goalKindGroups, eventStress, LONG_RIDE_STEP, LONG_RIDE_WEEKS, phaseLengths, specialtyZones, weekStart, type Availability, type Break, type Goal, type PlanFrame, type PlanInput } from "./plan";
 import { workoutDuration } from "./workout";
 
 const availability: Availability = [0, 60, 90, 60, 0, 180, 120];
@@ -434,6 +434,36 @@ describe("event details", () => {
     const longest = (g: Goal) =>
       Math.max(...plan({ ...long, goals: [g] }).weeks.filter((w) => w.phase === "specialty").flatMap((w) => w.days.map((d) => d.session?.duration ?? 0)));
     expect(longest(goal({ kind: "gravel", minutes: 360, intensity: "moderate" }))).toBeGreaterThan(longest(goal({ kind: "criterium", minutes: 60, intensity: "max" })));
+  });
+});
+
+describe("the long ride builds up to a long event", () => {
+  const availability = [0, 60, 60, 60, 0, 300, 90] as Availability;
+  const inWeeks = (n: number) => new Date(Date.parse("2026-10-31") + n * 7 * 86_400_000).toISOString().slice(0, 10);
+  const fondo = (date: string, minutes = 300) => ({ ...race, kind: "granFondo", minutes, intensity: "moderate", date }) as Goal;
+  const longRides = (input: Partial<PlanInput>) =>
+    plan({ availability, fitness: 20, fatigue: 20, ...input }).weeks.map((w) => ({ ...w, long: (w.days.find((d) => d.role === "long")?.session?.duration ?? 0) / 60 }));
+
+  it("never grows more than a step past the last four weeks, and gets to three quarters of the event", () => {
+    const weeks = longRides({ goals: [fondo(inWeeks(16))] });
+    for (let i = 1; i < weeks.length; i++) {
+      const recent = Math.max(...weeks.slice(Math.max(0, i - LONG_RIDE_WEEKS), i).map((w) => w.long));
+      expect(weeks[i].long).toBeLessThanOrEqual(recent + LONG_RIDE_STEP);
+    }
+    expect(Math.max(...weeks.map((w) => w.long))).toBeGreaterThanOrEqual(225);
+  });
+
+  it("starts from the longest ride the rider has done lately", () => {
+    const soon = { goals: [fondo(inWeeks(2))] };
+    const first = (recentLongRide?: number) => longRides({ ...soon, recentLongRide })[0].long;
+    expect(first(210)).toBe(225);
+    expect(first(130)).toBe(150);
+    expect(first(0)).toBeLessThan(150);
+  });
+
+  it("starts in base when the weeks from build on are too few", () => {
+    const base = (minutes: number) => Math.max(...longRides({ goals: [fondo(inWeeks(10), minutes)] }).filter((w) => w.phase === "base").map((w) => w.long));
+    expect(base(400)).toBeGreaterThan(base(120));
   });
 });
 

@@ -179,6 +179,7 @@ export function athlete(o: AthleteOptions = {}): CoachData {
     weekDrift: null,
     rebuiltWeek: null,
     planInputs: "",
+    recentLongRide: 0,
     changedDays: [],
     todayPlan,
     todayStored,

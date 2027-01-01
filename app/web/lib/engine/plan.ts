@@ -409,6 +409,8 @@ export interface PlanInput {
   frame?: PlanFrame | null;
   /** Scheduled time away. */
   breaks?: Break[];
+  /** Longest ride in the four weeks before this one, in minutes: the long ride builds up from it. */
+  recentLongRide?: number;
   /** Workouts the rider favorited (starter library ids, or workouts including My workouts): key days use one when it fits. */
   favorites?: readonly (string | LibraryWorkout)[];
 }
@@ -425,6 +427,11 @@ export interface Plan {
 
 export const DEFAULT_RAMP_RATE = 5;
 const MAX_WEEKS = 52;
+
+/** Most the long ride grows toward a long event, in minutes, over the longest ride of the last four weeks. */
+export const LONG_RIDE_STEP = 30;
+/** Weeks back that count as recent for the long ride. */
+export const LONG_RIDE_WEEKS = 4;
 
 /** Interval zones for key sessions in base and build; specialty and taper follow the event. */
 const KEY_ZONES: Record<"base" | "build", Zone[]> = {
@@ -485,6 +492,16 @@ export function buildPlan(input: PlanInput): Plan {
   // A break that makes a week a recovery week also covers a scheduled one in the next two weeks.
   let lastBreakRecovery = -Infinity;
 
+  const longGoal = target ? Math.min(goalMinutes(target) * 0.75, Math.max(...availability)) : 60;
+  // Build and specialty load weeks from each week to the end.
+  const loadWeeksFrom = Array.from({ length: weekCount + 1 }, () => 0);
+  for (let w = weekCount - 1; w >= 0; w--) {
+    const { phase, recoveryWeek } = schedule.weekAt(addDays(firstWeek, 7 * w));
+    loadWeeksFrom[w] = loadWeeksFrom[w + 1] + ((phase === "build" || phase === "specialty") && !recoveryWeek ? 1 : 0);
+  }
+  // Longest ride of each week so far, in minutes, after the rider's own recent weeks.
+  const longest: number[] = Array.from({ length: LONG_RIDE_WEEKS }, () => input.recentLongRide ?? 0);
+
   for (let w = 0; w < weekCount; w++) {
     const start = addDays(firstWeek, 7 * w);
     const scheduled = schedule.weekAt(start);
@@ -506,8 +523,10 @@ export function buildPlan(input: PlanInput): Plan {
     const zones = late && target ? (shape?.zones ?? specialtyZones(target)) : phase === "base" && chasing ? TARGET_BASE_ZONES : KEY_ZONES[phase === "base" ? "base" : "build"];
     const focus = late && shape ? shape.focus : phaseFocus(phase, target);
     const climb = shape?.climb && (phase === "build" || phase === "specialty") ? { ...shape.climb, note: shape.note } : null;
-    // Long events need long rides: from build on, the long ride works toward three quarters of the event's time.
-    const longFloor = target && (phase === "build" || phase === "specialty") ? goalMinutes(target) * 0.75 : 60;
+    // Long events need long rides: the long ride builds up to three quarters of the event's time, a step at a time.
+    // Rounded down, as rides are in 15-minute blocks. It starts in base only when the load weeks from build on are too few to get there.
+    const stepsAfter = phase === "base" ? loadWeeksFrom[w + 1] : 0;
+    const longFloor = Math.max(60, Math.min(longGoal - stepsAfter * LONG_RIDE_STEP, Math.floor((Math.max(...longest.slice(-LONG_RIDE_WEEKS)) + LONG_RIDE_STEP) / 15) * 15));
 
     const steadyWeek = 7 * fitness;
     const weekTarget =
@@ -545,6 +564,8 @@ export function buildPlan(input: PlanInput): Plan {
     }
     // Levels move up as if each key session is completed, so later weeks progress.
     for (const day of days) if (day.date >= today && day.role === "key" && day.session) levels[day.session.zone] = Math.max(levels[day.session.zone], day.session.level);
+
+    longest.push(Math.max(...days.map((d) => (d.role === "event" && d.goal ? (isRunKind(d.goal.kind) ? 0 : goalMinutes(d.goal)) : (d.session?.duration ?? 0) / 60))));
 
     const remaining = days.filter((d) => d.date >= today);
     if (remaining.length) {
