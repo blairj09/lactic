@@ -1,12 +1,14 @@
 // Lactic's window: the web app's screens, routed in the window, with the coach drawer beside them.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { APP_START_EVENT, useAppStartWatch } from "~/ride/app-start";
 import CoachDrawer from "@/app/coach/coach-drawer";
 import DrawerBoundary from "@/app/coach/drawer-boundary";
 import NewDayRefresh from "@/components/new-day-refresh";
 import PullToRefresh from "@/components/pull-to-refresh";
+import Sheet from "@/components/sheet";
+import { pageShown, pageUnder, sheetDepth } from "./sheet-place";
 import { ServerPage } from "./server-page";
 import { PlaceKeeper } from "./place-keeper";
 import { setNavigator } from "~/shims/next-navigation";
@@ -61,6 +63,24 @@ const preRace = () => import("@/app/plan/events/[id]/page");
 const settings = () => import("~/settings/page");
 const onboarding = () => import("~/onboarding/page");
 const overlay = () => import("~/ride/overlay-window");
+const rideSheet = () => import("./sheets").then((m) => ({ default: m.RideSheet }));
+const metricSheet = () => import("./sheets").then((m) => ({ default: m.MetricSheet }));
+const vo2maxSheet = () => import("./sheets").then((m) => ({ default: m.Vo2maxSheet }));
+
+/** A ride or a Health number over the page it was opened from. */
+function SheetHost() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return (
+    <Sheet label={location.pathname.startsWith("/rides/") ? "Ride" : "Health"} onClose={() => navigate(-sheetDepth(location))} onExpand={() => navigate(location.pathname + location.search, { replace: true })}>
+      <Routes>
+        <Route path="/rides/:id" element={<ServerPage load={rideSheet} sheet />} />
+        <Route path="/health/:metric" element={<ServerPage load={metricSheet} sheet />} />
+        <Route path="/progress/vo2max" element={<ServerPage load={vo2maxSheet} sheet />} />
+      </Routes>
+    </Sheet>
+  );
+}
 
 function NavigatorBridge() {
   const navigate = useNavigate();
@@ -69,9 +89,8 @@ function NavigatorBridge() {
 }
 
 /** Start with Zwift: when Zwift, Rouvy or MyWhoosh opens, the Ride page gets a free ride ready. */
-function AppStartWatcher() {
+function AppStartWatcher({ pathname }: { pathname: string }) {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const go = useCallback(() => {
     if (pathname === "/ride") window.dispatchEvent(new CustomEvent(APP_START_EVENT));
     else navigate("/ride?source=free&trainer=app");
@@ -89,6 +108,13 @@ function Lazy({ load }: { load: () => Promise<{ default: React.ComponentType }> 
 }
 
 function Shell() {
+  const location = useLocation();
+  const under = pageUnder(location);
+  // The page stays the very one it was while a sheet opens and closes over it: a range picked on it changes
+  // its address in place, and reading that back on close would load it afresh.
+  const last = useRef({ location, page: under ?? location });
+  if (last.current.location !== location) last.current = { location, page: pageShown(last.current, location) };
+  const shown = last.current.page;
   const mode = useCoachMode();
   const mcp = useMcpOn();
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
@@ -131,18 +157,18 @@ function Shell() {
     if (onboarded) return startBackground();
   }, [onboarded]);
   // Apple Health that a paired iPhone sends straight here.
-  useEffect(() => (location.hash.startsWith("#/overlay") ? undefined : startPhoneBridge()), []);
+  useEffect(() => (window.location.hash.startsWith("#/overlay") ? undefined : startPhoneBridge()), []);
   // The overlay window runs this app too; only the main window answers the MCP server.
-  useEffect(() => (location.hash.startsWith("#/overlay") ? undefined : startMcpBridge()), []);
+  useEffect(() => (window.location.hash.startsWith("#/overlay") ? undefined : startMcpBridge()), []);
   if (onboarded === null || solo === null) return null;
   if (!onboarded && !solo) return <PhoneWelcome onSolo={() => setSolo(true)} />;
   return (
     <>
       <NavigatorBridge />
-      {onboarded && <AppStartWatcher />}
+      {onboarded && <AppStartWatcher pathname={shown.pathname} />}
       {onboarded && <SettingsShortcut />}
-      <PlaceKeeper />
-      <Routes>
+      <PlaceKeeper page={shown} sheet={!!under} />
+      <Routes location={shown}>
         <Route path="/overlay" element={<Lazy load={overlay} />} />
         <Route path="/welcome/*" element={<Lazy load={onboarding} />} />
         {!onboarded ? (
@@ -171,7 +197,8 @@ function Shell() {
           </>
         )}
       </Routes>
-      {onboarded && <RideHost load={ride} />}
+      {onboarded && <RideHost load={ride} location={shown} />}
+      {onboarded && under && <SheetHost />}
       <NewDayRefresh />
       {onboarded && <PullToRefresh />}
       <BluetoothPicker />
@@ -180,7 +207,7 @@ function Shell() {
       {onboarded && <RecoverRide />}
       {onboarded && isPhone() && <RouteInbox />}
       {onboarded && !isPhone() && <HandoffSheet />}
-      {onboarded && isPhone() && <ComputerRide />}
+      {onboarded && isPhone() && <ComputerRide page={shown.pathname} />}
       {isPhone() && <PipRide />}
       {onboarded && <Tour />}
       {onboarded && mcp && <ExternalSuggestions />}
@@ -195,7 +222,7 @@ function Shell() {
 
 export default function App() {
   // The ride overlay window runs this app too, but shows only the overlay.
-  if (location.hash.startsWith("#/overlay")) return <Lazy load={overlay} />;
+  if (window.location.hash.startsWith("#/overlay")) return <Lazy load={overlay} />;
   return (
     <HashRouter>
       <Shell />

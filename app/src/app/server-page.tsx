@@ -60,7 +60,7 @@ if (typeof window !== "undefined") {
 const CHANGE_GROUP_MS = 50;
 
 /** `hold`: changed data waits, and is loaded once it's let go (the Ride screen during a ride). */
-export function ServerPage({ load, hold = false }: { load: () => Promise<PageModule>; hold?: boolean }) {
+export function ServerPage({ load, hold = false, sheet = false }: { load: () => Promise<PageModule>; hold?: boolean; /** Inside a sheet: the same address as a page of its own, with other contents. */ sheet?: boolean }) {
   const params = useParams();
   const [search] = useSearchParams();
   const location = useLocation();
@@ -73,7 +73,7 @@ export function ServerPage({ load, hold = false }: { load: () => Promise<PageMod
   holding.current = hold;
   /** Loads the data that changed while it was held. */
   const held = useRef<(() => void) | null>(null);
-  const routeKey = `${location.pathname}?${search.toString()}`;
+  const routeKey = `${sheet ? "sheet " : ""}${location.pathname}?${search.toString()}`;
 
   useEffect(() => {
     let cancelled = false;

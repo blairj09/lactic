@@ -3,14 +3,14 @@
 // hidden, and the overlay shows the ride (web/app/ride/ride-screen.tsx opens it).
 
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { Route, Routes, useLocation, useNavigate, type Location } from "react-router";
+import { Route, Routes, useNavigate, type Location } from "react-router";
 import { isRiding, subscribeRiding } from "@/lib/live-ride";
 import { RideAwayContext } from "@/lib/ride-away";
 import { ServerPage } from "~/app/server-page";
 import { HeldPlace } from "./held-place";
 
-export function RideHost({ load }: { load: Parameters<typeof ServerPage>[0]["load"] }) {
-  const location = useLocation();
+/** `location`: the page showing, under a sheet when one is open. */
+export function RideHost({ load, location }: { load: Parameters<typeof ServerPage>[0]["load"]; location: Location }) {
   const navigate = useNavigate();
   const riding = useSyncExternalStore(subscribeRiding, isRiding, isRiding);
   const [place] = useState(() => new HeldPlace<Location>());
