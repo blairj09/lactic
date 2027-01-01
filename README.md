@@ -2,14 +2,14 @@
 
 <img src="docs/images/logo.svg" width="88" height="88" alt="Lactic logo">
 
-# Lactic <sup><sub>BETA</sub></sup>
+# Lactic
 
 **The open-source training platform.**
 
 A training plan that fits your week, workouts on your smart trainer, and your recovery in one place.<br>
 Free, on your computer, with the AI coach of your choice. Or none.
 
-_Lactic is in beta. Expect a few rough edges, and please [open an issue](https://github.com/blairj09/lactic/issues/new/choose) or press **Feedback** in the app when something's off._
+_Something off, or an idea? [Open an issue](https://github.com/blairj09/lactic/issues/new/choose) or press **Feedback** in the app._
 
 [**Download**](https://github.com/blairj09/lactic/releases/latest) · [Try it in your browser](https://lactic.fit/#ride) · [iPhone beta](https://testflight.apple.com/join/nDjt8pAG) · [lactic.fit](https://lactic.fit) · [Plugins](plugins/) · [Contributing](CONTRIBUTING.md) · [MIT licensed](LICENSE)
 

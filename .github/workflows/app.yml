@@ -170,7 +170,7 @@ jobs:
       MAC_SIGNING: ${{ secrets.APPLE_CERTIFICATE != '' }}
       CHANNEL: ${{ needs.check.outputs.channel }}
       VERSION: ${{ needs.check.outputs.version }}
-      # The screens say Preview instead of Beta in a preview build (src/app/beta.ts).
+      # The screens say Preview beside the name in a preview build (src/app/channel.ts).
       VITE_LACTIC_CHANNEL: ${{ needs.check.outputs.channel }}
     steps:
       - uses: actions/checkout@v5
@@ -369,8 +369,7 @@ jobs:
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          # Beta until James says otherwise (see app/src/app/beta.ts).
-          name: Lactic ${{ steps.version.outputs.tag }} (Beta)
+          name: Lactic ${{ steps.version.outputs.tag }}
           files: |
             dist/**/*.dmg
             dist/**/*.exe
