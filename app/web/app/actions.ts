@@ -314,6 +314,31 @@ export async function scheduleFirstTest(): Promise<ActionResult> {
   });
 }
 
+/** Sets only the body numbers it's given, from a dialog that asks for just those. */
+export async function saveBody(v: { weightKg?: number; heightCm?: number; birthDate?: string; sex?: "male" | "female" }): Promise<ActionResult> {
+  return attempt(async () => {
+    if (v.weightKg !== undefined && !(v.weightKg >= 30 && v.weightKg <= 200)) throw new Error("Weight should be between 30 and 200 kg (66 and 440 lb).");
+    if (v.heightCm !== undefined && !(v.heightCm >= 100 && v.heightCm <= 250)) throw new Error("Height should be between 100 and 250 cm (39 and 98 in).");
+    if (v.birthDate !== undefined && !/^(19|20)\d\d-\d\d-\d\d$/.test(v.birthDate)) throw new Error("Birth date should look like 1990-05-31");
+    const supabase = await createClient();
+    const athlete = await loadAthlete(supabase);
+    const { error } = await supabase.from("athlete_settings").upsert(
+      {
+        user_id: athlete.userId,
+        ...(v.weightKg === undefined ? {} : { weight_kg: Math.round(v.weightKg * 100) / 100 }),
+        ...(v.heightCm === undefined ? {} : { height_cm: Math.round(v.heightCm * 10) / 10 }),
+        ...(v.birthDate === undefined ? {} : { birth_date: v.birthDate }),
+        ...(v.sex === undefined ? {} : { sex: v.sex }),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" },
+    );
+    if (error) throw error;
+    refresh();
+    return "Saved.";
+  });
+}
+
 export async function saveSettings(_: ActionResult | null, form: FormData): Promise<ActionResult> {
   return attempt(async () => {
     const supabase = await createClient();

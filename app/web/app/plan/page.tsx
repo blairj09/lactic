@@ -23,7 +23,7 @@ import type { OutdoorRide } from "@/lib/engine/outdoor";
 import { WORKOUT_DAYS } from "@/lib/intervals/calendar";
 import OutdoorToggle from "@/components/outdoor-toggle";
 import { driftOffer } from "@/lib/engine/stability";
-import { AvailabilityForm, ReplanChip, BreakForm, DeleteBreakButton, EndPlanButton, GoalForm, GoalList, PickWorkoutsButton, PlanForm } from "./forms";
+import { AvailabilityForm, TimeButton, ReplanChip, BreakForm, DeleteBreakButton, EndPlanButton, GoalForm, GoalList, PickWorkoutsButton, PlanForm } from "./forms";
 import PhaseStrip from "./phase-strip";
 import EditableDay, { type WorkoutChoices } from "./day-editor";
 import { customKey, customLibraryWorkout, keyOf, type LibraryWorkout } from "@/lib/engine/workout-library";
@@ -160,7 +160,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             sub={current ? `${weekSessions(extras.filter((e) => e.date >= current.start && e.date <= addDays(current.start, 6))).stress} TSS · ${phaseName(current)}` : undefined}
           />
         )}
-        <Stat label="Time available" value={weekHours.toFixed(1)} unit="h a week" sub={<Link href="/plan?tab=setup#time" className="underline underline-offset-4 hover:text-ink">Change</Link>} />
+        <Stat label="Time available" value={weekHours.toFixed(1)} unit="h a week" sub={<TimeButton availability={athlete.availability} rampRate={athlete.rampRate} />} />
       </StatStrip>
 
       {timeLimited && (

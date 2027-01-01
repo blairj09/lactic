@@ -24,6 +24,7 @@ import { usualHrRecovery } from "@/lib/engine/hr-recovery";
 import type { RideRecovery } from "@/lib/hr-recovery-data";
 import { ExertionPanel, hoursMinutes, LinkPanel, WeighInTable } from "./parts";
 import { formatWeight, readUnits, tempDeltaIn, temperatureUnit, weightIn, weightUnit } from "@/lib/units";
+import { FixLink } from "~/setup/fix";
 
 export const TREND_DAYS = 30;
 export const WEIGHT_DAYS = 90;
@@ -230,10 +231,9 @@ export default function HealthView({
             <WeighIn profile={ready ? { male: athlete.sex === "male", heightCm: athlete.heightCm!, age: ageOn(athlete.birthDate!, today) } : null} />
             {!ready && (
               <p className="mt-3 text-sm text-muted">
-                Add your height, birth date and sex in{" "}
-                <Link href="/settings" className="underline underline-offset-4">
-                  Settings
-                </Link>{" "}
+                <FixLink fix="body" className="underline underline-offset-4">
+                  Add your height, birth date and sex
+                </FixLink>{" "}
                 for body composition.
               </p>
             )}

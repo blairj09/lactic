@@ -1,10 +1,10 @@
-import Link from "next/link";
 import PowerRadar from "@/components/power-radar";
 import { Dash } from "@/components/ui";
 import type { PowerCurve } from "@/lib/engine/power";
 import { powerProfile, PROFILE_CATEGORIES, type RiderType } from "@/lib/engine/profile";
 import { formatDuration } from "@/lib/format";
 import { formatWeight, readUnits } from "@/lib/units";
+import { FixLink } from "~/setup/fix";
 
 const TYPE_MEANING: Record<RiderType, string> = {
   sprinter: "Your short efforts rate highest: a sprinter.",
@@ -29,14 +29,10 @@ export default function PowerProfile({
   if (!weightKg) {
     return (
       <p className="text-sm text-muted">
-        The profile is in watts per kilo, so it needs your weight.{" "}
-        <Link href="/health" className="underline underline-offset-4">
-          Weigh in
-        </Link>{" "}
-        or add it in{" "}
-        <Link href="/settings" className="underline underline-offset-4">
-          Settings
-        </Link>
+        The profile is in watts per kilo.{" "}
+        <FixLink fix="weight" className="underline underline-offset-4">
+          Add your weight
+        </FixLink>
         .
       </p>
     );

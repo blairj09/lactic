@@ -6,8 +6,11 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Fewer detours: Ride now on today's workout in the Plan calendar, Last ride on Today opens that ride, Time available changes right on Plan, a search in Plan's workouts is still there when you come back, and leaving Draw a route returns you to your virtual route.
+- Set things up where you notice them. A missing FTP, weight, intervals.icu connection or trainer feel now opens a small dialog on the page you're on instead of sending you to Settings, and each Finish setting up step opens over Today.
 - On Android 17, Lactic asks for the Nearby devices permission so the phone can sync with your computer. Android 17 blocks syncing without it.
 - Health Connect's "Read privacy policy" says everything Lactic reads and adds, and opens the full policy.
+- Rides and Health numbers open over the page you're on. Look, then close it (on a phone, swipe down) and you're back at the same month, filter and scroll. Open as a page still gives you the full page on a computer.
 - Finish a ride where you are. In the overlay, say how it felt and save right there, and your game stays in front. On the Ride page, Save ride turns into how it went: your numbers, planned against done, Share image and Favorite. On iPhone and Android the ride screen does the same, full screen. You're asked how it felt once, and can change it after.
 - Ending a computer's ride from your phone asks how it felt too. Saving an unfinished ride keeps you on the screen you were on.
 - Numbers in the ride overlay and on the Ride page keep their width, so nothing shifts when power goes from 2 to 3 to 4 digits.

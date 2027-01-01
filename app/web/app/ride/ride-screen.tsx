@@ -314,7 +314,7 @@ function RideOnThisDevice({
   const routeExperiment = useExperiments().virtual_routes;
   const [routeTab, setRouteTab] = useState(false);
   const [routeId, setRouteId] = useState<string>(
-    initialRoute ? `saved:${initialRoute}` : savedRoutes[0] ? `saved:${savedRoutes[0].id}` : eventCourses[0] ? `event:${eventCourses[0].id}` : "made-up:rolling",
+    initialRoute ? (initialRoute.includes(":") ? initialRoute : `saved:${initialRoute}`) : savedRoutes[0] ? `saved:${savedRoutes[0].id}` : eventCourses[0] ? `event:${eventCourses[0].id}` : "made-up:rolling",
   );
   /** A course file is being read and kept as a route. */
   const [addingRoute, setAddingRoute] = useState(false);
