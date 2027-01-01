@@ -5,12 +5,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { Result } from "@/components/ui";
+import { Result, button } from "@/components/ui";
 import { formatTime } from "@/lib/format";
 import { summarizeCheckpoint, type RideCheckpoint } from "@/lib/ride/checkpoint";
 import { saveAppRide } from "@/app/actions";
 import { saveRideFeedback } from "@/app/ride-feedback";
-import RideSurvey, { type SurveyAnswers } from "@/app/ride-survey";
+import RideSurvey, { feltLine, skipRide, type SurveyAnswers } from "@/app/ride-survey";
 import KeepOrDiscard, { RideNumbers } from "@/app/ride/keep-or-discard";
 import { isPhone } from "~/platform/native";
 import { checkpointFor, clearCheckpoint, unsavedRides } from "./checkpoint-store";
@@ -20,6 +20,8 @@ export function RecoverRide() {
   const [rides, setRides] = useState<RideCheckpoint[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The ride just saved here: its page's id and how it felt, until Done. */
+  const [saved, setSaved] = useState<{ rideId: string | null; felt: SurveyAnswers | null } | null>(null);
   const navigate = useNavigate();
   /** How it felt, answered in the prompt: saved with the ride. */
   const answers = useRef<SurveyAnswers | null>(null);
@@ -43,6 +45,8 @@ export function RecoverRide() {
   if (!ride) return null;
   const next = () => {
     setError(null);
+    setSaved(null);
+    answers.current = null;
     setRides((r) => r.slice(1));
   };
   const save = async () => {
@@ -54,8 +58,9 @@ export function RecoverRide() {
     // The ride is saved either way; a failed answer only means the survey asks again on its page.
     if (answers.current) await saveRideFeedback({ appStartedAt: ride.startedAt, ...answers.current }).catch(() => undefined);
     await clearCheckpoint(ride.startedAt);
-    next();
-    if (result.rideId) navigate(`/rides/${result.rideId}`);
+    // Asked once: not again on Today.
+    if (!answers.current && result.rideId) skipRide(result.rideId);
+    setSaved({ rideId: result.rideId ?? null, felt: answers.current });
   };
   const discard = async () => {
     await clearCheckpoint(ride.startedAt);
@@ -75,15 +80,37 @@ export function RecoverRide() {
       >
         <div className="space-y-1">
           <h2 id="recover-title" className="text-xl font-semibold tracking-tight">
-            Unfinished ride
+            {saved ? "Ride saved" : "Unfinished ride"}
           </h2>
-          <p className="text-muted">Lactic closed before you saved this ride from {when(ride.startedAt)}.</p>
+          <p className="text-muted">{saved ? [`From ${when(ride.startedAt)}`, saved.felt && feltLine(saved.felt)].filter(Boolean).join(" · ") : `Lactic closed before you saved this ride from ${when(ride.startedAt)}.`}</p>
         </div>
         <RideShape ride={ride} />
         <Numbers ride={ride} />
+        {saved ? (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button type="button" className={`${button.primary} ${phone ? "w-full" : ""}`} onClick={next}>
+              Done
+            </button>
+            {saved.rideId && (
+              <button
+                type="button"
+                className={`${button.secondary} ${phone ? "w-full" : ""}`}
+                onClick={() => {
+                  next();
+                  navigate(`/rides/${saved.rideId}`);
+                }}
+              >
+                See the ride
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
         <RideSurvey key={ride.startedAt} ride={{ appStartedAt: ride.startedAt }} name={ride.name} question="How did it feel?" onAnswers={onAnswers} narrow />
         {error && <Result ok={false}>{error}</Result>}
         <KeepOrDiscard saving={saving} onSave={() => void save()} onDiscard={() => void discard()} stacked={phone} />
+          </>
+        )}
       </div>
     </div>
   );

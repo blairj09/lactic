@@ -31,7 +31,7 @@ interface Reply {
 const OPEN_EVERY = 1000;
 const CLOSED_EVERY = 5000;
 
-const NAMES: ControlName[] = ["onPlayPause", "onSkip", "onBack", "onIntensity", "onErg", "onErgMode", "onGrade", "onExtend", "onEnd", "onSave", "onDiscard", "onExtendMinutes", "onExtendWatts", "onExtendKind", "onExtendBlock", "onHold", "onAdaptUndo", "onAdaptYes", "onAdaptNo", "onAdaptive", "onPage", "onRouteAgain", "onRouteTurn", "onRouteFree", "onFeel"];
+const NAMES: ControlName[] = ["onPlayPause", "onSkip", "onBack", "onIntensity", "onErg", "onErgMode", "onGrade", "onExtend", "onEnd", "onFelt", "onSave", "onDiscard", "onSeeRide", "onDone", "onExtendMinutes", "onExtendWatts", "onExtendKind", "onExtendBlock", "onHold", "onAdaptUndo", "onAdaptYes", "onAdaptNo", "onAdaptive", "onPage", "onRouteAgain", "onRouteTurn", "onRouteFree", "onFeel"];
 
 /** The ride open on the paired computer, for the phone's Ride tab: it opens the remote instead. */
 export interface AwayRide {
@@ -235,6 +235,7 @@ export function ComputerRide() {
       controls={{ ...controls, canPlay: ride.canPlay }}
       sub={`On ${computer}`}
       onHide={() => setOpen(false)}
+      onDone={() => setOpen(false)}
       notice={lost && <Notice tone="warning">Can't reach {computer}. Check that Lactic is open there and Wi-Fi is on for both.</Notice>}
     />
   );

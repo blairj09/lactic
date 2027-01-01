@@ -7,6 +7,10 @@ import { useSettledTap } from "./keep-or-discard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { segmentRoles } from "@/lib/engine/segment-roles";
 import { describeTarget, formatTime } from "@/lib/format";
+import { DIFFICULTIES, DIFFICULTY_LABELS, RPE_LABELS } from "@/lib/engine/feedback";
+import { AutoTextarea } from "@/components/auto-textarea";
+import { input } from "@/components/ui";
+import { feltLine } from "../ride-survey";
 import { powerZone } from "@/lib/engine/workout";
 import { ERG_STEP } from "@/lib/ride/erg";
 import type { RidePage } from "@/lib/sdk/layout";
@@ -24,6 +28,7 @@ import {
   ICON_STOP,
   Icon,
   ZoneDot,
+  endLine,
   fieldsOf,
   intervalLabel,
   intervalTime,
@@ -33,6 +38,7 @@ import {
   powerVsTarget,
   targetShown,
   trainerOwner,
+  useFelt,
   zoneOf,
   type PlayerControls,
   type PlayerData,
@@ -101,6 +107,8 @@ export function PhoneRide({
   onHide,
   notice,
   routeMap,
+  result,
+  onDone,
 }: {
   data: PlayerData;
   controls: PlayerControls;
@@ -111,6 +119,10 @@ export function PhoneRide({
   /** ⌄: tucks the ride screen away. */
   onHide: () => void;
   notice?: React.ReactNode;
+  /** Once saved: how the ride went, in place of "Saved". */
+  result?: React.ReactNode;
+  /** Done, once the ride is saved or thrown away. */
+  onDone: () => void;
 }) {
   const landscape = useLandscape();
   // The web view's own safe area goes stale when the phone turns (see safe-area.ts).
@@ -127,7 +139,7 @@ export function PhoneRide({
     document.body.style.overflow = "hidden";
     return () => void (document.body.style.overflow = was);
   }, []);
-  const props = { data, controls, pages, at, page, onHide, notice, sub, swipe, onDot: setIndex, routeMap };
+  const props = { data, controls, pages, at, page, onHide, notice, sub, swipe, onDot: setIndex, routeMap, result, onDone };
   return (
     <div role="dialog" aria-label="Ride" className="fixed inset-0 z-50 flex select-none flex-col overflow-hidden overscroll-none bg-ground text-ink">
       {landscape ? <Landscape {...props} /> : <Portrait {...props} />}
@@ -147,6 +159,8 @@ interface LayoutProps {
   swipe: ReturnType<typeof useSwipe>;
   onDot: (i: number) => void;
   routeMap?: React.ReactNode;
+  result?: React.ReactNode;
+  onDone: () => void;
 }
 
 /** Ride time against the workout's length, or the ride time with no workout. */
@@ -155,7 +169,7 @@ const progress = (data: PlayerData) =>
 
 // Upright, the web view's env() insets are right, so the app's answer (--safe-*) only ever adds to
 // them: a stale or empty answer can't put the header under the status bar.
-function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe, onDot, routeMap }: LayoutProps) {
+function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe, onDot, routeMap, result, onDone }: LayoutProps) {
   return (
     <>
       <div className="flex flex-none items-center gap-3 px-4 pb-2 pt-[calc(max(var(--safe-top,0px),env(safe-area-inset-top))+8px)]">
@@ -167,9 +181,11 @@ function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe,
         <EndButton data={data} controls={controls} />
       </div>
 
-      <div className="flex-none px-4">
-        <RideMap data={data} className="h-[clamp(56px,12vh,128px)] w-full text-ink" />
-      </div>
+      {!data.ended && (
+        <div className="flex-none px-4">
+          <RideMap data={data} className="h-[clamp(56px,12vh,128px)] w-full text-ink" />
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1 flex-col" {...swipe}>
         {notice && <div className="px-4 pt-2">{notice}</div>}
@@ -183,7 +199,7 @@ function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe,
             <ExtendOrEnd data={data} controls={controls} />
           </div>
         ) : data.ended ? (
-          <Ended data={data} controls={controls} />
+          <Ended data={data} controls={controls} result={result} />
         ) : page.kind === "map" ? (
           <div className="min-h-0 flex-1 px-4 pt-3">{routeMap}</div>
         ) : page.kind === "ride" ? (
@@ -206,23 +222,23 @@ function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe,
           <AdjustRow data={data} controls={controls} />
         </div>
       )}
-      {asking(data) && (
+      {data.ended && (
         <div className="flex-none border-t border-line bg-surface px-4 pt-3 pb-[max(var(--safe-bottom,0px),env(safe-area-inset-bottom),12px)]">
-          <SaveButton data={data} controls={controls} className="w-full" />
+          {asking(data) ? <SaveButton data={data} controls={controls} className="w-full" /> : <DoneButton onDone={onDone} className="w-full" />}
         </div>
       )}
     </>
   );
 }
 
-function Landscape({ data, controls, pages, at, page, onHide, notice, swipe, onDot, routeMap }: LayoutProps) {
+function Landscape({ data, controls, pages, at, page, onHide, notice, swipe, onDot, routeMap, result, onDone }: LayoutProps) {
   const sides = "pl-[calc(var(--safe-left,env(safe-area-inset-left))+16px)] pr-[calc(var(--safe-right,env(safe-area-inset-right))+16px)]";
   return (
     <>
       {notice && <div className={`flex-none pt-2 ${sides}`}>{notice}</div>}
       <div className={`flex min-h-0 flex-1 gap-5 pt-[max(var(--safe-top,env(safe-area-inset-top)),12px)] ${sides}`} {...swipe}>
         {data.ended ? (
-          <Ended data={data} controls={controls} />
+          <Ended data={data} controls={controls} result={result} />
         ) : (
           <>
             <div className="flex w-[clamp(200px,32vw,300px)] flex-none flex-col">
@@ -267,7 +283,12 @@ function Landscape({ data, controls, pages, at, page, onHide, notice, swipe, onD
               <AdjustRow data={data} controls={controls} compact />
             </>
           )}
-          {asking(data) && <SaveButton data={data} controls={controls} className="ml-auto h-12 w-[clamp(180px,30vw,280px)] flex-none" />}
+          {data.ended &&
+            (asking(data) ? (
+              <SaveButton data={data} controls={controls} className="ml-auto h-12 w-[clamp(180px,30vw,280px)] flex-none" />
+            ) : (
+              <DoneButton onDone={onDone} className="ml-auto h-12 w-[clamp(180px,30vw,280px)] flex-none" />
+            ))}
         </div>
         {!data.ended && !data.finished && <Dots pages={pages} at={at} onDot={onDot} bare />}
         <EndButton data={data} controls={controls} />
@@ -553,18 +574,63 @@ function UpNext({ data }: { data: PlayerData }) {
 const asking = (data: PlayerData) => data.ended && (data.keep === "ask" || data.keep === "saving");
 
 /**
- * The ride's over: what it came to, and Discard as a quiet link in the middle. Save sits where the
+ * The ride's over: what it came to, how it felt, and Discard as a quiet link. Save sits where the
  * ride controls (and End) were, so a second tap meant for End saves the ride rather than throwing it away.
+ * Saved, it turns into the result.
  */
-function Ended({ data, controls }: { data: PlayerData; controls: PlayerControls }) {
+function Ended({ data, controls, result }: { data: PlayerData; controls: PlayerControls; result?: React.ReactNode }) {
   const keep = data.keep;
   const [sure, setSure] = useState(false);
   const counts = useSettledTap(sure);
-  const { power, tss } = data.totals;
+  const felt = useFelt(data, controls);
+  const [note, setNote] = useState(data.felt?.note ?? "");
+  if (keep === "saved" && result) return <div className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-4 py-4">{result}</div>;
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
-      <div className="text-lg font-semibold">Ride ended</div>
-      <div className="num text-muted">{[formatTime(data.elapsed), power !== null && `${power} W avg`, tss !== null && `Stress ${tss}`].filter(Boolean).join(" · ")}</div>
+    <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto overscroll-contain px-6 py-4 text-center [justify-content:safe_center]">
+      <div className="text-lg font-semibold">{keep === "saved" ? "Saved" : keep === "discarded" ? "Ride discarded" : "Ride ended"}</div>
+      <div className="num text-muted">{endLine(data)}</div>
+      {keep === "saved" && felt.difficulty && <div className="num text-muted">{feltLine({ difficulty: felt.difficulty, rpe: felt.rpe })}</div>}
+      {asking(data) && !sure && (
+        <div className="mt-4 w-full max-w-md space-y-3 text-left">
+          <p className="font-medium">How did it feel?</p>
+          <div role="group" aria-label="How did it feel?" className="grid grid-cols-2 gap-2 landscape:grid-cols-4">
+            {DIFFICULTIES.map((d) => (
+              <button key={d} type="button" aria-pressed={felt.difficulty === d} disabled={keep === "saving"} className={`h-12 rounded-lg text-[15px] ${answer(felt.difficulty === d)}`} onClick={() => felt.setDifficulty(d)}>
+                {DIFFICULTY_LABELS[d]}
+              </button>
+            ))}
+          </div>
+          {felt.difficulty && (
+            <>
+              <p className="text-sm text-muted">
+                Effort, 1 to 10 (optional){felt.rpe !== null && <span className="text-ink">: {RPE_LABELS[felt.rpe]}</span>}
+              </p>
+              <div role="group" aria-label="Effort, 1 to 10" className="grid grid-cols-5 gap-2 landscape:grid-cols-10">
+                {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                  <button key={n} type="button" aria-pressed={felt.rpe === n} disabled={keep === "saving"} className={`num h-11 rounded-lg text-[15px] ${answer(felt.rpe === n)}`} onClick={() => felt.setRpe(n)}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+              {controls.onNote && (
+                <AutoTextarea
+                  rows={1}
+                  className={`${input} h-auto w-full select-text py-2.5 text-base`}
+                  placeholder="Anything to add? (optional)"
+                  aria-label="Note"
+                  value={note}
+                  maxLength={1000}
+                  disabled={keep === "saving"}
+                  onChange={(e) => {
+                    setNote(e.target.value);
+                    controls.onNote?.(e.target.value);
+                  }}
+                />
+              )}
+            </>
+          )}
+        </div>
+      )}
       {asking(data) &&
         (sure ? (
           <div className="mt-4 w-full max-w-xs space-y-3">
@@ -587,11 +653,11 @@ function Ended({ data, controls }: { data: PlayerData; controls: PlayerControls 
             Discard ride
           </button>
         ))}
-      {keep === "saved" && <div className="text-muted">Saved</div>}
-      {keep === "discarded" && <div className="text-muted">Discarded</div>}
     </div>
   );
 }
+
+const answer = (on: boolean) => (on ? "bg-primary font-medium text-on-primary" : "bg-raised text-ink hover:bg-active");
 
 /** Save ride, big, in the ride controls' place. */
 function SaveButton({ data, controls, className = "" }: { data: PlayerData; controls: PlayerControls; className?: string }) {
@@ -604,6 +670,15 @@ function SaveButton({ data, controls, className = "" }: { data: PlayerData; cont
       onClick={() => controls.onSave()}
     >
       {saving ? "Saving..." : "Save ride"}
+    </button>
+  );
+}
+
+/** Closes the ended ride, in Save's place. */
+function DoneButton({ onDone, className = "" }: { onDone: () => void; className?: string }) {
+  return (
+    <button type="button" className={`inline-flex h-14 items-center justify-center rounded-xl bg-primary text-lg font-medium text-on-primary transition-opacity hover:opacity-85 ${className}`} onClick={onDone}>
+      Done
     </button>
   );
 }

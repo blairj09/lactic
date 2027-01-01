@@ -981,15 +981,14 @@ export function LastRide({
             All rides
           </Link>
           {survey && (
-            <div className="mt-4 border-t border-rule pt-4 text-ink">
-              <RideSurvey
+            <RideSurvey
                 key={survey.id}
                 ride={{ id: survey.id }}
                 name={survey.name ?? "your ride"}
                 question={survey.id === ride.id ? "How was it?" : undefined}
                 narrow
+                className="mt-4 border-t border-rule pt-4 text-ink"
               />
-            </div>
           )}
         </>
       }

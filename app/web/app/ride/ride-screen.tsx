@@ -7,6 +7,7 @@ import { useRideAway } from "@/lib/ride-away";
 import { POWER_SOURCE_PREF, SensorHub, isWebBluetoothAvailable, type PowerSource } from "@/lib/ble/sensor-hub";
 import { rampTestFtp, twentyMinuteTestFtp } from "@/lib/engine/ftp";
 import { isRampTest, type Levels, type Session } from "@/lib/engine/library";
+import { DIFFICULTIES } from "@/lib/engine/feedback";
 import { intervalAt, intervals, scaleWorkout, targetWattsAt, workoutDuration, type Workout } from "@/lib/engine/workout";
 import { workoutFromFile } from "@/lib/engine/erg";
 import { AutoPause, easeIn } from "@/lib/ride/auto-pause";
@@ -53,7 +54,8 @@ import KeepOrDiscard, { RideNumbers } from "./keep-or-discard";
 import WorkoutChart from "./workout-chart";
 import { holdCoachShortcut } from "../coach/open";
 import { holdNewDayRefresh } from "@/lib/new-day";
-import RideSurvey, { type SurveyAnswers } from "../ride-survey";
+import RideResult from "../ride-result";
+import { EMPTY_SURVEY, SurveyFields, skipRide, surveyAnswers, type SurveyDraft } from "../ride-survey";
 import { saveRideFeedback } from "../ride-feedback";
 import { StartBar } from "./start-bar";
 import { OVERLAY_SIZES, PlayerView, formatTime, pausedMidRide, type AdaptNotice, type PlayerControls, type PlayerData } from "./player";
@@ -368,16 +370,21 @@ function RideOnThisDevice({
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "discarded">("idle");
   /** Discard was pressed once at the end: it asks again before the ride goes. */
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  /** How the ride felt, answered at the end before Save ride (RideSurvey's onAnswers). */
-  const answers = useRef<SurveyAnswers | null>(null);
-  const onAnswers = useMemo(() => (a: SurveyAnswers | null) => void (answers.current = a), []);
+  /** How the ride felt, answered at the end beside Save ride: on the page, the overlay or the phone. */
+  const [felt, setFeltState] = useState<SurveyDraft>(EMPTY_SURVEY);
+  /** The same, for a Save pressed right after an answer. */
+  const feltNow = useRef<SurveyDraft>(EMPTY_SURVEY);
+  const setFelt = (next: SurveyDraft) => {
+    feltNow.current = next;
+    setFeltState(next);
+  };
   /** Seconds of riding in the last checkpoint written (see checkpoint.ts). */
   const lastCheckpoint = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
   /** The saved ride, for a link to its page. */
   const [savedId, setSavedId] = useState<string | null>(null);
-  /** The ride just saved, for the after-ride survey. */
-  const [survey, setSurvey] = useState<{ appStartedAt: string; name: string; session: Pick<Session, "zone" | "level" | "duration" | "stress"> | null } | null>(null);
+  /** The library workout just saved, for how it felt when that's answered or changed after saving. */
+  const [savedSession, setSavedSession] = useState<Pick<Session, "zone" | "level" | "duration" | "stress"> | null>(null);
   /** The FTP a just-saved ramp test gives, offered with a confirm. */
   const [rampResult, setRampResult] = useState<ReturnType<typeof rampTestFtp>>(null);
   /** The FTP a just-saved 20-minute test gives. */
@@ -711,14 +718,16 @@ function RideOnThisDevice({
   const midRide = running || (elapsed > 0 && !over);
   useEffect(() => (midRide ? holdNewDayRefresh() : undefined), [midRide]);
   // The coach's app check reads the sensors from here, and only looks while a ride is under way.
-  useEffect(() => setLiveRide({ hub, riding: midRide }), [hub, midRide]);
+  // The overlay saying it's saved still needs this screen, so on another one it stays until that closes.
+  const overlaySaved = saveState === "saved" && !!pip.pip;
+  useEffect(() => setLiveRide({ hub, riding: midRide || overlaySaved }), [hub, midRide, overlaySaved]);
   useEffect(() => () => setLiveRide(null), []);
 
   // Keep the screen awake mid-ride, and while the trainer's connected (a ride waiting for the first pedal stroke).
   useKeepAwake(midRide || !!state.connected.trainer);
   /** On a phone, a ride under way fills the screen; ⌄ tucks it away until the next ride or "Ride screen". */
   const [phoneHidden, setPhoneHidden] = useState(false);
-  const phoneLive = isPhone() && !ended && (running || elapsed > 0);
+  const phoneLive = isPhone() && (running || elapsed > 0) && (!ended || (canSave && !onFinished && elapsed >= 60 && saveState !== "discarded"));
   useEffect(() => {
     if (!running && elapsed === 0) setPhoneHidden(false);
   }, [running, elapsed]);
@@ -739,8 +748,8 @@ function RideOnThisDevice({
   followScreen.current = (moved) => {
     const closed = overlayWasOpen.current && !overlayOpen;
     overlayWasOpen.current = overlayOpen;
-    if (away && midRide && !ended) {
-      if (moved && !overlayOpen && pip.supported && !pip.needsClick) openOverlay(false);
+    if (away && midRide) {
+      if (!ended && moved && !overlayOpen && pip.supported && !pip.needsClick) openOverlay(false);
       else if (closed) backToRide();
     } else if (!away && overlayOpen && openedAway.current) {
       openedAway.current = false;
@@ -925,8 +934,9 @@ function RideOnThisDevice({
     setConfirmDiscard(false);
     lastCheckpoint.current = 0;
     setNotice(null);
-    setSurvey(null);
-    answers.current = null;
+    setSavedId(null);
+    setSavedSession(null);
+    setFelt(EMPTY_SURVEY);
     setRampResult(null);
     setTwentyResult(null);
     setKeptId(null);
@@ -1343,28 +1353,27 @@ function RideOnThisDevice({
   const save = async () => {
     const started = startedAt.current;
     if (!started) return;
-    // Saved from the overlay on another screen: Ride opens, for how it felt and a link to the ride.
-    if (away) {
-      backToRide();
-      window.focus();
-    }
     const ride = recording(started);
-    const rideName = ride.name;
     const session = endSession();
     setSaveState("saving");
     setConfirmDiscard(false);
     const result = await saveAppRide(ride);
     // How it felt, when answered beside Save ride: saved with it.
-    const felt = result.ok && answers.current ? await saveRideFeedback({ appStartedAt: started, ...answers.current, session }) : null;
+    const answers = surveyAnswers(feltNow.current);
+    const feedback = result.ok && answers ? await saveRideFeedback({ appStartedAt: started, ...answers, session }) : null;
     setSaveState(result.ok ? "saved" : "idle");
     if (result.ok) {
       void clearCheckpoint(started);
-      setNotice(felt && !felt.ok ? `${result.message} Couldn't save how it felt: ${felt.message}` : result.message);
+      // The result says it's saved; only what else there is to know is said beside it.
+      const more = result.message === "Ride saved." ? "" : result.message;
+      setNotice(feedback && !feedback.ok ? `${more} Couldn't save how it felt: ${feedback.message}`.trim() : more || null);
+      if (feedback && !feedback.ok) setFelt(EMPTY_SURVEY);
       setRampResult(isRampTest(workout) && !edited ? rampTestFtp(samples.current) : null);
       setTwentyResult(isTwentyMinuteTest(workout) && !edited ? twentyMinuteTestFtp(samples.current) : null);
       setSavedId(result.rideId ?? null);
-      // Not answered before saving: still asked after.
-      if (!felt) setSurvey({ appStartedAt: started, name: rideName, session });
+      setSavedSession(session);
+      // Asked once: saved without an answer, Today doesn't ask again. It can still be added from the result.
+      if (!answers && result.rideId) skipRide(result.rideId);
     } else setError(result.message);
   };
 
@@ -1427,6 +1436,8 @@ function RideOnThisDevice({
   const end = () => {
     if (ending.current) return;
     ending.current = true;
+    // On a phone the end is full screen too, also for a ride screen that was tucked away.
+    setPhoneHidden(false);
     pause();
     finished.current = true;
     setEnded(true);
@@ -1454,13 +1465,19 @@ function RideOnThisDevice({
     window.setTimeout(() => endPanel.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
 
-  // Saved or thrown away (in the overlay or here), the overlay's done: a saved ride brings Lactic
-  // forward for how it felt and the ride.
+  // Thrown away, the overlay's done. Saved, it says so and closes by itself (or on Done); Lactic
+  // only comes forward for See the ride.
   useEffect(() => {
-    if (!ended || !pip.pip || (saveState !== "saved" && saveState !== "discarded")) return;
-    pip.close();
-    if (saveState === "saved") window.focus();
+    if (ended && pip.pip && saveState === "discarded") pip.close();
   }, [ended, saveState, pip]);
+
+  /** See the ride was pressed on another screen: the overlay goes once Ride is up. */
+  const seeRide = useRef(false);
+  useEffect(() => {
+    if (away || !seeRide.current) return;
+    seeRide.current = false;
+    pip.back();
+  }, [away, pip]);
 
   const toggleOverlayOnStart = (on: boolean) => {
     setOverlayOnStart(on);
@@ -1554,6 +1571,7 @@ function RideOnThisDevice({
   const fieldValues = { ...showFields(fieldRefs, fieldInputs, metrics), ...pluginValues };
   const canStart = canStartRide(startRide, state.connected);
   const data: PlayerData = {
+    felt,
     keep: !ended || !canSave || elapsed < 60 ? null : saveState === "idle" ? "ask" : saveState,
     workout: routeActive ? { ...shown, name: route.name } : shown,
     // The chart: what was ridden at the intensity then, what's ahead at the intensity now.
@@ -1677,8 +1695,22 @@ function RideOnThisDevice({
     onPlayPause: () => (running ? pause() : start()),
     onExtend: extend,
     onEnd: end,
-    // Saved or thrown away, the overlay's done: Lactic comes forward with how it felt and the ride.
-    onSave: () => void save(),
+    onFelt: (difficulty, rpe) => {
+      if (!ended || saveState !== "idle") return;
+      if (difficulty !== null && !DIFFICULTIES.includes(difficulty)) return;
+      setFelt({ ...feltNow.current, difficulty, rpe: typeof rpe === "number" && rpe >= 1 && rpe <= 10 ? Math.round(rpe) : null });
+    },
+    onNote: (note) => setFelt({ ...feltNow.current, note }),
+    onSave: () => {
+      if (ended && saveState === "idle") void save();
+    },
+    onSeeRide: () => {
+      if (!away) return pip.back();
+      // The overlay keeps this screen, and the ride on it, until Ride is open again.
+      seeRide.current = true;
+      backToRide();
+    },
+    onDone: () => pip.close(),
     onDiscard: discard,
     onRouteAgain: () => routeOnward("again"),
     onRouteTurn: () => routeOnward("turn"),
@@ -1753,6 +1785,43 @@ function RideOnThisDevice({
   useEffect(() => {
     if (running) tick.current();
   }, [intensity, ftp, running, baseWorkout, factors]);
+
+  const endedName = routeActive ? route.name : free ? FREE_RIDE_NAME : workout.name;
+  /** Done with the ride that's over: Ride is ready for the next one. */
+  const newRide = () => {
+    reset();
+    window.scrollTo(0, 0);
+  };
+  /** The saved ride, where Save was: on the page, or full screen on a phone. */
+  const resultCard = (done: React.ReactNode) => (
+    <div className="space-y-4">
+      {(notice || !savedId) && <p className="text-[15px] text-muted">{notice ?? "Ride saved."}</p>}
+      {savedId && (
+        <RideResult
+          rideId={savedId}
+          felt={surveyAnswers(felt)}
+          session={savedSession}
+          onFelt={setFelt}
+          done={done}
+          actions={
+            !erg && (
+              <FavoriteButton
+                on={(() => {
+                  const key = ridden();
+                  return key !== null && favorites.has(key);
+                })()}
+                name={workout.name}
+                label={ridden() ? "Favorite" : "Save and favorite"}
+                onToggle={favoriteRidden}
+              />
+            )
+          }
+        />
+      )}
+      {rampResult && <RampTestResult test="ramp" result={{ watts: rampResult.watts, best: rampResult.bestMinute }} current={initialFtp ?? ftp} guess={ftpGuess} onSet={setFtp} />}
+      {twentyResult && <RampTestResult test="twentyMinute" result={twentyResult} current={initialFtp ?? ftp} guess={ftpGuess} onSet={setFtp} />}
+    </div>
+  );
 
   return (
     // The ride page is an instrument beside Zwift, so it's dark whatever the system setting.
@@ -1846,7 +1915,7 @@ function RideOnThisDevice({
           </div>
         )}
 
-        {routeOn && (elapsed > 0 || running) && !trial && (
+        {routeOn && (elapsed > 0 || running) && !ended && !trial && (
           <RouteCard
             live={routeShown ?? routeLive(route.name, routePlan, routeRide.current, routeUnits)}
             source={route.course}
@@ -1873,9 +1942,9 @@ function RideOnThisDevice({
           />
         )}
 
-        {ended && !trial && (
+        {ended && !trial && !(phoneLive && !phoneHidden) && (
           <div ref={endPanel} className="scroll-mt-4">
-            <Panel title="Ride ended" meta={<span className="num">{formatTime(elapsed)}</span>}>
+            <Panel title={saveState === "saved" ? endedName : "Ride ended"} meta={<span className="num">{formatTime(elapsed)}</span>}>
               <div className="space-y-4">
                 {canSave && elapsed >= 60 && (saveState === "idle" || saveState === "saving") ? (
                   <>
@@ -1886,49 +1955,37 @@ function RideOnThisDevice({
                         { label: "Stress", value: endTotals.tss === null ? null : String(endTotals.tss) },
                       ]}
                     />
-                    {startedAt.current && (
-                      <RideSurvey key={startedAt.current} ride={{ appStartedAt: startedAt.current }} name={routeActive ? route.name : free ? FREE_RIDE_NAME : workout.name} question="How did it feel?" onAnswers={onAnswers} />
-                    )}
+                    <p className="text-sm font-medium">How did it feel?</p>
+                    <SurveyFields value={felt} onChange={setFelt} disabled={saveState === "saving"} />
                     <KeepOrDiscard saving={saveState === "saving"} onSave={() => void save()} onDiscard={discard} stacked={isPhone()} />
                   </>
                 ) : (
-                <p className="text-[15px] text-muted">
-                  {notice
-                    ? notice
-                    : !canSave
-                      ? "Sign in to save rides."
-                      : elapsed < 60
-                        ? "Too short to save."
-                        : ""}
-                  {savedId && saveState === "saved" && (
-                    <>
-                      {" "}
-                      <Link href={`/rides/${savedId}`} className="text-ink underline decoration-rule underline-offset-2 hover:decoration-ink">
-                        See how it went
-                      </Link>
-                    </>
-                  )}
-                </p>
+                  <>
+                    {saveState === "saved" ? (
+                      resultCard(
+                        savedId && (
+                          <button type="button" className={button.smallPrimary} onClick={newRide}>
+                            Done
+                          </button>
+                        ),
+                      )
+                    ) : (
+                      <p className="text-[15px] text-muted">{notice ? notice : !canSave ? "Sign in to save rides." : elapsed < 60 ? "Too short to save." : ""}</p>
+                    )}
+                    {!savedId && (
+                      <button type="button" className={button.primary} onClick={newRide}>
+                        New ride
+                      </button>
+                    )}
+                  </>
                 )}
-                {rampResult && <RampTestResult test="ramp" result={{ watts: rampResult.watts, best: rampResult.bestMinute }} current={initialFtp ?? ftp} guess={ftpGuess} onSet={setFtp} />}
-                {twentyResult && <RampTestResult test="twentyMinute" result={twentyResult} current={initialFtp ?? ftp} guess={ftpGuess} onSet={setFtp} />}
-                {canSave && !erg && saveState === "saved" && (
-                  <FavoriteButton
-                    on={(() => {
-                      const key = ridden();
-                      return key !== null && favorites.has(key);
-                    })()}
-                    name={workout.name}
-                    label={ridden() ? "Favorite this workout" : "Save and favorite this workout"}
-                    onToggle={favoriteRidden}
-                  />
-                )}
-                {survey && <RideSurvey ride={{ appStartedAt: survey.appStartedAt }} name={survey.name} session={survey.session} />}
               </div>
             </Panel>
           </div>
         )}
 
+        {/* Over, the live numbers go: the end of the ride has its own. */}
+        {(!ended || trial) && (
         <div data-tour="ride-player" ref={playerBox}>
           {editingFields && elapsed === 0 ? (
             <FieldEditor
@@ -2018,10 +2075,11 @@ function RideOnThisDevice({
           />
           )}
         </div>
+        )}
 
         {elapsed === 0 && !running && !trial && !ended && !editingFields && <StartBar data={data} controls={controls} player={playerBox} />}
 
-        {!open && !trial && (
+        {!open && !trial && !ended && (
           <div data-tour="ride-editor">
             <WorkoutEditor
               key={loads}
@@ -2163,6 +2221,10 @@ function RideOnThisDevice({
             data={data}
             controls={controls}
             onHide={() => setPhoneHidden(true)}
+            onDone={newRide}
+            result={
+              saveState === "saved" ? resultCard(null) : undefined
+            }
             routeMap={
               routeOn && route.course.lat?.length ? (
                 <Suspense fallback={null}>
