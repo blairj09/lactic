@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { button, Result } from "@/components/ui";
 import { Section } from "@/app/settings/settings-form";
-import { isDesktop, isPhone, openExternal } from "~/platform/native";
+import { isDesktop, isPhone, openExternal, phoneWord } from "~/platform/native";
 import {
   connectStrava,
   disconnectStrava,
@@ -133,7 +133,7 @@ export function StravaPanel() {
     <div className="space-y-4 text-sm">
       <p>
         Connected{connection.athleteName ? ` as ${connection.athleteName}` : ""}.
-        {viaComputer && <span className="text-muted"> Your computer posts this iPhone&apos;s rides once they sync.</span>}
+        {viaComputer && <span className="text-muted"> Your computer posts this {phoneWord()}&apos;s rides once they sync.</span>}
       </p>
       {connection.needsReconnect && (
         <div role="alert" className="space-y-2 rounded-lg border border-line bg-raised p-3">

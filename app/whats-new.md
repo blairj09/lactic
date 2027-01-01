@@ -6,7 +6,8 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
-- Tidier screens: today's workout takes the full width with Something else beside Start ride, Ride shows its controls and what's next in two neat rows, Plan opens on your weeks with the forecast after them, and cards across Progress, Health and Plan setup line up without empty gaps.
+- On Android 17, Lactic asks for the Nearby devices permission so the phone can sync with your computer. Android 17 blocks syncing without it.
+- Health Connect's "Read privacy policy" says everything Lactic reads and adds, and opens the full policy.
 - Numbers in the ride overlay and on the Ride page keep their width, so nothing shifts when power goes from 2 to 3 to 4 digits.
 - A ride keeps going when you open another screen in Lactic. On the computer the overlay opens by itself so the ride stays in view, and the Ride tab takes you back to it.
 - The update notice shows on every page, including Ride and your saved rides. During a ride it waits until you've saved, and the sensor bar offers the update instead.
@@ -70,6 +71,7 @@ Write for riders: what they can now do or what works better, one short line each
 - Apply and Dismiss on Lactic's cards in an AI app now work only from the card itself. For a card from before this update, use Lactic instead.
 - If your saved keys can't be read, saving a new one no longer erases the old ones.
 - Max heart rate in Settings → Profile fits in a small window.
+- Tidier screens: today's workout takes the full width with Something else beside Start ride, Ride shows its controls and what's next in two neat rows, Plan opens on your weeks with the forecast after them, and cards across Progress, Health and Plan setup line up without empty gaps.
 
 ## 0.3.12
 

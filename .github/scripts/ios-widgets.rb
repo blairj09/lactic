@@ -43,7 +43,10 @@ target = lambda do |name, type:, platform:, os:, id:, info: {}, settings: {}, de
     "type" => type,
     "platform" => platform,
     "deploymentTarget" => os,
-    "sources" => [{ "path" => name }],
+    "sources" => [
+      { "path" => name, "excludes" => ["PrivacyInfo.xcprivacy"] },
+      { "path" => "#{name}/PrivacyInfo.xcprivacy", "buildPhase" => "resources" },
+    ],
     "info" => {
       "path" => "#{name}/Info.plist",
       "properties" => {
@@ -97,10 +100,10 @@ targets["LacticWatch"] = target.call("LacticWatch",
   info: {
     "WKApplication" => true,
     "WKCompanionAppBundleIdentifier" => bundle_id,
-    # A ride with the Watch's heart rate (Ride.swift), a lift (Lift.swift) and a Hyrox session (Hyrox.swift) run as workouts, which keep them going wrist down.
+    # A ride with the Watch's heart rate (Ride.swift) and a lift (Lift.swift) run as workouts, which keep them going wrist down.
     "WKBackgroundModes" => ["workout-processing"],
-    "NSHealthShareUsageDescription" => "Lactic reads your heart rate during a ride and sends it to the ride on your iPhone or computer, and during a lift or Hyrox session.",
-    "NSHealthUpdateUsageDescription" => "Lactic runs a workout on your Watch during a ride, lift or Hyrox session to measure your heart rate. Lifts and Hyrox sessions are saved to Health with your effort; Lactic on your iPhone saves rides.",
+    "NSHealthShareUsageDescription" => "Lactic reads your heart rate during a ride and sends it to the ride on your iPhone or computer, and during a lift.",
+    "NSHealthUpdateUsageDescription" => "Lactic runs a workout on your Watch during a ride or lift to measure your heart rate. Lifts are saved to Health with your effort; Lactic on your iPhone saves rides.",
   },
   entitlements: { "com.apple.developer.healthkit" => true, "com.apple.developer.healthkit.access" => [] },
   settings: {
@@ -115,6 +118,7 @@ targets["LacticWatch"] = target.call("LacticWatch",
     { "sdk" => "HealthKit.framework" },
   ])
 
+(app["sources"] ||= []) << { "path" => "PrivacyInfo.xcprivacy", "buildPhase" => "resources" }
 (app["dependencies"] ||= []) << { "target" => "LacticWidgets", "embed" => true, "codeSign" => true }
 app["dependencies"] << { "target" => "LacticWatch", "embed" => true, "codeSign" => true }
 
