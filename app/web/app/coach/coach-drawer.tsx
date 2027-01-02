@@ -134,7 +134,7 @@ export default function CoachDrawer() {
         if (hidden || (!open && shortcutHeld())) return;
         e.preventDefault();
         setOpen((o) => !o);
-      } else if (e.key === "Escape" && open) {
+      } else if (e.key === "Escape" && open && !e.defaultPrevented) {
         setOpen(false);
       }
     };

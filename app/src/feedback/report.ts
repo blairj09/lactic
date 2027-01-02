@@ -95,6 +95,19 @@ export function githubIssueUrl(issue: Issue): { url: string; trimmed: boolean } 
   return { url: make(body), trimmed: true };
 }
 
+/** Why a rider reports a Coach reply. */
+export const REPLY_REASONS = ["Offensive", "Unsafe advice", "Wrong about my training", "Something else"] as const;
+export type ReplyReason = (typeof REPLY_REASONS)[number];
+
+/** A reported Coach reply as a feedback message. The issue is public and a reply can quote the rider's
+ *  health numbers, so the reply goes in only when they ticked it. */
+export function replyReport({ reason, note, reply }: { reason: ReplyReason; note: string; reply: string | null }): string {
+  const parts = [`Coach reply reported: ${reason}`];
+  if (note.trim()) parts.push(note.trim());
+  if (reply?.trim()) parts.push(`The reply:\n\n${reply.trim().split(/\r?\n/).map((line) => `> ${line}`.trimEnd()).join("\n")}`);
+  return parts.join("\n\n").slice(0, MAX_MESSAGE);
+}
+
 /** What the relay receives. It builds the same issue on its side, so it never trusts a title or labels. */
 export function relayPayload(input: FeedbackInput) {
   return {

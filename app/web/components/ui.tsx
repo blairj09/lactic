@@ -40,7 +40,7 @@ export function Panel({
       {(title || meta) && (
         <div className={cx("mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1", !pad && "px-4 pt-4 sm:px-5 sm:pt-5")}>
           {title && <h2 className="text-base font-medium">{title}</h2>}
-          {meta && <div className="ml-auto text-sm text-muted">{meta}</div>}
+          {meta && <div className={cx("text-sm text-muted", !title && "ml-auto")}>{meta}</div>}
         </div>
       )}
       {children}
@@ -53,7 +53,7 @@ export function SectionTitle({ children, meta }: Children & { meta?: React.React
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <h2 className="text-base font-medium">{children}</h2>
-      {meta && <div className="ml-auto text-sm text-muted">{meta}</div>}
+      {meta && <div className="text-sm text-muted">{meta}</div>}
     </div>
   );
 }
@@ -193,6 +193,7 @@ export function Segmented<T extends string | number>({
   disabled,
   fill,
   wrap,
+  className,
 }: {
   options: { value: T; label: React.ReactNode }[];
   value: T | null;
@@ -202,12 +203,14 @@ export function Segmented<T extends string | number>({
   fill?: boolean;
   /** Two columns on a phone; "always" keeps two columns at every width (a narrow column). */
   wrap?: boolean | "always";
+  className?: string;
 }) {
   return (
     <div role="radiogroup" aria-label={label} className={cx(
         "grid w-full auto-cols-fr gap-0.5 rounded-md bg-raised p-0.5",
         wrap === "always" ? "grid-cols-2" : wrap ? "grid-cols-2 sm:grid-flow-col sm:grid-cols-none" : "grid-flow-col",
         !fill && wrap !== "always" && "sm:inline-grid sm:w-auto",
+        className,
       )}>
       {options.map((o) => (
         <button

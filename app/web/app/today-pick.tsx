@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { createContext, use, useState, useTransition, type ReactNode } from "react";
 import Select from "@/components/select";
 import WorkoutProfile from "@/components/workout-profile";
 import { Panel, Pill, Result, button, input } from "@/components/ui";
@@ -19,10 +19,14 @@ const ELSEWHERE = [
   { value: "free", label: "Free ride" },
 ] as const;
 
+/** The "Something else" menu, for the plan's card while it has no other option beside it. */
+const Menu = createContext<ReactNode>(null);
+export const SomethingElse = () => use(Menu);
+
 /**
- * Beside today's plan on Today: the suggested option (the brief's pick, else the engine's) ready to
+ * Beside today's plan on Today (`children`): the suggested option (the brief's pick, else the engine's) ready to
  * ride, and "Something else…" for the other options, the library, your own workouts or a free ride.
- * On a day the plan already fits, it's just the menu. Every option and number comes from the engine.
+ * On a day the plan already fits, the plan's card takes the row and holds the menu (SomethingElse). Every option and number comes from the engine.
  */
 export default function TodayPick({
   today,
@@ -32,6 +36,7 @@ export default function TodayPick({
   ftp,
   exertion,
   eased,
+  children,
 }: {
   today: TodayChoice;
   /** The coach's pick in today's brief, when there is one. */
@@ -44,6 +49,8 @@ export default function TodayPick({
   exertion: Partial<Record<OptionId, ExertionToday | null>>;
   /** The plan eased today on purpose, so the exertion line doesn't call it "under target". */
   eased: boolean;
+  /** Today's plan. */
+  children: ReactNode;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -69,7 +76,7 @@ export default function TodayPick({
     <Select
       value=""
       aria-label="Ride something else"
-      className={`${input} w-full min-w-0 flex-1 sm:w-auto`}
+      className={`${input} min-w-0 flex-1 sm:max-w-72`}
       disabled={pending}
       onChange={(v) => {
         if (ELSEWHERE.some((e) => e.value === v)) router.push(`/ride?day=${day}&source=${v}`);
@@ -77,7 +84,7 @@ export default function TodayPick({
       }}
     >
       <option value="" disabled>
-        {shown ? "Something else…" : "Shorter, easier, library, my workouts…"}
+        Something else…
       </option>
       {others.length > 0 && (
         <optgroup label="Today's options">
@@ -100,17 +107,18 @@ export default function TodayPick({
 
   if (!shown) {
     return (
-      <Panel title="Something else?" className="self-start">
-        <p className="-mt-3 mb-4 text-sm text-muted">{today.plain === "rest" ? "Nothing planned today. Pick any ride you like." : "The plan fits today. Ride a different one if you'd like."}</p>
-        <div className="flex">{menu}</div>
+      <Menu value={menu}>
+        {children}
         {error && <Result ok={false}>{error}</Result>}
-      </Panel>
+      </Menu>
     );
   }
 
   const isSuggestion = shown.id === suggested;
   const landing = exertion[shown.id] ?? null;
   return (
+    <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
+    {children}
     <Panel
       title={
         <span className="flex flex-col gap-1">
@@ -140,5 +148,6 @@ export default function TodayPick({
         {error && <Result ok={false}>{error}</Result>}
       </div>
     </Panel>
+    </div>
   );
 }

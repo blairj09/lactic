@@ -45,6 +45,8 @@ export default function PowerProfile({
   return (
     <div className="space-y-4">
       {profile.type && <p className="text-[15px]">{TYPE_MEANING[profile.type]}</p>}
+      <div className="grid items-center gap-x-10 gap-y-4 lg:grid-cols-2">
+      <div className="space-y-4">
       <PowerRadar points={profile.points} compare={compare?.points} />
       {compare && (
         <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm text-muted">
@@ -56,6 +58,7 @@ export default function PowerProfile({
           </span>
         </div>
       )}
+      </div>
       <table className="num w-full text-right text-sm">
         <thead className="text-muted">
           <tr>
@@ -83,6 +86,7 @@ export default function PowerProfile({
           })}
         </tbody>
       </table>
+      </div>
       <p className="text-sm text-muted">
         Rated on Allen and Coggan&apos;s {sex === "female" ? "women's" : "men's"} table, {PROFILE_CATEGORIES[0].toLowerCase()} at the center to{" "}
         {PROFILE_CATEGORIES.at(-1)!.toLowerCase()} at the edge. Threshold is 95% of your best 20 minutes. W/kg uses {formatWeight(weightKg, readUnits())}.
