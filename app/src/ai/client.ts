@@ -7,6 +7,7 @@
 import { StreamReader } from "@shared/coach/stream";
 import { coachSetup, SECRET_AI, type CoachSetup, type ModelChoice } from "./settings";
 import { knownPrice, preset, type ProviderKind } from "./providers";
+import { requireSharing } from "./sharing";
 import { sampling } from "./sampling";
 
 export { sampling };
@@ -172,6 +173,8 @@ export function complete({
     const choice: ModelChoice = model ? { ...(setup.chat ?? {}), model } : (setup.chat ?? { model: "" });
     if (!choice.model) throw new Error("No model chosen. Pick one in Settings → Coach.");
     const t = target(setup);
+    // "Test this model" sends a made-up question, none of the rider's training.
+    if (job !== "test") await requireSharing(setup);
     await checkBudget(setup, t);
     const stream = Boolean(onText);
     const body: Record<string, unknown> = { model: choice.model, messages, stream, ...sampling(t.provider, choice.model, maxTokens) };
@@ -239,6 +242,7 @@ export async function openRouterLook(apiKey: string, model: string, system: stri
   const choice = setup.vision ?? setup.chat;
   if (!choice) throw new Error("No model chosen");
   const t = target(setup);
+  await requireSharing(setup);
   await checkBudget(setup, t);
   const payload = JSON.stringify({ model: choice.model, messages: [{ role: "system", content: system }, { role: "user", content: parts }], temperature: 0.1, max_tokens: maxTokens });
   const response = await fetch(t.url, { method: "POST", headers: t.headers, body: payload, signal: AbortSignal.timeout(120_000) });

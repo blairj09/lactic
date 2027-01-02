@@ -7,6 +7,7 @@
 import { stravaTitle } from "@/lib/strava/describe";
 import { cleanTitle, DEFAULT_STYLE, isTitleStyle, MAX_PROMPT, titleMessages, type TitledRide, type TitleStyle } from "@/lib/strava/coach-title";
 import { builtinReady, coachSetup, SECRET_AI } from "~/ai/settings";
+import { sharing } from "~/ai/sharing";
 import { complete, type ReplyInfo } from "~/ai/client";
 import { secretStatus } from "~/platform/secrets";
 import { getSetting, setSetting } from "~/settings/store";
@@ -47,7 +48,7 @@ export async function saveCoachNames(next: CoachNames) {
 export async function coachCanName(): Promise<boolean> {
   const setup = await coachSetup();
   const keySaved = setup.mode === "builtin" && setup.provider?.hasKey ? Boolean(await secretStatus(SECRET_AI).catch(() => null)) : false;
-  return builtinReady(setup, keySaved);
+  return builtinReady(setup, keySaved) && (await sharing(setup)) === "allowed";
 }
 
 /** Asks the coach for a title. Throws on any trouble; `nameRide` turns that into the usual name. */

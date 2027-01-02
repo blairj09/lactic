@@ -3,9 +3,8 @@
 # entitlements, icon, widgets and Watch app. Run from app/.
 #
 # LACTIC_CHANNEL=modular makes the Lactic Modular testing app instead (fit.lactic.modular, purple
-# icon): its own App Group (group.fit.lactic.modular), iCloud container (iCloud.fit.lactic.modular)
-# and Bonjour service, so it never shares data or a computer with the real app. `tauri ios build`
-# then needs the same --config (see ios.yml).
+# icon): its own App Group (group.fit.lactic.modular) and Bonjour service, so it never
+# shares data or a computer with the real app. `tauri ios build` then needs the same --config (see ios.yml).
 set -euo pipefail
 command -v xcodegen >/dev/null || brew install xcodegen
 config=()
