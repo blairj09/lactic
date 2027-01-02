@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { button } from "@/components/ui";
-import { isDesktop, openExternal, os } from "~/platform/native";
+import { isDesktop, openExternal, isPhone } from "~/platform/native";
+import { PRIVACY_URL } from "~/platform/links";
 import { checkForUpdate, installUpdate, releaseUrl, updatesSupported, useUpdates } from "./updates";
 
 /** Lactic's Ko-fi page: one-off or monthly tips, no account needed to give. */
@@ -59,8 +60,14 @@ export function AboutSetting() {
           The science behind Lactic
         </button>
       </p>
-      {/* Google Play doesn't let apps link to tips outside its own billing. */}
-      {os() !== "android" && <p className="text-muted">
+      <p className="text-muted">
+        Your data stays on your devices.{" "}
+        <button type="button" className="text-ink underline underline-offset-4" onClick={() => void openExternal(PRIVACY_URL)}>
+          Privacy policy
+        </button>
+      </p>
+      {/* The App Store and Google Play don't let apps link to tips outside their own billing. */}
+      {!isPhone() && <p className="text-muted">
         Enjoying it? Chip in to keep it going.{" "}
         <button type="button" className="text-ink underline underline-offset-4" onClick={() => void openExternal(SUPPORT_URL)}>
           Support Lactic

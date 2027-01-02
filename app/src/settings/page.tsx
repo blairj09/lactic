@@ -35,7 +35,7 @@ import { SupplementSetting } from "~/setup/sports";
 import { ExperimentsSetting } from "./experiments";
 import { features } from "@/lib/features";
 import { SettingsShell, type SettingBlock } from "./shell";
-import { isDesktop, isPhone, os, phoneHealthName, phoneWord } from "~/platform/native";
+import { isDesktop, isPhone, phoneHealthName, phoneWord } from "~/platform/native";
 import { ComputerLink, IntervalAlertSetting, NoticeSettingsRows, PairPhone, PhoneHealth } from "~/phone/settings";
 import { phoneStatus } from "~/phone/plugin";
 import { ftpSourceLine } from "@/lib/engine/provenance";
@@ -220,7 +220,7 @@ export default async function SettingsPage() {
       ),
     },
     { key: "strava", section: "connections", text: "Strava post upload rides coach names titles experimental", node: <StravaSection /> },
-    os() !== "android" && { key: "garmin", section: "connections", text: "Garmin Connect upload rides device Training Effect", node: <GarminSection /> },
+    !isPhone() && { key: "garmin", section: "connections", text: "Garmin Connect upload rides device Training Effect", node: <GarminSection /> },
     {
       key: "fit-export",
       section: "connections",
