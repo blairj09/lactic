@@ -9,8 +9,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { button, Result, Segmented } from "@/components/ui";
 import { checkApp } from "~/support/tools";
 import { MAX_EVENTS, recentEvents } from "~/support/log";
-import { appInfo, openExternal } from "~/platform/native";
-import { buildIssue, checkFile, diagnosticsText, githubBody, githubIssueUrl, KINDS, MAX_MESSAGE, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOTS, RELAY_URL, relayPayload, systemLine, type FeedbackKind, type Screenshot, type SystemInfo } from "./report";
+import { openExternal } from "~/platform/native";
+import { buildIssue, checkFile, diagnosticsText, githubBody, githubIssueUrl, KINDS, MAX_MESSAGE, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOTS, systemLine, type FeedbackKind, type Screenshot, type SystemInfo } from "./report";
+import { sendFeedback, systemInfo } from "./send";
 
 import { Annotate, drawMarks, type Mark } from "./annotate";
 import { captureScreen, FEEDBACK_UI } from "./capture";
@@ -166,9 +167,7 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     text.current?.focus();
-    void appInfo()
-      .then((i) => setSystem({ version: i.version, os: i.os, arch: i.arch, osVersion: i.osVersion }))
-      .catch(() => setSystem({ version: "unknown", os: "unknown", arch: "" }));
+    void systemInfo().then(setSystem);
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
@@ -190,10 +189,7 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
     setSending(true);
     setSent(null);
     try {
-      const res = await fetch(RELAY_URL, { method: "POST", headers: { "content-type": "application/json", "x-lactic-client": system!.version }, body: JSON.stringify(relayPayload(input())) });
-      const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string; duplicate?: boolean };
-      if (!res.ok) throw new Error(body.error ?? `The feedback service answered ${res.status}.`);
-      setSent({ ok: true, url: body.url ?? null, duplicate: Boolean(body.duplicate) });
+      setSent({ ok: true, ...(await sendFeedback(input())) });
     } catch (e) {
       setSent({ ok: false, message: e instanceof Error ? e.message : String(e) });
     } finally {

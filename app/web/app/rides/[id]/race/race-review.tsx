@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AutoTextarea } from "@/components/auto-textarea";
 import { button, input, Panel, Pill, Result, Segmented, Stat, StatStrip } from "@/components/ui";
 import { Prose } from "@/app/coach/prose";
+import { ReportReply } from "~/feedback/report-reply";
 import { ordinal, raceAdvice, stretches, type Advice } from "@/lib/engine/race/advice";
 import type { RaceReport } from "@/lib/engine/race/report";
 import { formatClock } from "@/lib/engine/race/results";
@@ -394,7 +395,10 @@ export function Debrief({
           {pending ? (
             <p className="text-sm text-muted">Reading the race…</p>
           ) : debrief ? (
-            <Prose text={debrief.text} />
+            <div className="space-y-3">
+              <Prose text={debrief.text} />
+              <ReportReply reply={debrief.text} />
+            </div>
           ) : (
             <p className="text-sm text-muted">
               {coachOn ? "The coach reads this report and your notes, then writes what happened, where the time went and three things to work on for next race." : "Set up the built-in coach in Settings → Coach to get a written debrief. Everything else on this page works without it."}
