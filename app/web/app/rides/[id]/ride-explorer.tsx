@@ -82,7 +82,7 @@ export default function RideExplorer({
 
       {between}
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-3">
         <Panel
           title="Power curve"
           meta={

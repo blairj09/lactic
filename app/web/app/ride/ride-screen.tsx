@@ -58,7 +58,7 @@ import RideResult from "../ride-result";
 import { EMPTY_SURVEY, SurveyFields, skipRide, surveyAnswers, type SurveyDraft } from "../ride-survey";
 import { saveRideFeedback } from "../ride-feedback";
 import { StartBar } from "./start-bar";
-import { OVERLAY_SIZES, PlayerView, formatTime, pausedMidRide, type AdaptNotice, type PlayerControls, type PlayerData } from "./player";
+import { OVERLAY_SIZES, PlayerView, formatTime, isDocked, pausedMidRide, type AdaptNotice, type PlayerControls, type PlayerData } from "./player";
 import RideNow, { DEFAULT_LIBRARY, librarySession, type LibraryChoice, type RideSource, type SuggestedRide, type TodayPick, type Trainer } from "./ride-now";
 import SensorPanel from "./sensor-panel";
 import DemoGear, { countDemoRide, noteDemoRide } from "~/demo/gear";
@@ -2107,7 +2107,7 @@ function RideOnThisDevice({
         <div data-tour="ride-setup">
           <Panel
             // Collapsed, the title row's bottom margin stands in for the padding.
-            className={setupOpen ? undefined : "pb-1"}
+            className={setupOpen ? undefined : "pb-1 sm:pb-1"}
             title={
               <button type="button" onClick={() => setSetupOpen((o) => !o)} aria-expanded={setupOpen} className="flex items-center gap-2 hover:text-muted">
                 <span aria-hidden className={`inline-block text-xs transition-transform ${setupOpen ? "rotate-90" : ""}`}>
@@ -2234,6 +2234,8 @@ function RideOnThisDevice({
             }
           />
         )}
+        {/* Room at the end of the page for the phone's docked ride controls. */}
+        {isDocked(data) && <div aria-hidden="true" className="h-48 md:hidden" />}
         {pip.pip && (
           <OverlayPortal
             pip={pip.pip}

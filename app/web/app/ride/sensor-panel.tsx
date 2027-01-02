@@ -128,7 +128,7 @@ export default function SensorPanel({
     return (
       <>
       {note}
-      <section aria-label="Sensors" className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg bg-surface px-5 py-3 text-sm">
+      <section aria-label="Sensors" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-surface px-4 py-3 sm:gap-x-5 sm:px-5 text-sm">
         {SENSORS.map(({ kind, label }) => {
           if (kind === "heartRate" && fromWatch)
             return (
