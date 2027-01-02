@@ -38,7 +38,7 @@ export const SETTINGS_GUIDE: Record<SectionId, string> = {
   plugins: "Plugins (Added and Browse; see Plugins)",
   data: "Your data (one file on the computer: Export everything… as a zip of FIT files, a rides CSV and JSON tables; Back up… and Restore from a backup… to move to a new computer, where keys and gear pairing need setting up again; delete everything; App history: every change to the plan, settings, workouts and plugins and who made it, with undo)",
   experimental: `Experimental (off until the rider turns them on: ${EXPERIMENTS.map((e) => `${e.title}: ${e.line}`).join(" ")})`,
-  help: "Help and about (Getting started: take the tour again; Feedback: report a problem or idea, with an app check attached or saved to a file; version and updates, and the privacy policy)",
+  help: "Help and about (Getting started: take the tour again; Feedback: report a problem or idea, with an app check attached or saved to a file; a Coach reply has its own Report button in the chat, which leaves the reply out unless the rider ticks it; version and updates, and the privacy policy)",
 };
 
 const SCREENS = `- Screens, in Lactic's standard order (the rider may have moved or hidden tabs, rearranged Today's cards or changed their ride fields: call get_layout before telling them where something is or when they ask about their layout): ${TAB_IDS.map((t) => TAB_GUIDE[t]).join(", ")}. Lactic plans riding; it doesn't plan runs or other sports. Strength, core and flexibility show only when switched on. The coach opens with ⌘K anywhere.`;

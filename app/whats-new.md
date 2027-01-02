@@ -9,6 +9,7 @@ Write for riders: what they can now do or what works better, one short line each
 - An iPhone syncs with your computer directly, and no longer through iCloud. Away from home it keeps working and catches up when the two are near each other again.
 - On iPhone, Lactic runs its own plugins. Plugins you add from GitHub or a file run on your computer.
 - On your phone, Lactic asks before Coach shares your training with the AI service you picked, and says what it sends. Say no and Coach stays off on that phone; change it any time in Settings → Coach.
+- Every Coach reply has a Report button, for anything offensive, unsafe or wrong. Your report leaves the reply out unless you tick it.
 - Settings → Help and about links to the privacy policy. On iPhone, Garmin Connect is set up on your computer only, which keeps uploading your phone's rides too.
 - Fewer detours: Ride now on today's workout in the Plan calendar, Last ride on Today opens that ride, Time available changes right on Plan, a search in Plan's workouts is still there when you come back, and leaving Draw a route returns you to your virtual route.
 - Set things up where you notice them. A missing FTP, weight, intervals.icu connection or trainer feel now opens a small dialog on the page you're on instead of sending you to Settings, and each Finish setting up step opens over Today.

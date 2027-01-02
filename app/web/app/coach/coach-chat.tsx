@@ -7,6 +7,7 @@ import { markReplaced, type Proposal } from "@/lib/coach/changes";
 import { customKey } from "@/lib/engine/workout-library";
 import type { StoredMessage } from "@/lib/coach/store";
 import { applyAllProposals, applyProposal, dismissAllProposals, dismissProposal, markDraftAdded } from "./actions";
+import { ReportReply } from "~/feedback/report-reply";
 import { isPhone } from "~/platform/native";
 import { PluginDraftCard, pluginDraft } from "~/plugins/draft-card";
 import { ProposalBulkBar, ProposalCard } from "./proposal-card";
@@ -286,6 +287,7 @@ export default function CoachChat({
                 }}
               />
               <FeedbackCard meta={m.meta} />
+              {m.content.trim() && <ReportReply reply={m.content} />}
             </div>
           ),
         )}
