@@ -21,6 +21,7 @@ Lactic is in beta. It needs a smart trainer for structured workouts.
 - [Try a ride in your browser](https://lactic.fit/#ride): the live app with sample data; connect a trainer in Chrome or Edge (or ride a simulated one) and ride any workout, with no download
 - [The science behind Lactic](https://lactic.fit/science): the models, numbers and research behind plans, recovery and race reports
 - [Privacy](https://lactic.fit/privacy): how Lactic handles data
+- [Help](https://lactic.fit/support): contact and common questions
 
 ## Get it
 
