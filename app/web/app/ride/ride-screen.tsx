@@ -72,7 +72,7 @@ import { pluginFieldOptions, usePluginFields, usePlugins } from "~/plugins/ride-
 import { RidingOnComputer, useComputerRide, type AwayRide } from "~/phone/remote";
 import { useKeepAwake } from "~/platform/keep-awake";
 import { APP_START_EVENT, useTrainingApp } from "~/ride/app-start";
-import { isDesktop, isPhone } from "~/platform/native";
+import { isDesktop, isPhone, phoneWord } from "~/platform/native";
 import { useWatchHeart } from "~/ride/watch-heart";
 import { HEART_SOURCE_PREF, readHeartSource } from "@/lib/ble/heart-source";
 import { isDemo } from "~/demo/flag";
@@ -2156,7 +2156,7 @@ function RideOnThisDevice({
                     ) : (
                       <p className="text-sm text-muted">
                         {isPhone()
-                          ? "On iPhone the ride screen is the overlay: iOS doesn't let apps float a window over other apps. Ride Zwift on your computer and keep this screen in view."
+                          ? `On ${phoneWord()} the ride screen is the overlay: apps can't float a window over other apps here. Ride Zwift on your computer and keep this screen in view.`
                           : isDemo
                           ? "In the app, a small window with the interval, targets and what's next stays on top of whatever else you have open: Zwift, a video, a browser."
                           : "The overlay needs Chrome 116 or later on a desktop."}

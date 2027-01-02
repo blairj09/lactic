@@ -6,6 +6,7 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- Lactic runs on iPad, upright or sideways. The ride screen fills it with numbers you can read from the bike.
 - An iPhone syncs with your computer directly, and no longer through iCloud. Away from home it keeps working and catches up when the two are near each other again.
 - On iPhone, Lactic runs its own plugins. Plugins you add from GitHub or a file run on your computer.
 - On your phone, Lactic asks before Coach shares your training with the AI service you picked, and says what it sends. Say no and Coach stays off on that phone; change it any time in Settings → Coach.

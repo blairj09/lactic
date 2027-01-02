@@ -116,7 +116,11 @@ export default function RideChart({
       </dl>
       <div className="num flex min-h-5 flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
         {at === null ? (
-          <span>{zoom ? `${clock(zoom[0])} to ${clock(zoom[1])}. Double-click for the whole ${noun}.` : "Hover to read the chart; drag across it to zoom in."}</span>
+          <span>
+            {zoom && `${clock(zoom[0])} to ${clock(zoom[1])}. `}
+            <span className="pointer-coarse:hidden">{zoom ? `Double-click for the whole ${noun}.` : "Hover to read the chart; drag across it to zoom in."}</span>
+            <span className="hidden pointer-coarse:inline">{zoom ? `Double tap for the whole ${noun}.` : "Drag across the chart to zoom in."}</span>
+          </span>
         ) : (
           <>
             <span className="text-ink">{clock(at * stream.step)}</span>

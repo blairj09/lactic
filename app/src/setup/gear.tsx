@@ -25,7 +25,7 @@ import {
   simEnabled,
   type Seen,
 } from "~/bluetooth/web-bluetooth";
-import { isPhone } from "~/platform/native";
+import { isPhone, phoneWord } from "~/platform/native";
 
 const SLOTS: {
   key: DeviceKey;
@@ -152,7 +152,7 @@ export function GearSetup({
         <Notice>
           Lactic can&apos;t reach Bluetooth (
           {(status.reason ?? "it's off").replace(/\.$/, "")}). Turn Bluetooth on
-          in your {isPhone() ? "iPhone" : "computer"}'s settings, then come
+          in your {isPhone() ? phoneWord() : "computer"}'s settings, then come
           back.
         </Notice>
       )}

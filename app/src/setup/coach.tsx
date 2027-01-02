@@ -10,7 +10,7 @@ import { formatMonthly, monthlyEstimate } from "~/ai/cost";
 import { knownPrice, PROVIDERS, preset, type ProviderKind } from "~/ai/providers";
 import { coachSetup, saveCoachSetup, SECRET_AI, webSearchSupported, type CoachMode, type CoachSetup, type ModelChoice } from "~/ai/settings";
 import { listModels, testModel, type ModelInfo } from "~/ai/test";
-import { invoke, isDesktop, isPhone, openExternal, phoneWord } from "~/platform/native";
+import { invoke, isDesktop, isPhone, openExternal, phoneWord, thisDevice } from "~/platform/native";
 import { deleteSecret, rebindSecret, saveSecret, secretStatus } from "~/platform/secrets";
 import { cancelOpenRouterSignIn, canSignIn, signInWithOpenRouter } from "~/ai/openrouter-signin";
 
@@ -177,7 +177,7 @@ function BuiltinSetup({ setup, update }: { setup: CoachSetup; update: (s: CoachS
           ))}
         </Select>
       </Group>
-      {isPhone() && info?.local && <Notice>{info.label.replace(/ \(.*\)/, "")} runs on your computer, so this coach chats there. Pick a provider above to chat on this iPhone too.</Notice>}
+      {isPhone() && info?.local && <Notice>{info.label.replace(/ \(.*\)/, "")} runs on your computer, so this coach chats there. Pick a provider above to chat on this {phoneWord()} too.</Notice>}
 
       <SharingSetting />
 
@@ -223,7 +223,7 @@ function BuiltinSetup({ setup, update }: { setup: CoachSetup; update: (s: CoachS
           label="API key"
           hint={
             <>
-              Kept in {isPhone() ? "this iPhone" : "your computer"}&apos;s keychain.{" "}
+              Kept in {isPhone() ? thisDevice() : "your computer"}&apos;s keychain.{" "}
               {info.keyUrl && (
                 <button type="button" className="text-ink underline underline-offset-4" onClick={() => void openExternal(info.keyUrl!)}>
                   {keyLinkText(info.label)}

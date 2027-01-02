@@ -119,7 +119,7 @@ async function saveGrant(pluginId: string, g: Grant) {
 async function savePackage(pkg: PluginPackage, origin: string | null) {
   if (origin === CATALOG_ORIGIN && !(await isCatalogPackage(pkg.sha256))) throw new Error("That isn't one of Lactic's plugins.");
   // The phone adds and updates only Lactic's own plugins; others come from the paired computer by sync.
-  if (isPhone() && origin !== CATALOG_ORIGIN) throw new Error("On iPhone, add plugins from GitHub or a file on your computer.");
+  if (isPhone() && origin !== CATALOG_ORIGIN) throw new Error("On this device, add Lactic's own plugins. Add plugins from GitHub or a file on your computer.");
   // A plugin with this id that the iPhone leaves out (listPlugins) is the computer's: saving would replace it there too.
   if (os() === "ios" && !(await getPlugin(pkg.manifest.id)) && (await sql().select(`SELECT 1 FROM plugins WHERE plugin_id = ?`, [pkg.manifest.id])).length)
     throw new Error(`Your computer has a different version of ${pkg.manifest.name}. Remove it there first, then add it here.`);
