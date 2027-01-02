@@ -141,7 +141,7 @@ export function PhoneRide({
   }, []);
   const props = { data, controls, pages, at, page, onHide, notice, sub, swipe, onDot: setIndex, routeMap, result, onDone };
   return (
-    <div role="dialog" aria-label="Ride" className="fixed inset-0 z-50 flex select-none flex-col overflow-hidden overscroll-none bg-ground text-ink">
+    <div role="dialog" aria-label="Ride" className="fixed inset-0 z-50 m-0! flex select-none flex-col overflow-hidden overscroll-none bg-ground text-ink">
       {landscape ? <Landscape {...props} /> : <Portrait {...props} />}
     </div>
   );

@@ -2,7 +2,7 @@
 
 > Lactic is a free, open-source (MIT) cycling training app for Mac, Windows and Linux, with an iPhone app in beta. It builds a structured training plan around your goal and your week, runs ERG workouts on your Bluetooth smart trainer, scores your recovery from your watch, and lets you use the AI coach of your choice, or none. Your data stays in one file on your own computer: there is no Lactic account or server.
 
-Lactic is in beta. It needs a smart trainer for structured workouts.
+It needs a smart trainer for structured workouts.
 
 ## What it does
 

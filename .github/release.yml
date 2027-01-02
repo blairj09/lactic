@@ -1,0 +1,6 @@
+# GitHub's own list of pull requests under each release's notes. Work that riders can't see (hidden
+# again before the release) gets the "not in release" label and stays out of it.
+changelog:
+  exclude:
+    labels:
+      - not in release

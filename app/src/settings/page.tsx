@@ -22,7 +22,7 @@ import { HealthSetup } from "~/setup/health";
 import { IntervalsConnect } from "~/setup/rides";
 import { DataPanel, SimulatorSwitch } from "./panels";
 import { SandboxCheck } from "./sandbox-check";
-import { isPreview } from "~/app/beta";
+import { isPreview } from "~/app/channel";
 import AppStartSwitch from "~/ride/app-start-switch";
 import { canWatchApps } from "~/ride/app-start";
 import { StravaSection } from "./strava-panel";

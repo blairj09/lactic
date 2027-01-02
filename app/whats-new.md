@@ -81,6 +81,7 @@ Write for riders: what they can now do or what works better, one short line each
 - Apply and Dismiss on Lactic's cards in an AI app now work only from the card itself. For a card from before this update, use Lactic instead.
 - If your saved keys can't be read, saving a new one no longer erases the old ones.
 - Max heart rate in Settings → Profile fits in a small window.
+- The ride screen on a phone reaches the bottom edge. The page behind it used to show through in a thin strip.
 - Tidier screens: today's workout takes the full width with Something else beside Start ride, Ride shows its controls and what's next in two neat rows, Plan opens on your weeks with the forecast after them, and cards across Progress, Health and Plan setup line up without empty gaps.
 
 ## 0.3.12
