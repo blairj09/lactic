@@ -3,16 +3,18 @@
 // tab, scrolls to where you were once the page has loaded. Anything else opens at the top.
 
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { useLocation, useNavigationType } from "react-router";
+import { useNavigationType, type Location } from "react-router";
 import { URL_REPLACED } from "@/lib/replace-search";
 import { currentUrl, places, placesChanged } from "./place";
 
 /** Navigation state a tab link carries so the page it returns to comes back scrolled where it was. */
 export const RESTORE = { restorePlace: true };
 
-export function PlaceKeeper() {
-  const location = useLocation();
+/** `page`: the one showing, the same while a sheet opens and closes over it. `sheet`: one is open. */
+export function PlaceKeeper({ page, sheet }: { page: Location; sheet: boolean }) {
   const type = useNavigationType();
+  const sheetOpen = useRef(sheet);
+  sheetOpen.current = sheet;
   // While a page loads and grows back to its old height, scroll events aren't the rider's.
   const restoring = useRef<(() => void) | null>(null);
 
@@ -20,7 +22,7 @@ export function PlaceKeeper() {
     if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
     let frame = 0;
     const onScroll = () => {
-      if (restoring.current || frame) return;
+      if (restoring.current || frame || sheetOpen.current) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
         places.saveScroll(currentUrl(), window.scrollY);
@@ -43,10 +45,10 @@ export function PlaceKeeper() {
   useLayoutEffect(() => {
     restoring.current?.();
     restoring.current = null;
-    const url = currentUrl();
+    const url = sheetOpen.current ? page.pathname + page.search + page.hash : currentUrl();
     places.visit(url);
     placesChanged();
-    const restore = type === "POP" || (location.state as typeof RESTORE | null)?.restorePlace === true;
+    const restore = type === "POP" || (page.state as typeof RESTORE | null)?.restorePlace === true;
     const y = restore ? places.scrollFor(url) : 0;
     if (y <= 0) {
       window.scrollTo(0, 0);
@@ -71,7 +73,7 @@ export function PlaceKeeper() {
     restoring.current = stop;
     step();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.key]);
+  }, [page]);
 
   return null;
 }

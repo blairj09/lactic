@@ -10,7 +10,6 @@
 // back) while a ride is open on the computer goes straight to its controls.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useLocation } from "react-router";
 import { fieldsOf, formatTime, type PlayerControls } from "@/app/ride/player";
 import { PhoneRide } from "@/app/ride/phone-ride";
 import { loadLayout } from "@/lib/layout-data";
@@ -31,7 +30,7 @@ interface Reply {
 const OPEN_EVERY = 1000;
 const CLOSED_EVERY = 5000;
 
-const NAMES: ControlName[] = ["onPlayPause", "onSkip", "onBack", "onIntensity", "onErg", "onErgMode", "onGrade", "onExtend", "onEnd", "onSave", "onDiscard", "onExtendMinutes", "onExtendWatts", "onExtendKind", "onExtendBlock", "onHold", "onAdaptUndo", "onAdaptYes", "onAdaptNo", "onAdaptive", "onPage", "onRouteAgain", "onRouteTurn", "onRouteFree", "onFeel"];
+const NAMES: ControlName[] = ["onPlayPause", "onSkip", "onBack", "onIntensity", "onErg", "onErgMode", "onGrade", "onExtend", "onEnd", "onFelt", "onSave", "onDiscard", "onSeeRide", "onDone", "onExtendMinutes", "onExtendWatts", "onExtendKind", "onExtendBlock", "onHold", "onAdaptUndo", "onAdaptYes", "onAdaptNo", "onAdaptive", "onPage", "onRouteAgain", "onRouteTurn", "onRouteFree", "onFeel"];
 
 /** The ride open on the paired computer, for the phone's Ride tab: it opens the remote instead. */
 export interface AwayRide {
@@ -81,13 +80,13 @@ export function RidingOnComputer({ ride }: { ride: AwayRide }) {
   );
 }
 
-export function ComputerRide() {
+export function ComputerRide({ page }: { /** The page showing, under a sheet when one is open. */ page: string }) {
   const [computer, setComputer] = useState<string | null>(null);
   const [ride, setRide] = useState<OverlayPayload | null>(null);
   const [open, setOpen] = useState(false);
   const [lost, setLost] = useState(false);
   // The Ride tab shows the ride itself (RidingOnComputer), so the bar would say it twice.
-  const onRideTab = useLocation().pathname === "/ride";
+  const onRideTab = page === "/ride";
   const openRef = useRef(open);
   openRef.current = open;
   const computerRef = useRef(computer);
@@ -235,6 +234,7 @@ export function ComputerRide() {
       controls={{ ...controls, canPlay: ride.canPlay }}
       sub={`On ${computer}`}
       onHide={() => setOpen(false)}
+      onDone={() => setOpen(false)}
       notice={lost && <Notice tone="warning">Can't reach {computer}. Check that Lactic is open there and Wi-Fi is on for both.</Notice>}
     />
   );

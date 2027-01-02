@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import WorkoutProfile from "@/components/workout-profile";
@@ -15,6 +16,11 @@ import Select from "@/components/select";
 import OutdoorToggle from "@/components/outdoor-toggle";
 import { ExtrasEditor } from "@/components/day-extras";
 import type { DayExtra } from "@/lib/extras-data";
+
+const localToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 const DRAG_TYPE = "application/x-mycoach-day";
 /** The day being dragged, in case the web view hides custom drag types until drop. */
@@ -250,9 +256,14 @@ function DayDialog({ day, ftp, choices, moveTargets, onClose }: { day: EditableD
         )}
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-rule pt-4">
+          {day.workout && !edited && !day.outside && day.date === localToday() && (
+            <Link href={`/ride?day=${day.date}`} className={button.primary}>
+              Ride now
+            </Link>
+          )}
           <button
             type="button"
-            className={button.primary}
+            className={edited ? button.primary : button.secondary}
             disabled={pending || !edited}
             onClick={() => run(() => (pickedChoice && draft === pickedChoice.workout ? saveDayFixed(day.date, pickedChoice.key) : saveDayWorkout(day.date, draft)))}
           >

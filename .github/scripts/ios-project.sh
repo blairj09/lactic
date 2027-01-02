@@ -3,9 +3,8 @@
 # entitlements, icon, widgets and Watch app. Run from app/.
 #
 # LACTIC_CHANNEL=modular makes the Lactic Modular testing app instead (fit.lactic.modular, purple
-# icon): its own App Group (group.fit.lactic.modular), iCloud container (iCloud.fit.lactic.modular)
-# and Bonjour service, so it never shares data or a computer with the real app. `tauri ios build`
-# then needs the same --config (see ios.yml).
+# icon): its own App Group (group.fit.lactic.modular) and Bonjour service, so it never
+# shares data or a computer with the real app. `tauri ios build` then needs the same --config (see ios.yml).
 set -euo pipefail
 command -v xcodegen >/dev/null || brew install xcodegen
 config=()
@@ -34,7 +33,9 @@ project=$(dirname "$entitlements")/..
 spec=$(cd "$project" && pwd)/project.yml
 test -f "$spec" || { echo "::error::No project.yml in the generated project"; exit 1; }
 gen=$(dirname "$spec")
-for t in LacticWidgets LacticWatch LacticWatchWidgets; do rm -rf "${gen:?}/$t" && mkdir -p "$gen/$t" && cp src-tauri/ios/widgets/Shared.swift "$gen/$t/"; done
+for t in LacticWidgets LacticWatch LacticWatchWidgets; do rm -rf "${gen:?}/$t" && mkdir -p "$gen/$t" && cp src-tauri/ios/widgets/Shared.swift src-tauri/ios/widgets/PrivacyInfo.xcprivacy "$gen/$t/"; done
+# The app's own privacy manifest (ios-widgets.rb adds it to the app's resources).
+cp src-tauri/ios/PrivacyInfo.xcprivacy "$gen/"
 cp src-tauri/ios/widgets/iPhone.swift src-tauri/ios/widgets/Fields.swift "$gen/LacticWidgets/"
 # The ride's Live Activity, with the attributes type the app's plugin hands iOS (the same file on both sides).
 cp src-tauri/ios/widgets/RideActivity.swift src-tauri/plugins/lactic-phone/ios/Sources/RideActivityAttributes.swift "$gen/LacticWidgets/"

@@ -16,7 +16,9 @@ struct LacticWatchApp: App {
   @StateObject private var model = WatchModel.shared
   @StateObject private var ride = RideSession.shared
   @StateObject private var lift = LiftSession.shared
+  #if RUNNING_OFFERED
   @StateObject private var hyrox = HyroxSession.shared
+  #endif
 
   var body: some Scene {
     WindowGroup {
@@ -24,12 +26,22 @@ struct LacticWatchApp: App {
         RideView(session: ride)
       } else if lift.active || lift.summary != nil {
         LiftView(lift: lift)
-      } else if hyrox.active || hyrox.summary != nil {
-        HyroxView(hyrox: hyrox)
       } else {
-        RecoveryView(entry: model.entry, lift: lift, hyrox: hyrox)
+        home
       }
     }
+  }
+
+  @ViewBuilder private var home: some View {
+    #if RUNNING_OFFERED
+    if hyrox.active || hyrox.summary != nil {
+      HyroxView(hyrox: hyrox)
+    } else {
+      RecoveryView(entry: model.entry, lift: lift, hyrox: hyrox)
+    }
+    #else
+    RecoveryView(entry: model.entry, lift: lift)
+    #endif
   }
 }
 
@@ -119,7 +131,9 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     if let kit = context["lift"] as? String {
       Task { @MainActor in
         LiftSession.shared.takeKit(kit)
+        #if RUNNING_OFFERED
         HyroxSession.shared.takeKit(kit)
+        #endif
       }
     }
     guard let json = context["widget"] as? String, let data = json.data(using: .utf8),
@@ -138,16 +152,20 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 struct RecoveryView: View {
   let entry: Entry
   @ObservedObject var lift: LiftSession
+  #if RUNNING_OFFERED
   @ObservedObject var hyrox: HyroxSession
+  #endif
 
   var body: some View {
     let s = entry.current ? entry.snapshot : nil
     ScrollView {
       VStack(alignment: .leading, spacing: 8) {
+        #if RUNNING_OFFERED
         if hyrox.planned != nil {
           HyroxStartCard(hyrox: hyrox)
           Divider()
         }
+        #endif
         if lift.planned != nil {
           LiftStartCard(lift: lift)
           Divider()

@@ -1,6 +1,7 @@
 // next/navigation on react-router, for web app components reused in the desktop app.
 
 import { useLocation, useNavigate, useParams as useRouterParams, useSearchParams as useRouterSearch } from "react-router";
+import { sheetState } from "~/app/sheet-place";
 import { revalidatePath } from "./next-cache";
 
 let navigateRef: ((to: string, opts?: { replace?: boolean }) => void) | null = null;
@@ -12,9 +13,10 @@ export function setNavigator(fn: typeof navigateRef) {
 
 export function useRouter() {
   const navigate = useNavigate();
+  const location = useLocation();
   return {
     push: (to: string) => navigate(to),
-    replace: (to: string) => navigate(to, { replace: true }),
+    replace: (to: string) => navigate(to, { replace: true, state: sheetState(location, to, true) }),
     back: () => navigate(-1),
     forward: () => navigate(1),
     refresh: () => revalidatePath(),

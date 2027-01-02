@@ -4,11 +4,13 @@
 import { useEffect, useState } from "react";
 import { button, Field, input, Notice, Pill, Result } from "@/components/ui";
 import Select from "@/components/select";
+import { SwitchRow } from "@/components/switch";
+import { answerSharing, askSharing, useSharing } from "~/ai/sharing";
 import { formatMonthly, monthlyEstimate } from "~/ai/cost";
 import { knownPrice, PROVIDERS, preset, type ProviderKind } from "~/ai/providers";
 import { coachSetup, saveCoachSetup, SECRET_AI, webSearchSupported, type CoachMode, type CoachSetup, type ModelChoice } from "~/ai/settings";
 import { listModels, testModel, type ModelInfo } from "~/ai/test";
-import { invoke, isDesktop, isPhone, openExternal } from "~/platform/native";
+import { invoke, isDesktop, isPhone, openExternal, phoneWord } from "~/platform/native";
 import { deleteSecret, rebindSecret, saveSecret, secretStatus } from "~/platform/secrets";
 import { cancelOpenRouterSignIn, canSignIn, signInWithOpenRouter } from "~/ai/openrouter-signin";
 
@@ -176,6 +178,8 @@ function BuiltinSetup({ setup, update }: { setup: CoachSetup; update: (s: CoachS
         </Select>
       </Group>
       {isPhone() && info?.local && <Notice>{info.label.replace(/ \(.*\)/, "")} runs on your computer, so this coach chats there. Pick a provider above to chat on this iPhone too.</Notice>}
+
+      <SharingSetting />
 
       {info && kind === "custom" && (
         <Field label="Base URL" hint="The address before /chat/completions, e.g. https://api.groq.com/openai/v1">
@@ -381,6 +385,21 @@ function BuiltinSetup({ setup, update }: { setup: CoachSetup; update: (s: CoachS
         </Field>
       )}
     </div>
+  );
+}
+
+/** On a phone: whether the coach may share the rider's training with the company it runs on (ai/sharing.ts). */
+function SharingSetting() {
+  const state = useSharing();
+  if (!state) return null;
+  const on = state.sharing === "allowed";
+  return (
+    <SwitchRow
+      label={`Share my training with ${state.company.name}`}
+      hint={`Your coach needs this to work on this ${phoneWord()}.${on ? " Turn it off to stop sharing." : ""}`}
+      on={on}
+      onChange={(next) => (next ? askSharing() : void answerSharing(state.company, false))}
+    />
   );
 }
 

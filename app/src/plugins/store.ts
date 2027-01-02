@@ -7,7 +7,7 @@ import type { MetricGroup } from "@shared/sdk";
 import { packageHashText, validateManifest, type PluginManifest } from "./manifest";
 import { deviceId } from "./device";
 import { stableId } from "./ids";
-import { isPhone } from "~/platform/native";
+import { isPhone, os } from "~/platform/native";
 import { CATALOG_ORIGIN, isCatalogPackage } from "./catalog";
 import { parsePackage, sha256Hex, type PluginPackage } from "./package";
 import { grantedGroups, pluginState, updateChanges, updatedGrant, type Grant, type InstallChoices, type PluginState, type UpdateChanges } from "./permissions";
@@ -79,6 +79,9 @@ export async function listPlugins(): Promise<PluginRecord[]> {
     const source = String(r.source);
     const sha256 = await packageHash(checked.manifest, source);
     let origin = typeof r.origin === "string" && r.origin ? r.origin : null;
+    // The iPhone runs only what ships inside Lactic (App Store guideline 4.7). Others the computer
+    // synced over stay in the table, so they keep working there, but don't exist here.
+    if (os() === "ios" && !(await isCatalogPackage(sha256))) continue;
     // "From Lactic" is only ever shown for a package Lactic shipped; a row (from sync, a backup or
     // an edit) can't claim it.
     if (origin === CATALOG_ORIGIN && !(await isCatalogPackage(sha256))) origin = null;
@@ -117,6 +120,9 @@ async function savePackage(pkg: PluginPackage, origin: string | null) {
   if (origin === CATALOG_ORIGIN && !(await isCatalogPackage(pkg.sha256))) throw new Error("That isn't one of Lactic's plugins.");
   // The phone adds and updates only Lactic's own plugins; others come from the paired computer by sync.
   if (isPhone() && origin !== CATALOG_ORIGIN) throw new Error("On iPhone, add plugins from GitHub or a file on your computer.");
+  // A plugin with this id that the iPhone leaves out (listPlugins) is the computer's: saving would replace it there too.
+  if (os() === "ios" && !(await getPlugin(pkg.manifest.id)) && (await sql().select(`SELECT 1 FROM plugins WHERE plugin_id = ?`, [pkg.manifest.id])).length)
+    throw new Error(`Your computer has a different version of ${pkg.manifest.name}. Remove it there first, then add it here.`);
   const now = new Date().toISOString();
   const m = pkg.manifest;
   await sql().execute(

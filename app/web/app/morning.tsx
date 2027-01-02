@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Panel, Result } from "@/components/ui";
@@ -15,6 +14,7 @@ import { ProposalCard } from "./coach/proposal-card";
 import { FeelStep, TodayOptions, type CheckinAnswers } from "./checkin";
 import { useFeatures } from "@/lib/use-features";
 import type { RecoverySourceInfo } from "@/lib/recovery-source";
+import { FixLink } from "~/setup/fix";
 
 export interface MorningProps {
   day: string;
@@ -191,9 +191,9 @@ export default function Morning({ day, recovery, weighedToday = false, brief, to
             </p>
           ) : (
             <p>
-              <Link href="/settings#health" className="text-ink underline underline-offset-4">
+              <FixLink fix="sleep">
                 {recovery.source ? `Connect ${recovery.source.name}` : "Connect your sleep and recovery data"}
-              </Link>{" "}
+              </FixLink>{" "}
               to bring in last night, or skip.
             </p>
           )}

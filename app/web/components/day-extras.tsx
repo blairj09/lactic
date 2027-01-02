@@ -17,7 +17,7 @@ import { Result, Segmented, button, input } from "./ui";
 import Select from "./select";
 import RunProfile from "./run-profile";
 import WatchRunNote from "~/phone/watch-run-note";
-import { trainsKind } from "@/lib/sports";
+import { RUNNING_OFFERED, trainsKind } from "@/lib/sports";
 import { useSports } from "@/lib/use-sports";
 
 const title = (e: Pick<DayExtra, "kind" | "minutes" | "via" | "run" | "hyrox" | "routine">) => e.run ? `${e.run.name} ${e.minutes} min` : e.hyrox ? `${e.hyrox.name} ${e.minutes} min` : e.routine ? `${e.routine.name} ${e.minutes} min` : `${e.via === "fitness_plus" ? "Fitness+ " : ""}${EXTRA_LABELS[e.kind]} ${e.minutes} min`;
@@ -128,7 +128,7 @@ function ExtraCard({ extra, today, runThreshold }: { extra: DayExtra; today: str
       ) : (
         <>
           {extra.warning && <p className="text-sm text-warning">{EXTRA_WARNINGS[extra.warning]}</p>}
-          {extra.run && <WatchRunNote id={extra.id} hasThreshold={runThreshold !== null} />}
+          {RUNNING_OFFERED && extra.run && <WatchRunNote id={extra.id} hasThreshold={runThreshold !== null} />}
           {logging ? (
             <div className="space-y-3">
               <label className="flex items-center gap-2 text-sm">
@@ -167,7 +167,7 @@ function ExtraCard({ extra, today, runThreshold }: { extra: DayExtra; today: str
                   Start
                 </Link>
               )}
-              {extra.date === today && extra.kind === "hyrox" && (
+              {RUNNING_OFFERED && extra.date === today && extra.kind === "hyrox" && (
                 <Link href={`/hyrox?extra=${extra.id}`} className={button.primary}>
                   Start
                 </Link>
@@ -204,9 +204,9 @@ export function ExtrasEditor({ date, extras, runThreshold }: { date: string; ext
   const [kind, setKind] = useState<ExtraKind>(kinds.includes("strength") ? "strength" : (kinds[0] ?? "strength"));
   const [minutes, setMinutes] = useState(40);
   const [runId, setRunId] = useState("easy-40");
-  const [hyroxId, setHyroxId] = useState(HYROX_LIBRARY[0].id);
-  const hyroxPick = kind === "hyrox" ? hyroxById(hyroxId) : null;
-  const selected = kind === "run" ? RUN_LIBRARY.find((r) => r.id === runId) : undefined;
+  const [hyroxId, setHyroxId] = useState(RUNNING_OFFERED ? HYROX_LIBRARY[0].id : "");
+  const hyroxPick = RUNNING_OFFERED && kind === "hyrox" ? hyroxById(hyroxId) : null;
+  const selected = RUNNING_OFFERED && kind === "run" ? RUN_LIBRARY.find((r) => r.id === runId) : undefined;
   const [via, setVia] = useState<ExtraVia>("lactic");
   const [position, setPosition] = useState<"before" | "after">("after");
   const [pending, start] = useTransition();
@@ -246,7 +246,7 @@ export function ExtrasEditor({ date, extras, runThreshold }: { date: string; ext
             </option>
           ))}
         </Select>
-        {kind === "run" ? (
+        {RUNNING_OFFERED && kind === "run" ? (
           <Select aria-label="Run" value={runId} onChange={setRunId} className={`${input} h-8 px-2`}>
             {RUN_LIBRARY.map((r) => (
               <option key={r.id} value={r.id}>
@@ -254,7 +254,7 @@ export function ExtrasEditor({ date, extras, runThreshold }: { date: string; ext
               </option>
             ))}
           </Select>
-        ) : kind === "hyrox" ? (
+        ) : RUNNING_OFFERED && kind === "hyrox" ? (
           <Select aria-label="Hyrox session" value={hyroxId} onChange={setHyroxId} className={`${input} h-8 px-2`}>
             {HYROX_LIBRARY.map((w) => (
               <option key={w.id} value={w.id}>
