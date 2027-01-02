@@ -14,7 +14,7 @@ test("robots.txt points at the sitemap and keeps private pages out", () => {
 test("every sitemap page has a matching canonical link", () => {
   const urls = [...read("sitemap.xml").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   assert.ok(urls.length >= 3);
-  const pages = { "https://lactic.fit/": "index.html", "https://lactic.fit/science": "science/index.html", "https://lactic.fit/privacy": "privacy/index.html" };
+  const pages = { "https://lactic.fit/": "index.html", "https://lactic.fit/science": "science/index.html", "https://lactic.fit/privacy": "privacy/index.html", "https://lactic.fit/support": "support/index.html" };
   for (const [url, file] of Object.entries(pages)) {
     assert.ok(urls.includes(url), url);
     assert.match(read(file), new RegExp(`<link rel="canonical" href="${url}">`));
