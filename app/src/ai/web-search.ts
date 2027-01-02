@@ -4,6 +4,7 @@
 // The result is a short summary with its sources, which the chat shows as links under the reply.
 // Counted in ai_usage like any other call, so the monthly limit covers it.
 
+import { requireSharing } from "./sharing";
 import { cleanSources, type Source } from "@/lib/coach/sources";
 import { checkBudget, record, target } from "./client";
 import { coachSetup, webSearchOn, type CoachSetup } from "./settings";
@@ -46,6 +47,7 @@ export async function searchWeb(rawQuery: unknown, given?: CoachSetup): Promise<
   const setup = given ?? (await coachSetup());
   if (!webSearchOn(setup) || !setup.chat) throw new Error("Web search is off. It can be turned on in Settings → Coach (needs an OpenRouter key).");
   const t = target(setup);
+  await requireSharing(setup);
   await checkBudget(setup, t);
   const payload = JSON.stringify({
     model: setup.chat.model,
