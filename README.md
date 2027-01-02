@@ -22,7 +22,7 @@ brew install --cask blairj09/lactic/lactic
 </div>
 
 <p align="center">
-  <img src="docs/images/hero.png" width="100%" alt="Lactic riding a sweet spot workout in ERG, with W′ balance and power zones fields from plugins">
+  <img src="docs/images/hero.png" width="100%" alt="Lactic riding a sweet spot workout in ERG, with power, target, heart rate and the workout chart">
 </p>
 
 ---
@@ -41,7 +41,7 @@ Free and open source. Your data stays in one file on your computer.
 
 Recovery, today's workout with **Start ride**, a shorter option when you're carrying fatigue, your week and your form. Drag cards into any order, resize them or take them off.
 
-![Today: recovery, ready to train, today's plan and a suggested shorter ride](docs/images/today.png)
+![Today: recovery, ready to train and today's workout](docs/images/today.png)
 
 ### Rides that hold the watts
 
@@ -59,7 +59,7 @@ Lactic sets the watts for every interval. The workout starts with your first ped
 
 Pick a goal (an event, from a crit to a gran fondo, a higher FTP, getting fitter or staying consistent) and the time you have each day. Lactic builds the phases and recovery weeks, forecasts your fitness to the end, and adjusts each morning for sleep, HRV and how yesterday felt. Switch on strength, core and flexibility, each with sessions a week, and the plan places them around your rides; add one to any day yourself, in Lactic or Apple Fitness+. Runs, hikes, swims and other workouts you record come in from Apple Health, Health Connect or intervals.icu and count toward your fatigue, and after a hard one Today offers to move the next key ride. Start one of eight starter lift routines or four yoga and stretching sessions, or log lifts set by set from a list of over 100 exercises (holds by time, carries by distance), with last time's numbers, a rest timer, PRs and a map of the muscles you worked. Coach can suggest them too. In the three weeks before a key event, Today shows a race readiness checklist.
 
-![A 13-week plan with phases and a fitness forecast](docs/images/plan.png)
+![A 13-week plan with its phases and this week's workouts](docs/images/plan.png)
 
 ### Progress you can trust
 
