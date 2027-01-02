@@ -195,8 +195,8 @@ export function Section({ id, title, description, children }: { id?: string; tit
     );
   }
   return (
-    <section id={id} className="scroll-mt-16 grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-      <div className="space-y-1 md:pt-5">
+    <section id={id} className="scroll-mt-16 grid grid-cols-1 gap-x-8 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div className="space-y-1 lg:pt-5">
         <h2 className="text-base font-medium">{title}</h2>
         {description && <p className="text-sm text-muted">{description}</p>}
       </div>

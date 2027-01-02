@@ -106,7 +106,7 @@ The coach reads the engine's numbers through tools and **suggests** changes: a w
 
 ### On your phone
 
-**Lactic for iPhone** ([TestFlight beta](https://testflight.apple.com/join/nDjt8pAG)) reads Apple Health (recovery; runs, which count toward fitness by heart rate; and lifts, core and yoga, which count by Workout Effort), saves your Lactic rides to Apple Health with heart rate, power and cadence, runs rides on the trainer or acts as the remote for your computer's ride, and adds widgets, a Live Activity, interval alerts that chime over other apps, a floating ride window that stays on top of other apps, a morning notification with recovery and the day's workout plus an evening reminder while it's still to ride, and an Apple Watch app with recovery and exertion on your watch face. The Watch can also be your heart rate during a ride, on the iPhone or on your computer and logs lifts set by set on its own. It pairs with your computer by QR code, during first-time setup or later in Settings, and syncs over your home Wi-Fi, encrypted, with no server in between. Android is on the way.
+**Lactic for iPhone and iPad** ([TestFlight beta](https://testflight.apple.com/join/nDjt8pAG)) reads Apple Health (recovery; runs, which count toward fitness by heart rate; and lifts, core and yoga, which count by Workout Effort), saves your Lactic rides to Apple Health with heart rate, power and cadence, runs rides on the trainer or acts as the remote for your computer's ride, and adds widgets, a Live Activity, interval alerts that chime over other apps, a floating ride window that stays on top of other apps, a morning notification with recovery and the day's workout plus an evening reminder while it's still to ride, and an Apple Watch app with recovery and exertion on your watch face. The Watch can also be your heart rate during a ride, on the iPhone or on your computer and logs lifts set by set on its own. It pairs with your computer by QR code, during first-time setup or later in Settings, and syncs over your home Wi-Fi, encrypted, with no server in between. Android is on the way.
 
 ![Lactic on iPhone: Today and a ride](docs/images/phone.png)
 
@@ -120,7 +120,7 @@ Get the latest version from [**GitHub Releases**](https://github.com/blairj09/la
 | **macOS** with [Homebrew](https://brew.sh) | `brew install --cask blairj09/lactic/lactic` | Same signed app. Lactic still updates itself; `brew upgrade` works too. |
 | **Windows** | `Lactic_*_x64-setup.exe` | SmartScreen warns about an unknown publisher: choose **More info → Run anyway**. |
 | **Linux** | `Lactic_*_amd64.AppImage` or `.deb` | `chmod +x` the AppImage and run it, or `sudo apt install ./Lactic_*_amd64.deb`. Needs BlueZ, and GNOME Keyring or KWallet for keys. |
-| **iPhone** | [TestFlight](https://testflight.apple.com/join/nDjt8pAG) | Install TestFlight, then open the link. |
+| **iPhone and iPad** | [TestFlight](https://testflight.apple.com/join/nDjt8pAG) | Install TestFlight, then open the link. |
 
 > [!NOTE]
 > **Windows and Linux builds haven't been tested on real hardware yet.** If you try one, please [tell us how it went](https://github.com/blairj09/lactic/issues/new/choose).

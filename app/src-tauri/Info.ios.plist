@@ -44,6 +44,14 @@
     <string>UIInterfaceOrientationLandscapeLeft</string>
     <string>UIInterfaceOrientationLandscapeRight</string>
   </array>
+  <!-- An iPad app that runs beside others (Split View) has to turn every way. -->
+  <key>UISupportedInterfaceOrientations~ipad</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+    <string>UIInterfaceOrientationPortraitUpsideDown</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string>
+    <string>UIInterfaceOrientationLandscapeRight</string>
+  </array>
   <!-- GPX, TCX and FIT course files open in Lactic ("Open in", the share sheet) to ride as a virtual
        route (src/route_inbox.rs). iOS copies each into Documents/Inbox and hands the app its file URL. -->
   <key>CFBundleDocumentTypes</key>

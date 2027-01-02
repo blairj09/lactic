@@ -1,5 +1,6 @@
 "use client";
 
+import { phoneWord } from "~/platform/native";
 import { metricHref } from "./health/metrics";
 import Link from "next/link";
 import { Panel } from "@/components/ui";
@@ -91,7 +92,7 @@ function SourceLine({ recovery, source }: { recovery: RecoveryToday; source: Rec
   const iphone = source?.iphone;
   const text = iphone
     ? iphone.here
-      ? `Read from Health on this iPhone, ${clock(iphone.readAt)}`
+      ? `Read from Health on this ${phoneWord()}, ${clock(iphone.readAt)}`
       : `From your iPhone, read ${clock(iphone.readAt)}`
     : recovery.source === "intervals"
       ? "From intervals.icu"

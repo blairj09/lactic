@@ -234,7 +234,7 @@ enum Link {
     let computer = pairing.computer
     /// The computer's answer, or a LacticError that ends the request (a wrong key, a refusal).
     func answer(status: Int, data: Data) throws -> JSONValue {
-      if status == 401 { throw LacticError("\(computer) doesn't know this iPhone anymore. Pair again from Lactic's Settings on the computer.") }
+      if status == 401 { throw LacticError("\(computer) doesn't know this \(Identity.deviceWord) anymore. Pair again from Lactic's Settings on the computer.") }
       guard status == 200 else { throw LacticError("\(computer) answered \(status)") }
       let reply = try Wire.reply(data, key: key)
       if case .bool(true) = reply["ok"] ?? .null { return reply["body"] ?? .null }
@@ -275,7 +275,7 @@ enum Link {
     for endpoint in found {
       do {
         let (status, data) = try await Direct.post(to: endpoint, path: "/lactic/phone", body: sealed, headers: headers, timeout: timeout)
-        if status == 401 { lastError = LacticError("\(computer) doesn't know this iPhone anymore. Pair again from Lactic's Settings on the computer."); continue }
+        if status == 401 { lastError = LacticError("\(computer) doesn't know this \(Identity.deviceWord) anymore. Pair again from Lactic's Settings on the computer."); continue }
         let v = try answer(status: status, data: data)
         Direct.remember(endpoint)
         pairing.lastHost = Direct.tag
@@ -311,7 +311,7 @@ enum Link {
     // what the rider sees.
     var otherNetwork: String? = nil
     if lastError is URLError, let mine = wifiNetwork(), !pairing.hosts.contains(where: { mine.holds($0) }), pairing.hosts.contains(where: { ipv4($0) != nil }) {
-      otherNetwork = "This iPhone and \(pairing.computer) are on different networks: the iPhone is \(mine.address), the computer is \(pairing.hosts.joined(separator: ", ")). Join the iPhone to the same Wi-Fi as the computer (often two routers each make their own network), then try again."
+      otherNetwork = "This \(Identity.deviceWord) and \(pairing.computer) are on different networks: the \(Identity.deviceWord) is \(mine.address), the computer is \(pairing.hosts.joined(separator: ", ")). Join the \(Identity.deviceWord) to the same Wi-Fi as the computer (often two routers each make their own network), then try again."
     }
     // Nothing answered anywhere: say where it looked, which is what checking the network needs.
     if let otherNetwork { throw LacticError(otherNetwork) }
@@ -1206,7 +1206,7 @@ class LacticPhonePlugin: Plugin {
   @objc public func send(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(SendArgs.self)
     Task {
-      guard var pairing = PairingStore.load() else { return invoke.reject("This iPhone isn't paired with a computer yet") }
+      guard var pairing = PairingStore.load() else { return invoke.reject("This \(Identity.deviceWord) isn't paired with a computer yet") }
       do {
         let reply = try await Link.send(&pairing, kind: args.kind, body: args.body, timeout: args.timeout ?? 60)
         PairingStore.save(pairing)
@@ -1271,7 +1271,7 @@ extension LacticPhonePlugin {
     guard let data = Data(base64Encoded: args.data) else { return invoke.reject("The image couldn't be read") }
     PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
       guard status == .authorized || status == .limited else {
-        return invoke.reject("Lactic can't add to your photos. Turn it on in iPhone Settings → Privacy & Security → Photos, or use Share.")
+        return invoke.reject("Lactic can't add to your photos. Turn it on in \(Identity.deviceWord) Settings → Privacy & Security → Photos, or use Share.")
       }
       PHPhotoLibrary.shared().performChanges({
         let options = PHAssetResourceCreationOptions()

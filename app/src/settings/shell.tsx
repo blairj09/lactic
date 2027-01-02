@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { modKey } from "~/platform/native";
+import { isPhone, modKey } from "~/platform/native";
 import { CloseSettings } from "./close";
 import { SECTIONS, matches, sectionFor, type SectionId } from "./sections";
 
@@ -95,9 +95,11 @@ export function SettingsShell({ blocks }: { blocks: SettingBlock[] }) {
             placeholder="Search settings"
             className="h-9 w-full rounded-md border border-line bg-surface pr-12 pl-3 text-sm outline-none placeholder:text-faint focus:border-control"
           />
-          <kbd className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border border-line px-1.5 font-sans text-[11px] text-faint md:block">
-            {searching ? "esc" : `${modKey()}F`}
-          </kbd>
+          {!isPhone() && (
+            <kbd className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border border-line px-1.5 font-sans text-[11px] text-faint md:block">
+              {searching ? "esc" : `${modKey()}F`}
+            </kbd>
+          )}
         </label>
         <nav aria-label="Settings sections" className={searching ? "hidden md:block" : ""}>
           <Menu sections={sections.filter((s) => !s.more)} active={searching ? null : shown} count={searching ? count : null} onOpen={open} />

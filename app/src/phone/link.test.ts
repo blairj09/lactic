@@ -15,6 +15,7 @@ vi.mock("./plugin", () => ({
 }));
 vi.mock("./keys", () => ({ syncKeys: () => keys() }));
 vi.mock("~/platform/native", () => ({
+  phoneWord: () => "iPhone",
   invoke: async (cmd: string) => (cmd === "sync_outgoing" ? { cursor: null, changes: [], upto: 0, more: false } : 5),
 }));
 const settings = new Map<string, unknown>();
@@ -108,6 +109,7 @@ describe("otherNetwork", () => {
     const e =
       "This iPhone and james-mbp (2) are on different networks: the iPhone is 192.168.1.14, the computer is james-mbp.local, 192.168.4.80. Join the iPhone to the same Wi-Fi as the computer (often two routers each make their own network), then try again.";
     expect(otherNetwork(e)).toEqual({ phone: "192.168.1.14", computer: "james-mbp.local, 192.168.4.80" });
+    expect(otherNetwork(e.replaceAll("iPhone", "iPad"))?.phone).toBe("192.168.1.14");
     expect(otherNetwork("This phone and PC are on different networks: the phone is 10.0.0.2, the computer is 192.168.4.80. Join the phone…")).toEqual({ phone: "10.0.0.2", computer: "192.168.4.80" });
     expect(otherNetwork("Can't reach the Mac")).toBeNull();
     expect(otherNetwork(null)).toBeNull();

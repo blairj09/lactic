@@ -46,9 +46,14 @@ export function os(): string {
   return currentOs;
 }
 
-/** What to call this phone in sentences: "iPhone" or "phone" (Android). */
+/** An iPad running the iPhone app. Its web view can call itself a Mac, but never an iPhone. */
+function isIpad(): boolean {
+  return currentOs === "ios" && typeof navigator !== "undefined" && /iPad|Macintosh/.test(navigator.userAgent);
+}
+
+/** What to call this phone in sentences: "iPhone", "iPad" or "phone" (Android). */
 export function phoneWord(): string {
-  return currentOs === "android" ? "phone" : "iPhone";
+  return currentOs === "android" ? "phone" : isIpad() ? "iPad" : "iPhone";
 }
 
 /** The phone's health store: Apple Health or Health Connect. */
@@ -61,7 +66,7 @@ export function fileManagerName(): string {
   return currentOs === "macos" ? "Finder" : currentOs === "windows" ? "File Explorer" : "your file manager";
 }
 
-/** How copy names the device Lactic runs on: "this iPhone", "this phone" (Android) or "this computer". */
+/** How copy names the device Lactic runs on: "this iPhone", "this iPad", "this phone" (Android) or "this computer". */
 export function thisDevice(): string {
   return isPhone() ? `this ${phoneWord()}` : "this computer";
 }

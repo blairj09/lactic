@@ -9,6 +9,7 @@
 // Open at the end, the remote opens itself on the Extend panel. Opening Lactic (launched or brought
 // back) while a ride is open on the computer goes straight to its controls.
 
+import { phoneWord } from "~/platform/native";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { fieldsOf, formatTime, type PlayerControls } from "@/app/ride/player";
 import { PhoneRide } from "@/app/ride/phone-ride";
@@ -75,7 +76,7 @@ export function RidingOnComputer({ ride }: { ride: AwayRide }) {
       <button type="button" className={`${button.primary} h-12 w-full text-base`} onClick={() => openRemote()}>
         Open controls
       </button>
-      <p className="text-sm text-muted">Your computer has the trainer. To ride with this iPhone instead, end the ride there first.</p>
+      <p className="text-sm text-muted">Your computer has the trainer. To ride with this {phoneWord()} instead, end the ride there first.</p>
     </div>
   );
 }

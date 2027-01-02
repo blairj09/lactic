@@ -352,7 +352,7 @@ export function ComputerLink() {
         <p className="text-sm text-muted">
           {os() === "android"
             ? "Your computer keeps the main copy; this phone syncs with it over Wi-Fi when they're on the same network and Lactic is open on both."
-            : "Your computer keeps the main copy; this iPhone syncs with it directly when they're near each other and Lactic is open on both."}
+            : `Your computer keeps the main copy; this ${phoneWord()} syncs with it directly when they're near each other and Lactic is open on both.`}
         </p>
       )}
       {link?.keysError && !link.error && (
@@ -392,7 +392,7 @@ export function SyncTrouble({ error }: { error: string }) {
     <div className="space-y-2 text-sm">
       <p className="text-negative">This {phoneWord()} is on a different Wi-Fi from your computer.</p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-        <dt className="text-muted">{phoneWord() === "iPhone" ? "iPhone" : "Phone"}</dt>
+        <dt className="text-muted">{phoneWord() === "phone" ? "Phone" : phoneWord()}</dt>
         <dd className="num">{net.phone}</dd>
         <dt className="text-muted">Computer</dt>
         <dd className="num">{computer}</dd>

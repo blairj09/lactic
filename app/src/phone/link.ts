@@ -3,7 +3,7 @@
 // when the app opens or comes back to the front, every couple of minutes while it's open, and after
 // Health wakes the app.
 
-import { invoke } from "~/platform/native";
+import { invoke, phoneWord } from "~/platform/native";
 import { getSetting, setSetting } from "~/settings/store";
 import { providePhoneSync } from "@/lib/phone-sync";
 import { revalidatePath } from "~/shims/next-cache";
@@ -79,7 +79,7 @@ export function syncWithComputer(): Promise<void> {
       let error: string | null = null;
       try {
         for (let round = 0; round < 500; round++) {
-          const out = await within(invoke<Outgoing>("sync_outgoing"), LOCAL_MS, "Reading this iPhone's changes");
+          const out = await within(invoke<Outgoing>("sync_outgoing"), LOCAL_MS, `Reading this ${phoneWord()}'s changes`);
           const reply = await within(send<Reply>("sync", { cursor: out.cursor, changes: out.changes }, SEND_S), SEND_S * 1000 + 60_000, "Your computer");
           reached = true;
           received += await within(invoke<number>("sync_incoming", { upto: out.upto, reply }), LOCAL_MS, "Saving what your computer sent");
@@ -146,7 +146,7 @@ export function startLink(): () => void {
 
 /** The phone's and the computer's addresses, when the last try failed because they're on different networks. */
 export function otherNetwork(error: string | null | undefined): { phone: string; computer: string } | null {
-  const m = error?.match(/different networks: the (?:iPhone|phone) is (\S+), the computer is (.+?)\. Join/);
+  const m = error?.match(/different networks: the (?:iPhone|iPad|phone) is (\S+), the computer is (.+?)\. Join/);
   return m ? { phone: m[1], computer: m[2] } : null;
 }
 

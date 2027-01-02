@@ -13,6 +13,14 @@ enum Identity {
     return parts[0...2].joined(separator: ".")
   }()
 
+  /// "iPad" or "iPhone", for messages. From the hardware's name ("iPad14,3"), so any thread can ask.
+  static let deviceWord: String = {
+    var info = utsname()
+    uname(&info)
+    let machine = withUnsafeBytes(of: &info.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    return machine.hasPrefix("iPad") ? "iPad" : "iPhone"
+  }()
+
   static var isModular: Bool { base == "fit.lactic.modular" }
 
   /// Shared with the widgets and the Watch app.

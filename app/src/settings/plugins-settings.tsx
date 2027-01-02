@@ -15,7 +15,7 @@ import { saveBytes } from "~/data/export";
 import { PACKAGE_EXTENSION, packagePlugin } from "~/plugins/package";
 import { adds, BrowseList, CANT, GitHubDialog, PermissionDialog, PluginIcon, ReadLine, RefusedDialog, sourceChange, sourceLabel, UpdateDialog } from "./plugin-dialogs";
 import { PluginPreview } from "./plugin-preview";
-import { isPhone, os } from "~/platform/native";
+import { isPhone, os, phoneWord } from "~/platform/native";
 import { phoneStatus } from "~/phone/plugin";
 import { openFeedback } from "~/feedback/dialog";
 
@@ -145,7 +145,7 @@ function Chips({ items }: { items: string[] }) {
 }
 
 /** The device approvals belong to, in the rider's words. */
-const here = () => (isPhone() ? "iPhone" : "computer");
+const here = () => (isPhone() ? phoneWord() : "computer");
 
 function StateNotes({ p, offer, onOpen, run }: { p: PluginRecord; offer?: Offer; onOpen: (o: Open) => void; run: (f: () => Promise<unknown>) => void }) {
   return (
