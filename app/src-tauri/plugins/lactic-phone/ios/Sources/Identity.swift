@@ -1,5 +1,5 @@
 // Which Lactic this is, from its bundle id: Lactic (fit.lactic.app) or the Lactic Modular testing
-// app (fit.lactic.modular), whose App Group, iCloud container and Bonjour service are its own, so
+// app (fit.lactic.modular), whose App Group and Bonjour service are its own, so
 // it never shares data or a computer with the real app. The widgets keep a copy (widgets/Shared.swift).
 
 import Foundation
@@ -17,8 +17,6 @@ enum Identity {
 
   /// Shared with the widgets and the Watch app.
   static var group: String { "group." + base }
-  /// The iCloud sync fallback (Mailbox.swift).
-  static var container: String { "iCloud." + base }
   /// What Lactic on the computer advertises (phone.rs `direct`).
   static var service: String { isModular ? "_lactic-modular._tcp" : "_lactic._tcp" }
 }

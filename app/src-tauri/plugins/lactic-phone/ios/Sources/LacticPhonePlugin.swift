@@ -308,21 +308,10 @@ enum Link {
       }
     }
     // On a different network from every address the computer gave: the likeliest reason, so it's
-    // what the rider sees, even when the request went on to iCloud.
+    // what the rider sees.
     var otherNetwork: String? = nil
     if lastError is URLError, let mine = wifiNetwork(), !pairing.hosts.contains(where: { mine.holds($0) }), pairing.hosts.contains(where: { ipv4($0) != nil }) {
       otherNetwork = "This iPhone and \(pairing.computer) are on different networks: the iPhone is \(mine.address), the computer is \(pairing.hosts.joined(separator: ", ")). Join the iPhone to the same Wi-Fi as the computer (often two routers each make their own network), then try again."
-    }
-    // 4. Through iCloud: only sync, which is safe to answer late or twice.
-    if kind == "sync" {
-      let asked = try Wire.fingerprint(kind: kind, body: body)
-      if let data = try await Mailbox.exchange(device: pairing.deviceId, sealed: sealed, fingerprint: asked, wait: min(timeout, 45)) {
-        pairing.lastSentAt = Date().timeIntervalSince1970 * 1000
-        do { return try answer(status: 200, data: data) } catch let e as ComputerSaid { throw LacticError(e.message) }
-      }
-      if Mailbox.folder(device: pairing.deviceId) != nil {
-        throw LacticError(otherNetwork ?? "Can't reach \(computer) directly, so this sync went through iCloud. It finishes when Lactic is open on \(computer).")
-      }
     }
     // Nothing answered anywhere: say where it looked, which is what checking the network needs.
     if let otherNetwork { throw LacticError(otherNetwork) }

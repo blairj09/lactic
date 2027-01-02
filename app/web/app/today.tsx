@@ -77,7 +77,7 @@ import type { AdaptSuggestion } from "@/lib/engine/recorded-adapt";
 import type { RaceFollowUp } from "@/lib/engine/race/followup";
 import type { RecoverySourceInfo } from "@/lib/recovery-source";
 import { ExertionBar, RecoverySummary } from "./last-night";
-import TodayPick from "./today-pick";
+import TodayPick, { SomethingElse } from "./today-pick";
 import type { OptionId } from "@/lib/engine/checkin";
 import type { ExertionToday } from "@/lib/engine/recovery-glance";
 import { formatHours } from "@/lib/engine/hours";
@@ -254,7 +254,23 @@ export default function TodayView({
             outside={outside}
             intervalsConnected={intervalsConnected}
           />
-          <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
+          {/* One card, with "Something else" beside Start ride; a suggestion or another option opens its own card beside it. */}
+          <TodayPick
+            today={choice}
+            pick={briefPick}
+            day={today}
+            outside={outside}
+            ftp={athlete.ftp}
+            exertion={Object.fromEntries(
+              choice.options.options.map((o) => [
+                o.id,
+                exertionTodayFor(state, { session: o.session }),
+              ]),
+            )}
+            eased={Boolean(
+              state.todayPlan?.rule && EASED.has(state.todayPlan.rule),
+            )}
+          >
             <TodayWorkout
               state={state}
               ridden={ridden}
@@ -263,33 +279,20 @@ export default function TodayView({
               exertion={exertionTodayFor(state)}
               className="flex flex-col"
               start={
-                outside ? null : (
-                  <Link
-                    href={`/ride?day=${today}`}
-                    className={pickDiffers ? button.secondary : button.primary}
-                  >
-                    Start ride
-                  </Link>
-                )
+                <div className="flex flex-wrap items-center gap-3">
+                  {!outside && (
+                    <Link
+                      href={`/ride?day=${today}`}
+                      className={pickDiffers ? button.secondary : button.primary}
+                    >
+                      Start ride
+                    </Link>
+                  )}
+                  <SomethingElse />
+                </div>
               }
             />
-            <TodayPick
-              today={choice}
-              pick={briefPick}
-              day={today}
-              outside={outside}
-              ftp={athlete.ftp}
-              exertion={Object.fromEntries(
-                choice.options.options.map((o) => [
-                  o.id,
-                  exertionTodayFor(state, { session: o.session }),
-                ]),
-              )}
-              eased={Boolean(
-                state.todayPlan?.rule && EASED.has(state.todayPlan.rule),
-              )}
-            />
-          </div>
+          </TodayPick>
         </div>
       ),
       extras,
@@ -425,7 +428,8 @@ export default function TodayView({
                 <div
                   className={
                     ROW_GRID[row.size === "small" ? "small" : "medium"][
-                      rowColumns(row)
+                      // With a ride to rate, Last ride is much taller than Form, so each takes the row.
+                      survey && row.widgets.includes("lactic.last-ride") ? 1 : rowColumns(row)
                     ]
                   }
                 >
@@ -947,7 +951,7 @@ export function LastRide({
     );
   }
   // Yesterday's "How was it?" lives with the ride it asks about, not in today's workout card.
-  return (
+  const last = (
     <Stat
       className={className}
       label="Last ride"
@@ -975,19 +979,24 @@ export function LastRide({
           >
             All rides
           </Link>
-          {survey && (
-            <RideSurvey
-                key={survey.id}
-                ride={{ id: survey.id }}
-                name={survey.name ?? "your ride"}
-                question={survey.id === ride.id ? "How was it?" : undefined}
-                narrow
-                className="mt-4 border-t border-rule pt-4 text-ink"
-              />
-          )}
         </>
       }
     />
+  );
+  if (!survey) return last;
+  return (
+    <div className="grid grid-cols-1 bg-surface lg:grid-cols-2">
+      {last}
+      <div className="p-4 pt-0 sm:p-5 sm:pt-0 lg:pt-5 empty:hidden">
+        <RideSurvey
+          key={survey.id}
+          ride={{ id: survey.id }}
+          name={survey.name ?? "your ride"}
+          question={survey.id === ride.id ? "How was it?" : undefined}
+          narrow
+        />
+      </div>
+    </div>
   );
 }
 
