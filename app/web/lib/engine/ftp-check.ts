@@ -35,7 +35,7 @@ export interface FtpCheck {
 }
 
 /** FTP changes that were estimates from rides, as the "FTP looks higher" banner applies them. */
-const ESTIMATED = new Set(["criticalPower", "twentyMinute"]);
+const ESTIMATED = new Set(["criticalPower", "twentyMinute", "rides"]);
 
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
@@ -43,20 +43,22 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T
  * Whether to suggest a retest and whether FTP looks higher. No retest nudge without an FTP, or when the
  * plan has a test in the next RETEST_WINDOW_DAYS. A higher estimate isn't offered in the week after an
  * FTP change, while the rides behind it are still from the old FTP.
+ * With `fromRides` the four-weekly check (ftp-rides.ts) does both jobs, so only a starting guess still asks for a test.
  */
-export function checkFtp(input: { today: string; ftp: number | null; history: FtpChange[]; estimate: FtpEstimate | null; plan: Plan | null }): FtpCheck {
+export function checkFtp(input: { today: string; ftp: number | null; history: FtpChange[]; estimate: FtpEstimate | null; plan: Plan | null; fromRides?: boolean }): FtpCheck {
   const { today, ftp, history, estimate } = input;
   if (!ftp) return { stale: null, higher: null, applied: null };
   const tests = history.filter((h) => h.method && TESTED.has(h.method) && h.effectiveDate <= today).sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate));
   const lastTest = tests[0]?.effectiveDate ?? null;
   const days = lastTest ? daysBetween(lastTest, today) : null;
   const testAhead = input.plan?.weeks.some((w) => w.days.some((d) => d.role === "test" && d.date >= today && d.date <= addDays(today, RETEST_WINDOW_DAYS)));
-  const stale = !testAhead && (days === null || days > RETEST_AFTER_DAYS) ? { lastTest, days, guess: ftpIsGuess(history, today) } : null;
+  const guess = ftpIsGuess(history, today);
+  const stale = !testAhead && (!input.fromRides || guess) && (days === null || days > RETEST_AFTER_DAYS) ? { lastTest, days, guess } : null;
 
   const lastChange = history.filter((h) => h.effectiveDate <= today).reduce<string | null>((latest, h) => (!latest || h.effectiveDate > latest ? h.effectiveDate : latest), null);
   const settled = !lastChange || daysBetween(lastChange, today) >= 7;
   const gain = estimate ? Math.round(estimate.watts) - ftp : 0;
-  const higher = estimate && settled && gain >= MIN_GAIN_WATTS && gain >= ftp * HIGHER_SHARE ? { watts: Math.round(estimate.watts), gain, method: estimate.method } : null;
+  const higher = estimate && !input.fromRides && settled && gain >= MIN_GAIN_WATTS && gain >= ftp * HIGHER_SHARE ? { watts: Math.round(estimate.watts), gain, method: estimate.method } : null;
   const todays = history.find((h) => h.effectiveDate === today);
   const before = history.filter((h) => h.effectiveDate < today).sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate))[0];
   const applied = todays?.method && ESTIMATED.has(todays.method) ? { watts: todays.watts, previous: before?.watts ?? null } : null;

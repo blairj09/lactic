@@ -409,6 +409,8 @@ export interface PlanInput {
   frame?: PlanFrame | null;
   /** Scheduled time away. */
   breaks?: Break[];
+  /** End an FTP plan with a ramp test. Off when FTP comes from rides (ftp-rides.ts): the last week is a recovery week with one short hard ride. */
+  endTest?: boolean;
   /** Longest ride in the four weeks before this one, in minutes: the long ride builds up from it. */
   recentLongRide?: number;
   /** Workouts the rider favorited (starter library ids, or workouts including My workouts): key days use one when it fits. */
@@ -471,7 +473,7 @@ export function buildPlan(input: PlanInput): Plan {
   const frame = input.frame ?? null;
   const upcoming = input.goals.filter((g) => g.date >= today).sort((a, b) => a.date.localeCompare(b.date));
   const thisWeek = weekStart(today);
-  const schedule = frame ? framedSchedule(frame, input.goals) : unframedSchedule(today, upcoming, input.horizonWeeks ?? 6);
+  const schedule = frame ? framedSchedule(frame, input.goals, input.endTest ?? true) : unframedSchedule(today, upcoming, input.horizonWeeks ?? 6);
   const { target } = schedule;
   if (schedule.end < today) return { target, frame, weeks: [], forecast: [] };
   const shape = target ? courseShape(target) : null;
@@ -607,15 +609,15 @@ function unframedSchedule(today: string, upcoming: Goal[], horizonWeeks: number)
 }
 
 /** A saved plan: its own dates, with phases counted from its first week so they stay put as weeks pass. */
-function framedSchedule(frame: PlanFrame, goals: Goal[]): Schedule {
-  const schedule = phasedSchedule(frame, goals);
+function framedSchedule(frame: PlanFrame, goals: Goal[], endTest: boolean): Schedule {
+  const schedule = phasedSchedule(frame, goals, endTest);
   // A plan never opens with a recovery week: counting back from the end can land one on a first
   // week that starts mid-week, and a new plan's first days should be riding.
   const firstWeek = schedule.firstWeek;
   return { ...schedule, weekAt: (m) => (m === firstWeek ? { ...schedule.weekAt(m), recoveryWeek: false } : schedule.weekAt(m)) };
 }
 
-function phasedSchedule(frame: PlanFrame, goals: Goal[]): Schedule {
+function phasedSchedule(frame: PlanFrame, goals: Goal[], endTest: boolean): Schedule {
   const firstWeek = weekStart(frame.start);
   const event = frame.goal === "event" ? (goals.find((g) => g.id === frame.goalId) ?? null) : null;
   const end = event ? event.date : frame.end;
@@ -638,7 +640,7 @@ function phasedSchedule(frame: PlanFrame, goals: Goal[]): Schedule {
       weekAt: (m) => {
         const i = indexOf(m);
         const back = total - 1 - i;
-        if (back === 0) return { phase: "test", recoveryWeek: false };
+        if (back === 0) return endTest ? { phase: "test", recoveryWeek: false } : { phase: "build", recoveryWeek: true };
         return { phase: back <= build ? "build" : "base", recoveryWeek: back % 4 === 0 };
       },
     };

@@ -4,6 +4,8 @@ import { features } from "../features";
 import { sports } from "../sports";
 import { loadBodyMeasurements } from "../body-data";
 import { addDays } from "../engine/pmc";
+import { loadFtpCheck } from "../ftp-rides-data";
+import { ftpSource } from "../ftp-source";
 import { loadPlanDays, loadTrainingState } from "../training";
 import type { createClient } from "../supabase/server";
 import { ATTACHMENT_BUCKET, type Attachment } from "./attachments";
@@ -42,14 +44,15 @@ const COLUMNS = "id, conversation_id, role, kind, day, content, proposals, meta,
 export async function loadCoachData(supabase: Supabase): Promise<CoachData> {
   const state = await loadTrainingState(supabase);
   const since = addDays(state.today, -HISTORY_DAYS);
-  const [planDays, recoveryDays, body, memory, persona] = await Promise.all([
+  const [planDays, recoveryDays, body, memory, persona, ftpCheck] = await Promise.all([
     loadPlanDays(supabase, since, addDays(state.today, 60)),
     loadRecoveryDays(supabase, since),
     loadBodyMeasurements(supabase, new Date(`${since}T00:00:00Z`)),
     loadMemory(supabase),
     loadPersona(supabase),
+    ftpSource() === "rides" ? loadFtpCheck(supabase, state).catch((e) => (console.error(e), null)) : null,
   ]);
-  return { state, planDays, recoveryDays, body, memory, persona, units: readUnits(), features: features(), sports: sports() };
+  return { state, planDays, recoveryDays, body, memory, persona, ftpCheck, units: readUnits(), features: features(), sports: sports() };
 }
 
 async function loadRecoveryDays(supabase: Supabase, since: string): Promise<RecoveryDay[]> {

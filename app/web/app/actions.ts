@@ -222,7 +222,7 @@ async function linkPlanDay(supabase: Awaited<ReturnType<typeof createClient>>, d
  * Sets FTP from today on and recomputes stress for every ride. The only place FTP is written: Settings,
  * Today's estimate and a ramp test all come through here, so FTP history and settings agree.
  */
-export async function setFtp(watts: number, method: "criticalPower" | "twentyMinute" | "rampTest" | "manual" | "guess" = "manual", wPrime?: number): Promise<ActionResult> {
+export async function setFtp(watts: number, method: "criticalPower" | "twentyMinute" | "rampTest" | "manual" | "guess" | "rides" = "manual", wPrime?: number): Promise<ActionResult> {
   return attempt(async () => {
     const rounded = Math.round(watts);
     if (!(rounded > 50 && rounded < 700)) throw new Error("FTP should be between 50 and 700 W");

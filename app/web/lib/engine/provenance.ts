@@ -21,6 +21,7 @@ const FTP_METHODS: Record<string, { kind: ProvenanceKind; via: string }> = {
   manual: { kind: "measured", via: "entered by you" },
   criticalPower: { kind: "estimated", via: "critical power from your rides" },
   twentyMinute: { kind: "estimated", via: "95% of your best 20 minutes" },
+  rides: { kind: "estimated", via: "from your rides" },
   intervals: { kind: "synced", via: "intervals.icu" },
   guess: { kind: "estimated", via: "a starting guess from your weight" },
 };

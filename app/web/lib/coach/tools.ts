@@ -27,7 +27,9 @@ import { addDays } from "../engine/pmc";
 import { MINIMUM_BASELINE_DAYS } from "../engine/recovery";
 import { MIN_COVERED_MINUTES } from "../engine/exertion";
 import { raceDay } from "../engine/raceday";
+import { WAIT_LABELS } from "../engine/ftp-rides";
 import { mergeCurves, type PowerCurve } from "../engine/power";
+import type { FtpCheckData } from "../ftp-rides-data";
 import { weighInOn, type BodyMeasurement } from "../body-data";
 import type { StoredRide } from "../activities";
 import type { StoredFeedback, StoredPlanDay, TrainingState } from "../training";
@@ -67,6 +69,8 @@ export interface CoachData {
   units?: UnitSystem;
   /** What the rider tracks besides rides and the plan (Settings); everything when missing. */
   features?: Features;
+  /** What recent rides say FTP is (engine/ftp-rides.ts); null with Update FTP on Tests only, or no FTP. */
+  ftpCheck?: FtpCheckData | null;
   /** What the rider trains: riding plus the supplements switched on (Settings → Profile → Add to your plan). */
   sports?: Sports;
 }
@@ -124,7 +128,7 @@ export const TOOLS = [
   fn("get_events", "All goal events, past and upcoming, with priority (A peak, B short taper, C train through). Events with a course carry what it demands (course), how it is ridden (pack: solo, group or bunch) and any target finish time with the FTP it takes (timeTarget)."),
   fn("get_recovery", "Today's recovery score and its reasons, and daily HRV, resting heart rate, sleep stages, breathing rate and wrist temperature, plus each day's exertion (0-10, from heart rate all day: rides and off the bike) against your normal day.", { days: { type: "integer", minimum: 1, maximum: 365, description: "Default 14" } }),
   fn("get_body", "Weigh-ins (weight, body fat, BMI) and the 30-day trend.", { days: { type: "integer", minimum: 1, maximum: 730, description: "Default 90" } }),
-  fn("get_power", "Best power at standard durations over a window, watts per kg, the engine's FTP estimate, and FTP history.", {
+  fn("get_power", "Best power at standard durations over a window, watts per kg, the FTP best efforts prove (ftpEstimate), what normal rides say FTP is (ftpCheck: the last hard 20 minutes, corrected by the efforts since), and FTP history.", {
     days: { type: "integer", minimum: 7, maximum: 730, description: "Default 90" },
   }),
   fn("get_athlete", "Settings: FTP, heart rate thresholds, weight, age, minutes available per weekday, ramp rate, and progression levels per zone."),
@@ -900,6 +904,18 @@ function getBody(data: CoachData, days: number) {
   };
 }
 
+/** The FTP check as the engine read it. The estimate is the check's; ftpEstimate is only what best efforts prove. */
+function describeFtpCheck({ reading: r, next }: FtpCheckData) {
+  return {
+    result: r.status === "wait" ? `No estimate: ${WAIT_LABELS[r.wait!]}` : r.status === "same" ? "FTP looks right" : "A new FTP to offer",
+    ...(r.watts === null ? {} : { estimateWatts: r.watts, likelyRange: r.low === null ? null : `${r.low} to ${r.high}` }),
+    hard20Minutes: r.effort && { date: r.effort.date, watts: round(r.effort.best), ftpWatts: round(r.effort.watts) },
+    effortsSinceFtpWatts: r.since,
+    ridesInSixWeeks: r.rides,
+    nextCheck: next,
+  };
+}
+
 function getPower(data: CoachData, days: number) {
   const { state } = data;
   const tz = state.athlete.timezone;
@@ -913,6 +929,7 @@ function getPower(data: CoachData, days: number) {
     bestPower: merged ? curveSummary(merged, weight) : null,
     ftpEstimate: estimate ? { watts: round(estimate.watts), method: estimate.method, wPrimeKj: estimate.wPrime ? round(estimate.wPrime / 1000, 1) : undefined } : null,
     currentFtp: state.athlete.ftp,
+    ftpCheck: data.ftpCheck ? describeFtpCheck(data.ftpCheck) : null,
     ftpHistory: state.athlete.ftpHistory,
   };
 }

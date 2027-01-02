@@ -43,6 +43,7 @@ import { deleteBreak, deleteGoal, endPlan, pickWorkouts, replanWeek, previewPlan
 import { AutoTextarea } from "@/components/auto-textarea";
 import Dialog from "@/components/dialog";
 import Select from "@/components/select";
+import { ftpSource } from "@/lib/ftp-source";
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** The event kinds as <option>s for a Select, under a heading per sport when there's more than one. */
@@ -349,7 +350,7 @@ export function PlanForm({ today, nextMonday, events, plan }: { today: string; n
             </Select>
           </Field>
         ) : (
-          <Field label="Ends" hint={goal === "ftp" ? "The last week is easy, with a ramp test at the end" : undefined}>
+          <Field label="Ends" hint={goal === "ftp" ? (ftpSource() === "tests" ? "The last week is easy, with a ramp test at the end" : "The last week is easy, with one hard ride") : undefined}>
             <input name="end" type="date" defaultValue={plan?.end} min={today} className={`${input} w-full`} required />
           </Field>
         )}

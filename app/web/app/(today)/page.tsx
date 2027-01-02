@@ -9,6 +9,7 @@ import { mergeCurves } from "@/lib/engine/power";
 import { loadBodyMeasurements, weighInOn } from "@/lib/body-data";
 import { loadAthlete, loadStream, loadWatts } from "@/lib/activities";
 import { rideShape } from "@/lib/engine/week-glance";
+import { loadDueFtpCheck } from "@/lib/ftp-rides-data";
 import { loadTrainingState } from "@/lib/training";
 import { loadExtras, loadLiftDays } from "@/lib/extras-data";
 import { sports } from "@/lib/sports";
@@ -115,6 +116,7 @@ export default async function Today({ searchParams }: { searchParams?: Promise<R
 
   const ftpSince = addDays(today, -FTP_WINDOW_DAYS);
   const recentCurves = rides.filter((r) => r.powerCurve && localDate(r.startedAt, athlete.timezone) >= ftpSince).map((r) => r.powerCurve!);
+  const ftpCheck = sports().cycling ? await optional(loadDueFtpCheck(supabase, state)) : null;
   const estimate = recentCurves.length ? estimateFtp(mergeCurves(...recentCurves)) : null;
 
   return (
@@ -123,7 +125,7 @@ export default async function Today({ searchParams }: { searchParams?: Promise<R
       <Page>
         {syncDue.length > 0 && <AutoSync services={syncDue} />}
         <PhoneSyncNotice />
-        <TodayView state={state} body={body} estimate={estimate} ftpWindowDays={FTP_WINDOW_DAYS} coachEnabled={coachEnabled}
+        <TodayView state={state} body={body} estimate={estimate} ftpCheck={ftpCheck} ftpWindowDays={FTP_WINDOW_DAYS} coachEnabled={coachEnabled}
           healthLinked={Boolean(healthToken?.lastUsedAt) || Boolean(recoverySource?.connected)}
           recoverySource={recoverySource}
           review={review}

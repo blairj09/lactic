@@ -296,6 +296,15 @@ describe("saved plans", () => {
     expect(p.weeks.some((w) => w.phase === "build")).toBe(true);
   });
 
+  it("an FTP plan ends with a recovery week that keeps one hard ride when FTP comes from rides", () => {
+    const p = plan({ goals: [], frame: frame({ goal: "ftp", end: "2027-01-31" }), endTest: false });
+    const last = p.weeks.at(-1)!;
+    expect(last.phase).toBe("build");
+    expect(last.recoveryWeek).toBe(true);
+    expect(last.days.filter((d) => d.role === "key")).toHaveLength(1);
+    expect(p.weeks.flatMap((w) => w.days).some((d) => d.role === "test")).toBe(false);
+  });
+
   it("fits the first week into the days from the start, so setup day gets a ride when it has time", () => {
     // Mon rest, Tue-Thu 1 h, Fri rest, Sat 2 h, Sun 1.5 h; set up on a Thursday.
     const availability: [number, number, number, number, number, number, number] = [0, 60, 60, 60, 0, 120, 90];

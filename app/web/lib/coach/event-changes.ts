@@ -27,6 +27,7 @@ import {
 } from "../engine/plan";
 import { applyOverrides, sameSession } from "../engine/overrides";
 import { applyPicks } from "../engine/picks";
+import { ftpSource } from "../ftp-source";
 import type { TrainingState } from "../training";
 
 /** An event's fields as the coach gives them; a change gives only what changes. */
@@ -242,6 +243,7 @@ function planInput(state: EventState) {
     rampRate: state.athlete.rampRate,
     recentLongRide: state.recentLongRide,
     favorites: state.favoriteWorkouts ?? [],
+    endTest: ftpSource() === "tests",
   };
 }
 
