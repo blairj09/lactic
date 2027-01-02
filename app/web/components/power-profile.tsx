@@ -1,10 +1,10 @@
-import Link from "next/link";
 import PowerRadar from "@/components/power-radar";
 import { Dash } from "@/components/ui";
 import type { PowerCurve } from "@/lib/engine/power";
 import { powerProfile, PROFILE_CATEGORIES, type RiderType } from "@/lib/engine/profile";
 import { formatDuration } from "@/lib/format";
 import { formatWeight, readUnits } from "@/lib/units";
+import { FixLink } from "~/setup/fix";
 
 const TYPE_MEANING: Record<RiderType, string> = {
   sprinter: "Your short efforts rate highest: a sprinter.",
@@ -29,14 +29,10 @@ export default function PowerProfile({
   if (!weightKg) {
     return (
       <p className="text-sm text-muted">
-        The profile is in watts per kilo, so it needs your weight.{" "}
-        <Link href="/health" className="underline underline-offset-4">
-          Weigh in
-        </Link>{" "}
-        or add it in{" "}
-        <Link href="/settings" className="underline underline-offset-4">
-          Settings
-        </Link>
+        The profile is in watts per kilo.{" "}
+        <FixLink fix="weight" className="underline underline-offset-4">
+          Add your weight
+        </FixLink>
         .
       </p>
     );
@@ -49,6 +45,8 @@ export default function PowerProfile({
   return (
     <div className="space-y-4">
       {profile.type && <p className="text-[15px]">{TYPE_MEANING[profile.type]}</p>}
+      <div className="grid items-center gap-x-10 gap-y-4 lg:grid-cols-2">
+      <div className="space-y-4">
       <PowerRadar points={profile.points} compare={compare?.points} />
       {compare && (
         <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm text-muted">
@@ -60,6 +58,7 @@ export default function PowerProfile({
           </span>
         </div>
       )}
+      </div>
       <table className="num w-full text-right text-sm">
         <thead className="text-muted">
           <tr>
@@ -87,6 +86,7 @@ export default function PowerProfile({
           })}
         </tbody>
       </table>
+      </div>
       <p className="text-sm text-muted">
         Rated on Allen and Coggan&apos;s {sex === "female" ? "women's" : "men's"} table, {PROFILE_CATEGORIES[0].toLowerCase()} at the center to{" "}
         {PROFILE_CATEGORIES.at(-1)!.toLowerCase()} at the edge. Threshold is 95% of your best 20 minutes. W/kg uses {formatWeight(weightKg, readUnits())}.

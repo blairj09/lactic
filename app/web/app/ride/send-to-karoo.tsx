@@ -23,10 +23,10 @@ export default function SendToKaroo({ workout, today }: { workout: Workout; toda
   const days = Array.from({ length: DAYS_OFFERED }, (_, i) => addDays(today, i));
   return (
     <Panel title="Ride it outside">
-      <div className="space-y-3">
+      <div className="grid gap-5 md:grid-cols-2 md:gap-10">
+        <div className="space-y-3">
         <p className="text-sm text-muted">
-          Sends this workout to your bike computer (Karoo, Garmin, Wahoo) through intervals.icu, in place of that day&apos;s plan. Targets become power
-          ranges to hold by feel.
+          To your Karoo, Garmin or Wahoo through intervals.icu, in place of that day&apos;s plan. Targets become power ranges.
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <Select value={day} onChange={(v) => setDay(v)} aria-label="Day" className={input}>
@@ -41,6 +41,7 @@ export default function SendToKaroo({ workout, today }: { workout: Workout; toda
           </button>
         </div>
         {result && <Result ok={result.ok}>{result.message}</Result>}
+        </div>
         <WorkoutFiles workout={workout} />
       </div>
     </Panel>
@@ -65,10 +66,9 @@ function WorkoutFiles({ workout }: { workout: Workout }) {
     }
   };
   return (
-    <div className="space-y-2 border-t border-line pt-3">
+    <div className="space-y-3 border-t border-rule pt-5 md:border-t-0 md:pt-0">
       <p className="text-sm text-muted">
-        Or save it as a file. A .fit workout goes on a Garmin by copying it into the Garmin/NewFiles folder over USB, and other head units and apps
-        that take workout files can open it. Zwift and most trainer apps open the .zwo.
+        Or as a file: .fit for a Garmin (Garmin/NewFiles over USB) and other head units, .zwo for Zwift and most trainer apps.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <button className={button.secondary} disabled={busy} onClick={() => void save("fit")}>

@@ -3,14 +3,16 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { segmentRoles } from "@/lib/engine/segment-roles";
 import { intervalAt, powerZone, segmentRange, type Interval, type Workout } from "@/lib/engine/workout";
 import { describeTarget, formatTime } from "@/lib/format";
+import { DIFFICULTIES, DIFFICULTY_LABELS, RPE_LABELS, type Difficulty } from "@/lib/engine/feedback";
 import { ERG_MAX, ERG_MIN, ERG_STEP } from "@/lib/ride/erg";
 import { EXTEND_KINDS, type ExtendKind } from "@/lib/ride/extend";
 import type { RideTotals } from "@/lib/ride/totals";
 import type { FieldShown } from "@/lib/ride/fields";
 import { fieldKey } from "@/lib/ride/fields";
+import { fieldRoom } from "@/lib/ride/field-room";
 import { stepsTo } from "@/lib/ride/page-switch";
 import { DEFAULT_RIDE_PAGE, pageSlots, type FieldRef, type RidePage } from "@/lib/sdk/layout";
-import { ChangeArrow, FieldChart, FieldGrid, FieldValuesCompact, chartOwnsNumber, PageDots, PluginMark, TONE, hasChart, swipeHandlers, usePageKeys, useWheelSwipe, type Shown, type Tone } from "./field-grid";
+import { ChangeArrow, FieldChart, FieldGrid, FieldValuesCompact, chartOwnsNumber, PageDots, PluginMark, Steady, TONE, hasChart, swipeHandlers, usePageKeys, useWheelSwipe, type Shown, type Tone } from "./field-grid";
 import type { FieldLook, FieldValue, RideChart } from "@/lib/sdk/plugin-fields";
 import { zoneStyle } from "./blocks";
 import WorkoutChart, { liveWindow, type TracePoint } from "./workout-chart";
@@ -18,6 +20,7 @@ import { PartsLine } from "./route-card";
 import { feelLabel } from "./route-bike";
 import ClimbView from "./climb-view";
 import { useSettledTap } from "./keep-or-discard";
+import { feltLine } from "../ride-survey";
 
 const OverlayRouteMap = lazy(() => import("./overlay-route-map"));
 
@@ -92,6 +95,8 @@ export interface PlayerData {
   ended: boolean;
   /** After End: "ask" until the rider saves or discards it (onSave, onDiscard), then where that got to. Null when there's nothing to keep. */
   keep?: "ask" | "saving" | "saved" | "discarded" | null;
+  /** How the ride felt, as answered so far at its end (onFelt). */
+  felt?: { difficulty: Difficulty | null; rpe: number | null; note: string };
   /** Adaptive workouts (an experiment): null when it doesn't apply to this ride; `on` is this ride's switch. */
   adaptive: { on: boolean } | null;
   /** A change adaptive workouts just made (an ease, with Undo) or suggests (a bump). */
@@ -139,6 +144,13 @@ export interface PlayerControls {
   onExtend: () => void;
   /** Stops the ride, closes the overlay and asks whether to save or discard it. */
   onEnd: () => void;
+  /** After End: how it felt, saved with the ride. */
+  onFelt: (difficulty: Difficulty | null, rpe: number | null) => void;
+  /** After End: a note on the ride. Only where the ride runs, not over a link. */
+  onNote?: (note: string) => void;
+  /** After Save, in the overlay: opens the ride in Lactic, or just closes the overlay. */
+  onSeeRide: () => void;
+  onDone: () => void;
   /** After End: saves the ride. */
   onSave: () => void;
   /** After End: throws the ride away. */
@@ -387,7 +399,7 @@ export const pageShown = (page: RidePage, data: PlayerData, short = false): (Sho
   Array.from({ length: pageSlots(page) }, (_, i) => {
     const ref = page.fields[i];
     if (!ref) return undefined;
-    const f = shownField(ref, data, short);
+    const f = { ...shownField(ref, data, short), room: fieldRoom(ref, { workout: data.workout, duration: data.duration, open: !!data.erg || data.appTrainer || !!data.virtualRoute }) };
     return ref.wide ? { ...f, wide: true } : f;
   });
 
@@ -416,13 +428,15 @@ export function PlayerView({
   tools?: React.ReactNode;
 }) {
   // On a phone, once a ride is under way its controls dock above the tab bar, so they're never a scroll away.
-  const docked = data.elapsed > 0 && !data.ended && !data.finished;
+  const docked = isDocked(data);
   const fields = fieldsOf(data);
   const page = pageOf(fields.pages, fields.page);
   const { erg } = data;
+  // A workout's next intervals run in a row under the controls, so neither leaves the other half empty.
+  const upNext = !erg && !data.ended && !data.finished && !data.virtualRoute && !data.appTrainer;
   const wheel = useWheelSwipe(fields.pages.length > 1 ? controls.onPage : undefined);
   return (
-    <section aria-label="Workout" className="space-y-6 rounded-lg bg-surface p-5 sm:p-6">
+    <section aria-label="Workout" className="space-y-6 rounded-lg border border-line bg-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <h2 className="text-xl font-semibold tracking-tight">{data.workout.name}</h2>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -477,7 +491,7 @@ export function PlayerView({
         <PageDots names={fields.pages.map((p) => p.name)} page={fields.pages.indexOf(page)} onPage={controls.onPage} />
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className={upNext ? "flex flex-col gap-6 md:flex-col-reverse" : "grid gap-6 md:grid-cols-2"}>
         {erg && !data.ended && !data.ergOn ? (
           <GradeAdjuster grade={data.grade} onGrade={controls.onGrade} />
         ) : erg && !data.ended ? (
@@ -495,64 +509,61 @@ export function PlayerView({
         )}
         <div className="space-y-4">
           <div className={docked ? "max-md:hidden" : undefined}>
-            <PageControls data={data} controls={controls} />
+            <PageControls data={data} controls={controls} row={upNext} />
           </div>
           {extra}
         </div>
       </div>
       {docked && (
-        <>
-          {/* Room at the end of the page for the docked bar. */}
-          <div aria-hidden="true" className="h-48 md:hidden" />
-          <div
-            aria-label="Ride controls"
-            className="fixed inset-x-0 z-20 border-t border-line bg-surface px-4 py-3 md:hidden"
-            style={{ bottom: "calc(3.5rem + env(safe-area-inset-bottom, 0px))" }}
-          >
-            <div className="mx-auto max-w-md space-y-3">
-              <PageControls data={data} controls={controls} />
-              {dock}
-            </div>
+        <div
+          aria-label="Ride controls"
+          className="fixed inset-x-0 z-20 border-t border-line bg-surface px-4 py-3 md:hidden"
+          style={{ bottom: "calc(3.5rem + env(safe-area-inset-bottom, 0px))" }}
+        >
+          <div className="mx-auto max-w-md space-y-3">
+            <PageControls data={data} controls={controls} />
+            {dock}
           </div>
-        </>
+        </div>
       )}
     </section>
   );
 }
 
-/** The current interval and the next few. */
+/** Whether a phone docks the ride controls over the foot of the page. */
+export function isDocked(data: Pick<PlayerData, "elapsed" | "ended" | "finished">): boolean {
+  return data.elapsed > 0 && !data.ended && !data.finished;
+}
+
+/** The current interval and the next few: a list on a phone, one row of columns on a computer. */
 function UpNext({ data }: { data: PlayerData }) {
   const { current, ftp } = data;
   return (
-    <div className="space-y-4">
-      <div>
-        <h3 className="mb-2 text-sm text-muted">Now</h3>
+    <div className="num grid gap-x-5 text-[15px] md:auto-cols-fr md:grid-flow-col">
+      <div className="pb-3 md:border-t-2 md:border-ink md:pt-2 md:pb-0">
+        <h3 className="mb-0.5 text-sm text-muted">Now</h3>
         {current ? (
-          <p className="num flex items-center gap-2 text-lg">
+          <p className="flex items-center gap-2 font-medium">
             <ZoneDot zone={zoneOf(current)} />
             {formatTime(current.end - current.start)} at {describeTarget(current, ftp)}
           </p>
         ) : (
-          <p className="text-lg text-muted">{data.position > 0 ? "Workout complete." : "Not started."}</p>
+          <p className="text-muted">{data.position > 0 ? "Workout complete." : "Not started."}</p>
         )}
       </div>
-      <div>
-        <h3 className="mb-2 text-sm text-muted">Up next</h3>
-        {data.upcoming.length ? (
-          <ul className="num text-[15px]">
-            {data.upcoming.map((i) => (
-              <li key={i.index} className="flex items-center gap-3 border-t border-rule py-2">
-                <ZoneDot zone={zoneOf(i)} />
-                <span className="w-14">{formatTime(i.end - i.start)}</span>
-                <span>{describeTarget(i, ftp)}</span>
-                <span className="ml-auto text-muted">in {formatTime(i.start - data.position)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-[15px] text-muted">Nothing after this.</p>
-        )}
-      </div>
+      {data.upcoming.length ? (
+        data.upcoming.map((i) => (
+          <div key={i.index} className="flex items-center gap-3 border-t border-line py-2 md:flex-col-reverse md:items-start md:justify-end md:gap-0.5 md:pb-0">
+            <p className="flex items-center gap-2">
+              <ZoneDot zone={zoneOf(i)} />
+              {formatTime(i.end - i.start)} at {describeTarget(i, ftp)}
+            </p>
+            <span className="ml-auto text-sm text-muted md:ml-0">in {formatTime(i.start - data.position)}</span>
+          </div>
+        ))
+      ) : (
+        <p className="border-t border-line pt-2 text-muted">Nothing after this.</p>
+      )}
     </div>
   );
 }
@@ -781,14 +792,14 @@ export const playLabel = (data: PlayerData) =>
 
 /** A − value + group with its name, for intensity, grade and the ERG target. */
 export function Stepper({ label, value, onDown, onUp, downLabel, upLabel }: { label: string; value: string; onDown: () => void; onUp: () => void; downLabel: string; upLabel: string }) {
-  const step = "inline-flex size-10 items-center justify-center rounded-md text-lg text-ink transition-colors hover:bg-active";
+  const step = "inline-flex size-10 items-center justify-center rounded-md text-lg text-ink transition-colors hover:bg-active max-sm:w-9";
   return (
-    <div className="flex items-center gap-1 rounded-lg bg-raised py-1 pl-3 pr-1 hc:outline hc:outline-1 hc:outline-line">
+    <div className="flex items-center gap-1 rounded-lg max-sm:gap-0 bg-raised py-1 pl-3 pr-1 hc:outline hc:outline-1 hc:outline-line">
       <span className="mr-1 text-sm text-muted">{label}</span>
       <button className={step} onClick={onDown} aria-label={downLabel} title={downLabel}>
         <Icon d={ICON_MINUS} className="size-4" />
       </button>
-      <span className="num w-14 text-center text-[15px]">{value}</span>
+      <span className="num w-14 max-sm:w-12 text-center text-[15px]">{value}</span>
       <button className={step} onClick={onUp} aria-label={upLabel} title={upLabel}>
         <Icon d={ICON_PLUS} className="size-4" />
       </button>
@@ -800,7 +811,7 @@ export function Stepper({ label, value, onDown, onUp, downLabel, upLabel }: { la
  * The page's controls, in two rows: Back, Start/Pause and Skip together, big enough for a sweaty
  * hand; then what you adjust while riding (intensity, ERG, grade).
  */
-function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData; controls: PlayerControls; intensityStep?: number }) {
+function PageControls({ data, controls, intensityStep = 1, row = false }: { data: PlayerData; controls: PlayerControls; intensityStep?: number; /** Everything on one line, when it has the full width. */ row?: boolean }) {
   if (data.finished || data.ended) return null;
   const side =
     "inline-flex size-14 shrink-0 items-center justify-center rounded-lg bg-raised text-ink transition-colors hover:bg-active disabled:opacity-40";
@@ -810,8 +821,8 @@ function PageControls({ data, controls, intensityStep = 1 }: { data: PlayerData;
   const noWorkout = !!data.erg || data.appTrainer || !!data.virtualRoute;
   const paused = pausedMidRide(data);
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
+    <div className={row ? "space-y-3 md:flex md:items-center md:gap-3 md:space-y-0" : "space-y-3"}>
+      <div className={`flex items-center gap-2 ${row ? "md:min-w-0 md:flex-1" : ""}`}>
         {!noWorkout && (
           <button className={side} disabled={data.position <= 0} onClick={() => controls.onBack()} aria-label="Back" title="Back to the previous interval">
             <Icon d={ICON_BACK} />
@@ -975,11 +986,12 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
   const route = data.route ?? null;
   const chart = hasChart(page.template) || !!route;
   const paused = pausedMidRide(data);
-  const keep = data.ended && (data.keep === "ask" || data.keep === "saving");
+  // The ride's over: its end takes the whole strip, the live numbers go.
+  const keep = data.ended && (data.keep === "ask" || data.keep === "saving" || data.keep === "saved");
   const middle = chart || data.finished || !!data.adapt || paused || !!data.routeEnd || keep;
   const split = page.template === "standard" ? 5 : chart ? Math.ceil(shown.length / 2) : shown.length;
-  const left = slots.slice(0, split).filter((i) => shown[i]);
-  const right = slots.slice(split).filter((i) => shown[i]);
+  const left = keep ? [] : slots.slice(0, split).filter((i) => shown[i]);
+  const right = keep ? [] : slots.slice(split).filter((i) => shown[i]);
   // More than six big numbers don't fit in one row of the strip.
   const twoRows = page.template !== "standard" && Math.max(left.length, right.length) > 6;
   const mini = (i: number) => {
@@ -1005,9 +1017,11 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
     const tone = isInterval ? (data.autoPaused || data.startIn !== null ? "warning" : undefined) : f.tone;
     // On the standard page heart rate and cadence are smaller, as they were before layouts.
     const small = twoRows || (page.template === "standard" ? i >= 3 : shown.length > 4 && i >= 3);
-    return <Mini key={i} label={label} value={f.value} tone={tone} sub={sub} small={small} plugin={f.plugin} chart={f.chart} values={f.values} unit={f.unit} look={f.look} showUnit={f.showUnit} />;
+    return <Mini key={`${i} ${fieldKey(ref)}`} label={label} value={f.value} tone={tone} sub={sub} small={small} plugin={f.plugin} chart={f.chart} values={f.values} unit={f.unit} look={f.look} showUnit={f.showUnit} room={f.room} />;
   };
-  const [drawer, setDrawer] = useState(false);
+  const [opened, setDrawer] = useState(false);
+  // The controls go with the ride: its end is on the strip itself.
+  const drawer = opened && !keep;
   const root = useRef<HTMLDivElement>(null);
   /** Bumped on each touch inside the drawer, restarting its idle timer. */
   const [touched, setTouched] = useState(0);
@@ -1031,7 +1045,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
       localStorage.setItem(routeViewKey(routeWorkout), v);
     } catch {}
   };
-  const paging = fields.overlay.length > 1 && !drawer ? controls.onPage : undefined;
+  const paging = fields.overlay.length > 1 && !drawer && !keep ? controls.onPage : undefined;
   usePageKeys(win, paging);
   const wheel = useWheelSwipe(paging);
 
@@ -1050,9 +1064,9 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
       </section>
 
       {middle ? (
-      <div className={`flex ${data.routeEnd || keep || route ? "min-w-[30vw]" : "min-w-[20vw]"} flex-1 flex-col [container:end/size]`}>
+      <div className={`flex ${data.routeEnd || keep || route ? "min-w-[30vw]" : data.finished || paused || data.adapt ? "min-w-[20vw]" : "min-w-[12vw]"} flex-1 flex-col [container:end/size]`}>
         {keep ? (
-          <MiniKeep data={data} controls={controls} />
+          <MiniFinish data={data} controls={controls} />
         ) : data.finished ? (
           <MiniExtendOrEnd data={data} controls={controls} />
         ) : data.routeEnd ? (
@@ -1129,12 +1143,12 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
 
       ) : null}
 
-      {page.template === "standard" ? (
+      {keep ? null : page.template === "standard" ? (
         <dl aria-label="Ride so far" className="flex shrink-0 flex-col justify-center">
           {right.map((i) => {
             const f = shown[i];
             return f ? (
-              <div key={i} className="flex items-baseline justify-between gap-[3vh]">
+              <div key={`${i} ${fieldKey(page.fields[i])}`} className="flex items-baseline justify-between gap-[3vh]">
                 <dt className={`flex items-center gap-[0.35em] whitespace-nowrap text-muted ${MINI_LABEL}`}>
                   {f.plugin && <PluginMark />}
                   {f.label}
@@ -1145,7 +1159,9 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
                   ) : chartOwnsNumber(f.chart) ? (
                     <FieldChart chart={f.chart!} small valueSize="text-[clamp(13px,13vh,56px)]" />
                   ) : (
-                    (f.value ?? <span className="text-faint">–</span>)
+                    <Steady text={f.value} room={f.room} className="text-right">
+                      {f.value ?? <span className="text-faint">–</span>}
+                    </Steady>
                   )}
                 </dd>
               </div>
@@ -1168,7 +1184,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
         </button>
       )}
 
-      {fields.overlay.length > 1 && (
+      {fields.overlay.length > 1 && !keep && (
         <div className="absolute bottom-0 left-1/2 flex -translate-x-1/2" aria-label={`Page ${fields.overlay.indexOf(page) + 1} of ${fields.overlay.length}: ${page.name}`}>
           {fields.overlay.map((p, i) => (
             <button
@@ -1187,7 +1203,7 @@ export function MiniPlayer({ data, controls, onResize, onClose }: { data: Player
       )}
 
       {/* Controls: a full-height grey rail at the right edge (same width and grey as the panel's close column) opens a panel over the strip; the rest dims behind it. */}
-      {!drawer && (
+      {!drawer && !keep && (
         <button
           className="absolute inset-y-0 right-0 z-20 flex w-[clamp(26px,10vh,48px)] items-center justify-center border-l border-line bg-raised text-muted transition-colors hover:bg-active hover:text-ink"
           onClick={() => setDrawer(true)}
@@ -1533,45 +1549,127 @@ function MiniRouteEnd({ data, controls }: { data: PlayerData; controls: PlayerCo
   );
 }
 
+/** How the ride felt, from the page, with a press shown at once: over the link to the computer the answer takes a moment to come back. */
+export function useFelt(data: PlayerData, controls: PlayerControls) {
+  const difficulty = data.felt?.difficulty ?? null;
+  const rpe = data.felt?.rpe ?? null;
+  const [felt, setFelt] = useState({ difficulty, rpe });
+  useEffect(() => setFelt({ difficulty, rpe }), [difficulty, rpe]);
+  const set = (next: { difficulty: Difficulty | null; rpe: number | null }) => {
+    setFelt(next);
+    controls.onFelt(next.difficulty, next.rpe);
+  };
+  return { ...felt, setDifficulty: (d: Difficulty) => set({ difficulty: d, rpe: felt.rpe }), setRpe: (n: number) => set({ difficulty: felt.difficulty, rpe: n === felt.rpe ? null : n }) };
+}
+
+/** The saved strip closes by itself after this. */
+const SAVED_MS = 10_000;
+
+/** What the ride came to, in a line: time, average power, stress. */
+export const endLine = (data: PlayerData) =>
+  [formatTime(data.elapsed), data.totals.power !== null && `${data.totals.power} W avg`, data.totals.tss !== null && `Stress ${data.totals.tss}`].filter(Boolean).join(" · ");
+
 /**
- * The overlay's middle after End: Save or Discard (a second tap), so the ride's kept or not without going back to Lactic.
- * Save sits where End was (Paused's right-hand button) and Discard ignores taps for a moment, so a stray second tap on End can't throw the ride away.
+ * The overlay after End: how it felt beside Save and Discard (a second tap), then that it's saved, so a
+ * ride is finished without going back to Lactic. Save sits at the right, where End was, and Discard ignores
+ * taps for a moment, so a stray second tap on End can't throw the ride away.
  */
-function MiniKeep({ data, controls }: { data: PlayerData; controls: PlayerControls }) {
-  const h = `${MINI_H} end-wide:h-[clamp(28px,34vh,72px)]`;
-  const text = `${MINI_TEXT} end-wide:text-[clamp(13px,11vh,26px)]`;
-  const base = `inline-flex ${h} flex-1 items-center justify-center whitespace-nowrap rounded-md px-[0.8em] ${text} font-medium transition-colors disabled:opacity-40`;
+function MiniFinish({ data, controls }: { data: PlayerData; controls: PlayerControls }) {
+  const h = `${MINI_H} end-wide:h-[clamp(26px,22vh,64px)]`;
+  const text = `${MINI_TEXT} end-wide:text-[clamp(12px,8.5vh,24px)]`;
+  const base = `inline-flex ${h} items-center justify-center whitespace-nowrap rounded-md px-[0.8em] ${text} font-medium transition-colors disabled:opacity-40`;
+  const plain = "bg-raised text-ink hover:bg-active";
   const saving = data.keep === "saving";
+  const saved = data.keep === "saved";
   const [confirm, setConfirm] = useState(false);
   const counts = useSettledTap(confirm);
+  const felt = useFelt(data, controls);
   const ref = useRef<HTMLDivElement>(null);
+  const done = useRef(controls.onDone);
+  done.current = controls.onDone;
+  // The overlay's own timers: its window stays visible, so they aren't throttled.
   useEffect(() => {
     const win = ref.current?.ownerDocument.defaultView;
     if (!confirm || !win) return;
     const id = win.setTimeout(() => setConfirm(false), 4000);
     return () => win.clearTimeout(id);
   }, [confirm]);
-  const { power, tss } = data.totals;
+  useEffect(() => {
+    const win = ref.current?.ownerDocument.defaultView;
+    if (!saved || !win) return;
+    const id = win.setTimeout(() => done.current(), SAVED_MS);
+    return () => win.clearTimeout(id);
+  }, [saved]);
   return (
-    <div ref={ref} className="flex h-full min-w-0 flex-col justify-center gap-[2vh] end-wide:flex-row end-wide:items-center end-wide:gap-x-[4vh]">
+    <div ref={ref} className="flex h-full min-w-0 flex-col justify-center gap-[2vh] end-wide:flex-row end-wide:items-center end-wide:gap-x-[8vh]">
       <div className="min-w-0 end-wide:flex-1">
-        <div className={`truncate font-semibold ${MINI_LABEL} text-ink`}>Ride ended</div>
-        <div className={`num truncate text-muted ${MINI_LABEL}`}>
-          {[formatTime(data.elapsed), power !== null && `${power} W avg`, tss !== null && `Stress ${tss}`].filter(Boolean).join(" · ")}
+        <div className={`truncate font-semibold ${MINI_LABEL} end-wide:text-[clamp(13px,10vh,32px)] text-ink`}>{saved ? "Saved" : "Ride ended"}</div>
+        <div className={`num text-muted ${MINI_LABEL} ${saved ? "truncate" : "max-h-[2.6em] overflow-hidden leading-[1.3]"}`}>
+          {endLine(data)}
+          {saved && felt.difficulty && ` · ${feltLine({ difficulty: felt.difficulty, rpe: felt.rpe })}`}
         </div>
       </div>
-      <div className="flex gap-1.5 end-wide:shrink-0 end-wide:basis-[60%]">
-        <button
-          className={`${base} ${confirm ? "bg-negative text-on-primary hover:opacity-85" : "bg-raised text-ink hover:bg-active"}`}
-          disabled={saving}
-          onClick={() => counts() && (confirm ? controls.onDiscard() : setConfirm(true))}
-          title="Throw this ride away"
-        >
-          {confirm ? "Tap to discard" : "Discard"}
-        </button>
-        <button className={`${base} bg-primary text-on-primary hover:opacity-85`} disabled={saving} onClick={() => controls.onSave()}>
-          {saving ? "Saving…" : "Save"}
-        </button>
+      {!saved && (
+        <div role="group" aria-label="How did it feel?" className="flex min-w-0 flex-col gap-[2vh] end-wide:w-[46%] end-wide:shrink-0">
+          <div className={`truncate text-muted ${MINI_LABEL}`}>{felt.difficulty ? "Effort is optional" : "How did it feel?"}</div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {DIFFICULTIES.map((d) => (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={felt.difficulty === d}
+                disabled={saving}
+                className={`${base} !px-[0.3em] ${felt.difficulty === d ? "bg-accent text-white" : plain}`}
+                onClick={() => felt.setDifficulty(d)}
+              >
+                {DIFFICULTY_LABELS[d]}
+              </button>
+            ))}
+          </div>
+          {felt.difficulty && (
+            <div role="group" aria-label="Effort, 1 to 10" className="grid grid-cols-10 gap-1">
+              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={felt.rpe === n}
+                  title={RPE_LABELS[n]}
+                  disabled={saving}
+                  className={`num ${base} !px-0 ${felt.rpe === n ? "bg-accent text-white" : plain}`}
+                  onClick={() => felt.setRpe(n)}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <div className="flex gap-1.5 end-wide:shrink-0">
+        {saved ? (
+          <>
+            <button className={`${base} flex-1 ${plain}`} onClick={() => controls.onSeeRide()} title="Open the ride in Lactic">
+              See the ride
+            </button>
+            <button className={`${base} flex-1 bg-primary text-on-primary hover:opacity-85`} onClick={() => controls.onDone()} title="Close the overlay">
+              Done
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              className={`${base} flex-1 ${confirm ? "bg-negative text-on-primary hover:opacity-85" : plain}`}
+              disabled={saving}
+              onClick={() => counts() && (confirm ? controls.onDiscard() : setConfirm(true))}
+              title="Throw this ride away"
+            >
+              {confirm ? "Tap to discard" : "Discard"}
+            </button>
+            <button className={`${base} flex-1 bg-primary text-on-primary hover:opacity-85`} disabled={saving} onClick={() => controls.onSave()}>
+              {saving ? "Saving…" : "Save"}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -1628,7 +1726,7 @@ function MiniAdapt({ data, controls }: { data: PlayerData; controls: PlayerContr
   );
 }
 
-function Mini({ label, value, tone, sub, small, plugin, chart, values, unit, look, showUnit }: { label: string; value: number | string | undefined; tone?: Tone; sub?: string | null; small?: boolean; plugin?: boolean; chart?: RideChart; values?: FieldValue[]; unit?: string; look?: FieldLook; showUnit?: boolean }) {
+function Mini({ label, value, tone, sub, small, plugin, chart, values, unit, look, showUnit, room }: { label: string; value: number | string | undefined; tone?: Tone; sub?: string | null; small?: boolean; plugin?: boolean; chart?: RideChart; values?: FieldValue[]; unit?: string; look?: FieldLook; showUnit?: boolean; room?: string[] }) {
   if (values)
     // A few numbers in a compact block, so the strip stays the height it is.
     return (
@@ -1643,6 +1741,7 @@ function Mini({ label, value, tone, sub, small, plugin, chart, values, unit, loo
     );
   const owns = chartOwnsNumber(chart);
   const subTone = look?.subTone ?? tone;
+  const unitMark = showUnit && unit && <span className="ml-[0.12em] text-[0.4em] font-normal tracking-normal text-muted">{unit}</span>;
   return (
     <div className={`flex shrink-0 flex-col justify-center ${look?.emphasis === "quiet" ? "opacity-45" : ""}`}>
       <div className={`flex items-center gap-[0.35em] whitespace-nowrap text-muted ${MINI_LABEL}`}>
@@ -1651,9 +1750,11 @@ function Mini({ label, value, tone, sub, small, plugin, chart, values, unit, loo
       </div>
       {(value !== undefined || !chart) && !owns && (
         <div className={`num font-medium tracking-tight ${small ? MINI_VALUE_SMALL : MINI_VALUE} ${tone && !look?.zone ? TONE[tone] : ""}`} style={zoneStyle(look?.zone)}>
-          {value ?? <span className="text-faint">–</span>}
-          {look?.change && value !== undefined && <ChangeArrow change={look.change} />}
-          {showUnit && unit && value !== undefined && <span className="ml-[0.12em] text-[0.4em] font-normal tracking-normal text-muted">{unit}</span>}
+          <Steady text={value} room={room} arrow={!!look?.change} unit={unitMark}>
+            {value ?? <span className="text-faint">–</span>}
+            {look?.change && value !== undefined && <ChangeArrow change={look.change} />}
+            {value !== undefined && unitMark}
+          </Steady>
         </div>
       )}
       {chart && <FieldChart chart={chart} small valueSize={owns ? (small ? MINI_VALUE_SMALL : MINI_VALUE) : undefined} />}

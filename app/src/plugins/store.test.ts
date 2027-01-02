@@ -1,8 +1,9 @@
 // Installing, updating and approving plugins on SQLite, per device, and what the coach then sees.
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openSqlJs } from "~/db/sqljs";
 import { setSql, sql } from "~/db/sql";
 import { migrate } from "~/db/migrate";
+import { setOs } from "~/platform/native";
 import { setDeviceIdForTests } from "./device";
 import { packagePlugin, parsePackage, type PluginPackage } from "./package";
 import { approvePlugin, installPlugin, listPlugins, markSwitchedOff, preparePackage, readValues, recordValues, removePlugin, setCoachVisible, setPluginEnabled, updatePlugin } from "./store";
@@ -47,6 +48,36 @@ beforeAll(async () => {
 beforeEach(async () => {
   setDeviceIdForTests(MAC);
   await sql().batch(["plugins", "plugin_grants", "plugin_values"].map((t) => ({ sql: `DELETE FROM ${t}` })));
+});
+
+describe("on iPhone", () => {
+  afterEach(() => setOs("macos"));
+
+  it("leaves out plugins the computer synced over that Lactic doesn't ship", async () => {
+    await installPlugin(await pkg());
+    setDeviceIdForTests(PHONE);
+    setOs("android");
+    expect((await listPlugins()).map((p) => p.pluginId)).toEqual(["wprime-tools"]);
+    setOs("ios");
+    expect(await listPlugins()).toEqual([]);
+    await expect(approvePlugin("wprime-tools")).rejects.toThrow("isn't added");
+  });
+
+  it("runs Lactic's own, and never replaces the computer's plugin of the same id", async () => {
+    const entry = catalogEntries()[0]!;
+    const parsed = await parsePackage(await catalogText(entry));
+    if (!parsed.ok) throw new Error("catalog package");
+    await installPlugin(await pkg({ id: entry.id, name: "Mine" }));
+    setDeviceIdForTests(PHONE);
+    setOs("ios");
+    await expect(installPlugin(parsed.pkg, {}, CATALOG_ORIGIN)).rejects.toThrow("different version");
+    setOs("macos");
+    expect((await listPlugins())[0]?.manifest.name).toBe("Mine");
+    await removePlugin(entry.id);
+    setOs("ios");
+    await installPlugin(parsed.pkg, {}, CATALOG_ORIGIN);
+    expect((await listPlugins()).map((p) => [p.pluginId, p.state])).toEqual([[entry.id, "on"]]);
+  });
 });
 
 describe("plugin files", () => {

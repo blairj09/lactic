@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { button } from "@/components/ui";
 import type { StoredMessage } from "@/lib/coach/store";
 import { removeConversation, startConversation } from "./actions";
+import { useSharing } from "~/ai/sharing";
+import { CoachOff } from "~/ai/sharing-prompt";
 import CoachChat from "./coach-chat";
 import { onOpenCoach, shortcutHeld } from "./open";
 
@@ -132,7 +134,7 @@ export default function CoachDrawer() {
         if (hidden || (!open && shortcutHeld())) return;
         e.preventDefault();
         setOpen((o) => !o);
-      } else if (e.key === "Escape" && open) {
+      } else if (e.key === "Escape" && open && !e.defaultPrevented) {
         setOpen(false);
       }
     };
@@ -140,15 +142,19 @@ export default function CoachDrawer() {
     return () => window.removeEventListener("keydown", key);
   }, [open, hidden]);
 
+  // On a phone the coach waits for the rider to allow sharing with its AI company.
+  const sharing = useSharing();
+  const allowed = sharing?.sharing !== "declined" && sharing?.sharing !== "unasked";
+
   // Fresh messages each time it opens (a brief or check-in may have been added since), and the cursor
   // in the box. Not on a phone: the keyboard would cover the conversation the rider opened to read.
   useEffect(() => {
-    if (!open) return;
+    if (!open || !allowed) return;
     void load();
     if (window.matchMedia("(pointer: coarse)").matches) return;
     const focus = setTimeout(() => panel.current?.querySelector<HTMLTextAreaElement>("textarea[name=message]")?.focus(), 50);
     return () => clearTimeout(focus);
-  }, [open, load]);
+  }, [open, load, allowed]);
 
   // A link in the drawer (to Settings, say) goes to another page: on a narrow screen the drawer
   // would cover it, so it closes.
@@ -200,7 +206,15 @@ export default function CoachDrawer() {
         style={box ? { top: box.top, height: box.height, bottom: "auto", ["--drawer-bottom" as string]: box.keyboard ? "0px" : undefined } : undefined}
         className={`fixed inset-y-0 right-0 z-50 flex w-full flex-col pt-[env(safe-area-inset-top)] [--drawer-bottom:env(safe-area-inset-bottom)] border-l border-line bg-ground transition-transform duration-200 ease-out sm:w-[28rem] ${open ? "translate-x-0 shadow-2xl xl:shadow-none" : "translate-x-full"}`}
       >
-        {!data ? (
+        {sharing && sharing.sharing !== "allowed" ? (
+          <>
+            <Bar>
+              <h2 className="min-w-0 truncate text-base font-semibold tracking-tight">{name}</h2>
+              <CloseButton onClick={close} className="-mr-2" />
+            </Bar>
+            <CoachOff company={sharing.company.name} />
+          </>
+        ) : !data ? (
           <Bar>
             <p className={error ? "min-w-0 text-sm text-negative" : "animate-pulse text-sm text-muted"}>{error ?? "Loading the conversation..."}</p>
             <div className="-mr-2 flex shrink-0 items-center gap-3">

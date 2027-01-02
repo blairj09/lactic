@@ -25,6 +25,14 @@ describe("race day", () => {
     expect(day.timeline.at(-1)?.offset).toBe(300);
   });
 
+  it("takes 90 g an hour past two and a half hours unless it's ridden easy", () => {
+    const carbs = (g: Partial<Goal>) => raceDay({ ...fondo, ...g }, null, null).carbsPerHour;
+    expect(carbs({ intensity: "moderate" })).toBe(90);
+    expect(carbs({ intensity: "moderate", minutes: 149 })).toBe(60);
+    expect(carbs({ intensity: "easy" })).toBe(60);
+    expect(carbs({ kind: "gravel", intensity: undefined, minutes: undefined })).toBe(90);
+  });
+
   it("names the meal three hours out by when it falls", () => {
     expect(mealLabel("09:00")).toBe("Breakfast");
     expect(mealLabel("14:30")).toBe("Lunch");

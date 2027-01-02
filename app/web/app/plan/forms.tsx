@@ -34,12 +34,14 @@ import { useSports } from "@/lib/use-sports";
 import type { ActionResult } from "../actions";
 import PhaseStrip from "./phase-strip";
 import CourseField from "./course-field";
+import { RUNNING_OFFERED } from "@/lib/sports";
 import HyroxFields from "./hyrox-fields";
 import { HYROX_CATEGORY_LABELS, HYROX_DIVISION_LABELS, clock } from "@/lib/engine/hyrox";
 import EventSearch from "./event-search";
 import type { CourseLink, EventHit } from "@/lib/engine/course/events";
 import { deleteBreak, deleteGoal, endPlan, pickWorkouts, replanWeek, previewPlan, saveAvailability, saveBreak, saveGoal, savePlan } from "./actions";
 import { AutoTextarea } from "@/components/auto-textarea";
+import Dialog from "@/components/dialog";
 import Select from "@/components/select";
 import { ftpSource } from "@/lib/ftp-source";
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -97,22 +99,20 @@ export function GoalForm({ today, goal, onDone }: { today: string; goal?: Goal; 
     <form key={found?.event.id ?? "form"} action={action} className="space-y-3 text-sm">
       {goal && <input type="hidden" name="id" value={goal.id} />}
       <input type="hidden" name="minutes" value={minutes} />
-      <div className="flex flex-wrap gap-2">
-        <input name="name" placeholder="Event name" defaultValue={filled?.name} className={`${input} min-w-0 flex-1`} required />
-        <input name="date" type="date" min={goal ? undefined : today} defaultValue={filled?.date} className={input} required />
-        <input name="start_time" type="time" aria-label="Start time" title="Start time (optional)" defaultValue={filled?.startTime ?? ""} className={`${input} tabular-nums`} />
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Select name="kind" className={input} value={kind} onChange={(v) => pickKind(v as GoalKind)}>
+      <input name="name" placeholder="Event name" defaultValue={filled?.name} className={`${input} w-full`} required />
+      <div className="grid grid-cols-2 gap-2">
+        <input name="date" type="date" min={goal ? undefined : today} defaultValue={filled?.date} className={`${input} w-full min-w-0`} required />
+        <input name="start_time" type="time" aria-label="Start time" title="Start time (optional)" defaultValue={filled?.startTime ?? ""} className={`${input} w-full min-w-0 tabular-nums`} />
+        <Select name="kind" className={`${input} w-full min-w-0`} value={kind} onChange={(v) => pickKind(v as GoalKind)}>
           {kindOptions(groups)}
         </Select>
-        <Select name="priority" className={input} defaultValue={goal?.priority ?? "A"}>
+        <Select name="priority" className={`${input} w-full min-w-0`} defaultValue={goal?.priority ?? "A"}>
           <option value="A">A: peak for it</option>
           <option value="B">B: short taper</option>
           <option value="C">C: train through</option>
         </Select>
       </div>
-      {kind === "hyrox" && <HyroxFields goal={goal} onMinutes={setMinutes} />}
+      {RUNNING_OFFERED && kind === "hyrox" && <HyroxFields goal={goal} onMinutes={setMinutes} />}
       <div className={`flex flex-wrap items-center gap-2 ${kind === "hyrox" ? "hidden" : ""}`}>
         <span>Duration</span>
         <input
@@ -213,7 +213,7 @@ export function GoalList({ goals, today }: { goals: Goal[]; today: string }) {
                 {g.kind === "hyrox" && g.division && g.category ? ` ${HYROX_DIVISION_LABELS[g.division]} ${HYROX_CATEGORY_LABELS[g.category]}` : ""}
                 {g.goalSeconds ? ` · goal ${clock(g.goalSeconds)}` : ` · ${formatMinutes(goalMinutes(g))}`} · {goalIntensity(g)} · {formatDate(g.date)}{g.startTime ? `, ${g.startTime}` : ""}
               </span>
-              {g.kind === "hyrox" && g.date === today && (
+              {RUNNING_OFFERED && g.kind === "hyrox" && g.date === today && (
                 <Link href="/hyrox" className="ml-2 text-accent underline-offset-4 hover:underline">
                   Time your race
                 </Link>
@@ -251,14 +251,18 @@ function DeleteGoalButton({ id }: { id: string }) {
 const formatMinutes = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}` : `${m} min`);
 const formatDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-export function AvailabilityForm({ availability, rampRate }: { availability: Availability; rampRate: number }) {
-  const [state, action, pending] = useActionState(saveAvailability, null);
+export function AvailabilityForm({ availability, rampRate, onSaved }: { availability: Availability; rampRate: number; onSaved?: () => void }) {
+  const [state, action, pending] = useActionState(async (before: ActionResult | null, form: FormData) => {
+    const r = await saveAvailability(before, form);
+    if (r.ok) onSaved?.();
+    return r;
+  }, null);
   const [minutes, setMinutes] = useState<number[]>(availability);
   const hours = minutes.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0) / 60;
   return (
     <form action={action} className="space-y-3 text-sm">
       <p className="text-muted">Most minutes you can ride each day. Leave 0 for days off. The long ride goes on the day with the most time.</p>
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
         {WEEKDAYS.map((d, i) => (
           <label key={d} className="space-y-1 text-center">
             <span className="block text-xs text-muted">{d}</span>
@@ -270,7 +274,7 @@ export function AvailabilityForm({ availability, rampRate }: { availability: Ava
               step={15}
               value={minutes[i]}
               onChange={(e) => setMinutes(minutes.map((m, j) => (j === i ? Number(e.target.value) : m)))}
-              className={`${input} num w-full px-1 text-center`}
+              className={`${input} num w-full px-0 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
             />
           </label>
         ))}
@@ -289,6 +293,23 @@ export function AvailabilityForm({ availability, rampRate }: { availability: Ava
       </button>
       {state && <Result ok={state.ok}>{state.message}</Result>}
     </form>
+  );
+}
+
+/** Changes the time to train right where it's shown. */
+export function TimeButton(props: { availability: Availability; rampRate: number }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="underline underline-offset-4 hover:text-ink" onClick={() => setOpen(true)}>
+        Change
+      </button>
+      {open && (
+        <Dialog title="Time to train" wide onClose={() => setOpen(false)}>
+          <AvailabilityForm {...props} onSaved={() => setOpen(false)} />
+        </Dialog>
+      )}
+    </>
   );
 }
 
@@ -433,19 +454,17 @@ export function BreakForm({ today }: { today: string }) {
   const [riding, setRiding] = useState<BreakRiding>("off");
   return (
     <form action={action} className="space-y-3 text-sm">
-      <div className="flex flex-wrap gap-2">
-        <input name="start" type="date" min={today} aria-label="First day" className={input} required />
-        <input name="end" type="date" min={today} aria-label="Last day" className={input} required />
-        <Select name="kind" defaultValue="travel" className={input}>
+      <div className="grid grid-cols-2 gap-2">
+        <input name="start" type="date" min={today} aria-label="First day" className={`${input} w-full min-w-0`} required />
+        <input name="end" type="date" min={today} aria-label="Last day" className={`${input} w-full min-w-0`} required />
+        <Select name="kind" defaultValue="travel" className={`${input} w-full min-w-0`}>
           {BREAK_KINDS.map((k) => (
             <option key={k} value={k}>
               {BREAK_KIND_LABELS[k]}
             </option>
           ))}
         </Select>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Select name="riding" value={riding} onChange={(v) => setRiding(v as BreakRiding)} className={input}>
+        <Select name="riding" value={riding} onChange={(v) => setRiding(v as BreakRiding)} className={`${input} w-full min-w-0`}>
           {BREAK_RIDING.map((r) => (
             <option key={r} value={r}>
               {BREAK_RIDING_LABELS[r]}

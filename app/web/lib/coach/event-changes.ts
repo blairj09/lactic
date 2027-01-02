@@ -93,7 +93,7 @@ export type PlanEffect = {
 };
 
 export type EventState = Pick<TrainingState, "today" | "plan" | "levels" | "goals" | "athlete" | "fitness" | "fatigue" | "activePlan" | "breaks"> &
-  Partial<Pick<TrainingState, "favoriteWorkouts" | "customWorkouts" | "picks" | "changedDays" | "plans" | "todayStored">>;
+  Partial<Pick<TrainingState, "favoriteWorkouts" | "recentLongRide" | "customWorkouts" | "picks" | "changedDays" | "plans" | "todayStored">>;
 
 const ISO = /^\d{4}-\d\d-\d\d$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -241,6 +241,7 @@ function planInput(state: EventState) {
     fatigue: state.fatigue,
     levels: state.levels,
     rampRate: state.athlete.rampRate,
+    recentLongRide: state.recentLongRide,
     favorites: state.favoriteWorkouts ?? [],
     endTest: ftpSource() === "tests",
   };

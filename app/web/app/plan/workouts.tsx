@@ -37,6 +37,7 @@ import type { ExtraKind } from "@/lib/engine/extras";
 import type { CustomWorkout } from "@/lib/custom-workouts";
 import FavoriteButton from "@/components/favorite-button";
 import RunProfile from "@/components/run-profile";
+import { RUNNING_OFFERED } from "@/lib/sports";
 import HyroxSteps from "@/components/hyrox-steps";
 import { WorkoutRow, WorkoutSheet } from "@/components/workout-list";
 import { Segmented, button, input } from "@/components/ui";
@@ -46,6 +47,18 @@ import { setFavorite } from "../ride/actions";
 import { saveDayFixed } from "./actions";
 import { addExtra } from "./extra-actions";
 import type { ActionResult } from "../actions";
+
+const kept = new Map<string, unknown>();
+
+/** useState that outlives the screen, until Lactic closes: a search or filter is still there after a look at Ride. */
+function useKept<T>(key: string, initial: T) {
+  const [value, setValue] = useState<T>(() => (kept.has(key) ? (kept.get(key) as T) : initial));
+  const set = (next: T) => {
+    kept.set(key, next);
+    setValue(next);
+  };
+  return [value, set] as const;
+}
 
 type SportTab = "rides" | "runs" | "lifts" | "core" | "flexibility" | "hyrox";
 const SPORT_TAB_LABELS: Record<SportTab, string> = { rides: "Rides", runs: "Runs", lifts: "Strength", core: "Core", flexibility: "Flexibility", hyrox: "Hyrox" };
@@ -84,7 +97,8 @@ export default function Workouts({
   lastLift: { at: string; sets: LiftSet[] } | null;
 }) {
   const tabs = (Object.keys(SPORT_TAB_LABELS) as SportTab[]).filter((t) => show[t]);
-  const [sport, setSport] = useState<SportTab>(tabs[0] ?? "rides");
+  const [picked, setSport] = useKept<SportTab>("Workouts.sport", tabs[0] ?? "rides");
+  const sport = tabs.includes(picked) ? picked : (tabs[0] ?? "rides");
   const [favorites, setFavorites] = useState<string[]>(initialFavorites);
   const [error, setError] = useState<string | null>(null);
 
@@ -108,7 +122,7 @@ export default function Workouts({
       {error && <p className="text-sm text-negative">{error}</p>}
       {sport === "rides" ? (
         <RideWorkouts saved={saved} ftp={ftp} days={days} levels={levels} slots={slots} {...fav} />
-      ) : sport === "runs" ? (
+      ) : RUNNING_OFFERED && sport === "runs" ? (
         <RunWorkouts days={days} runThreshold={runThreshold} planned={plannedRuns} {...fav} />
       ) : sport === "lifts" ? (
         <LiftWorkouts days={days} lastLift={lastLift} focus="strength" {...fav} />
@@ -116,9 +130,9 @@ export default function Workouts({
         <LiftWorkouts days={days} lastLift={null} focus="core" {...fav} />
       ) : sport === "flexibility" ? (
         <FlexWorkouts days={days} {...fav} />
-      ) : (
+      ) : RUNNING_OFFERED ? (
         <HyroxWorkouts days={days} {...fav} />
-      )}
+      ) : null}
     </div>
   );
 }
@@ -277,8 +291,8 @@ function mineItem(c: CustomWorkout, favorites: string[]): BrowseItem {
 }
 
 function RideWorkouts({ saved, ftp, days, levels, slots, favorites, heart }: Fav & { saved: CustomWorkout[]; ftp: number | null; days: Day[]; levels: Levels; slots: PlanSlot[] }) {
-  const [f, setF] = useState<Filters>(NO_FILTERS);
-  const [sort, setSort] = useState<Sort>("plan");
+  const [f, setF] = useKept<Filters>("RideWorkouts.f", NO_FILTERS);
+  const [sort, setSort] = useKept<Sort>("RideWorkouts.sort", "plan");
   const [open, setOpen] = useState<BrowseItem | null>(null);
 
   const all = useMemo<BrowseItem[]>(
@@ -366,10 +380,10 @@ const runKey = (r: RunWorkout) => `run:${r.id}`;
 const runMinutes = (r: RunWorkout) => Math.round(runSeconds(r) / 60);
 
 function RunWorkouts({ days, runThreshold, planned, favorites, heart }: Fav & { days: Day[]; runThreshold: number | null; planned: { id: string; label: string }[] }) {
-  const [types, setTypes] = useState<RunType[]>([]);
-  const [lengths, setLengths] = useState<Length[]>([]);
-  const [favOnly, setFavOnly] = useState<"favorites"[]>([]);
-  const [query, setQuery] = useState("");
+  const [types, setTypes] = useKept<RunType[]>("RunWorkouts.types", []);
+  const [lengths, setLengths] = useKept<Length[]>("RunWorkouts.lengths", []);
+  const [favOnly, setFavOnly] = useKept<"favorites"[]>("RunWorkouts.favOnly", []);
+  const [query, setQuery] = useKept("RunWorkouts.query", "");
   const [open, setOpen] = useState<RunWorkout | null>(null);
 
   const pass = (r: RunWorkout, skip?: "types" | "lengths" | "fav") =>
@@ -447,10 +461,10 @@ const MusclePills = ({ muscles }: { muscles: Muscle[] }) => (
 function LiftWorkouts({ days, lastLift, focus, favorites, heart }: Fav & { days: Day[]; lastLift: { at: string; sets: LiftSet[] } | null; focus: "strength" | "core" }) {
   const ROUTINES = LIFT_ROUTINES.filter((r) => (focus === "core") === (r.group === "core"));
   const GROUPS = ROUTINE_GROUPS.filter((g) => g !== "flexibility" && (focus === "core") === (g === "core"));
-  const [groupsPicked, setGroupsPicked] = useState<RoutineGroup[]>([]);
-  const [muscles, setMuscles] = useState<Muscle[]>([]);
-  const [favOnly, setFavOnly] = useState<"favorites"[]>([]);
-  const [query, setQuery] = useState("");
+  const [groupsPicked, setGroupsPicked] = useKept<RoutineGroup[]>(`LiftWorkouts.${focus}.groupsPicked`, []);
+  const [muscles, setMuscles] = useKept<Muscle[]>(`LiftWorkouts.${focus}.muscles`, []);
+  const [favOnly, setFavOnly] = useKept<"favorites"[]>(`LiftWorkouts.${focus}.favOnly`, []);
+  const [query, setQuery] = useKept(`LiftWorkouts.${focus}.query`, "");
   const [open, setOpen] = useState<LiftRoutine | null>(null);
 
   const repeat = useMemo(() => {
@@ -561,8 +575,8 @@ function LiftWorkouts({ days, lastLift, focus, favorites, heart }: Fav & { days:
 
 function FlexWorkouts({ days, favorites, heart }: Fav & { days: Day[] }) {
   const [open, setOpen] = useState<LiftRoutine | null>(null);
-  const [favOnly, setFavOnly] = useState<"favorites"[]>([]);
-  const [query, setQuery] = useState("");
+  const [favOnly, setFavOnly] = useKept<"favorites"[]>("FlexWorkouts.favOnly", []);
+  const [query, setQuery] = useKept("FlexWorkouts.query", "");
   const words = query.trim().toLowerCase();
   const routines = FLEX_ROUTINES.filter((r) => (!favOnly.length || favorites.includes(liftKey(r))) && (!words || r.name.toLowerCase().includes(words) || r.lifts.some((l) => l.name.toLowerCase().includes(words))));
   const line = (r: LiftRoutine) => `${r.minutes} min · ${r.about}`;

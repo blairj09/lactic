@@ -63,29 +63,52 @@
   <article class="legal">
     <p class="eyebrow">Privacy</p>
     <h1>Your data stays yours.</h1>
-    <p class="lede">Lactic keeps your training on your own devices. There&apos;s no Lactic account and no Lactic server holding your rides, health or settings. This page covers the Lactic desktop app (Mac, Windows, Linux), the Lactic Fit iPhone app and its Apple Watch app, and this website.</p>
-    <p>Last updated 11 November 2026.</p>
+    <p class="lede">Lactic keeps your training on your own devices. There&apos;s no Lactic account and no Lactic server holding your rides, health or settings. This page covers the Lactic desktop app (Mac, Windows, Linux), the Lactic Fit app for iPhone, Apple Watch and Android, and this website.</p>
+    <p>Last updated 2 January 2027.</p>
 
     <h2>What stays on your devices</h2>
-    <p>Your profile, plan, rides, recovery and sleep numbers, weight, coach chats and settings live in one database file on your computer, and in the iPhone app on your iPhone. API keys and sign-ins are kept in your system&apos;s keychain. Lactic has no analytics or tracking in the apps, and we don&apos;t sell or share your data with anyone.</p>
+    <p>Your profile, plan, rides, recovery and sleep numbers, weight, coach chats and settings live in one database file on your computer, and in the phone app on your phone. API keys and sign-ins are kept in your system&apos;s secure storage (Keychain or Keystore on a phone). The apps keep your data until you delete it. Lactic has no analytics or tracking in the apps, and we don&apos;t sell or share your data with anyone.</p>
 
     <h2>Apple Health</h2>
-    <p>With your permission, the iPhone app reads sleep, heart rate variability, resting heart rate, heart rate, breathing rate, wrist temperature, steps, active energy, VO2 max and workouts from Apple Health, and writes your Lactic rides back to Health as cycling workouts with their heart rate, distance and energy. Health data is used only to give you recovery scores and fit your training. It&apos;s never used for advertising, never sold, and never sent to Lactic. It moves only between your own devices, as below, and to services you choose to connect.</p>
+    <p>With your permission, the iPhone app reads these from Apple Health:</p>
+    <ul>
+      <li>sleep, heart rate variability, resting heart rate, heart rate, breathing rate and wrist temperature</li>
+      <li>steps, active energy and VO2 max</li>
+      <li>weight and body fat</li>
+      <li>your workouts, with their distance and running measures</li>
+    </ul>
+    <p>It writes your Lactic rides to Health as cycling workouts, with heart rate, power, cadence, distance and energy, and the weigh-ins you record in Lactic (weight and body fat). The Apple Watch app reads your heart rate during a ride or a lift, and saves lifts to Health with your effort.</p>
+    <p>To turn access off, open the Health app and find Lactic under your profile &rarr; Apps.</p>
 
-    <h2>Between your iPhone and your computer</h2>
-    <p>When you pair the iPhone app with your computer, the two sync directly over your local network, encrypted with a key only your two devices know. When they can&apos;t reach each other, the iPhone can leave encrypted updates in your own iCloud Drive for your computer to pick up. Nothing goes through a Lactic server.</p>
+    <h2>Health Connect</h2>
+    <p>With your permission, the Android app reads these from Health Connect, including in the background so your morning recovery is ready when you are:</p>
+    <ul>
+      <li>sleep, heart rate variability, resting heart rate, heart rate and breathing rate</li>
+      <li>steps, active energy and VO2 max</li>
+      <li>your workouts and their distance</li>
+    </ul>
+    <p>It writes your Lactic rides to Health Connect, with heart rate, power, cadence, distance and energy.</p>
+    <p>To turn access off, open Health Connect &rarr; App permissions &rarr; Lactic. Lactic stops reading and writing straight away.</p>
+
+    <h2>How health data is used</h2>
+    <p>Data from Apple Health and Health Connect is used only for Lactic&apos;s recovery and training features. It&apos;s never used for advertising, never sold, and never sent to Lactic. It moves only between your own devices, as in &ldquo;Between your phone and your computer&rdquo;, and to another company only when you choose to connect its service, such as an AI coach.</p>
+
+    <h2>Between your phone and your computer</h2>
+    <p>When you pair the phone app with your computer, the two sync directly over your local network, encrypted with a key only your two devices know. Nothing goes through a Lactic server.</p>
 
     <h2>Services you choose to connect</h2>
     <p>Lactic only talks to these if you turn them on, and each gets only what it needs. Their own privacy policies apply to what you send them.</p>
     <ul>
-      <li><strong>Your AI coach.</strong> If you use the built-in coach, the messages you send and the training data it looks up to answer you (plan, rides, recovery numbers) go to the AI provider you pick, with your own key: OpenRouter, Anthropic, OpenAI, Google, or another provider you set up. A model running on your computer keeps it all local. If you coach through an AI app such as Claude Desktop, that app reads from Lactic on your computer. With no coach, nothing goes anywhere.</li>
+      <li><strong>Your AI coach.</strong> If you use the built-in coach, the messages you send and the training data it looks up to answer you (plan, rides, recovery numbers) go to the AI provider you pick, with your own key: OpenRouter, Anthropic, OpenAI, Google, Groq, or another provider you set up. That can include numbers that came from Apple Health or Health Connect, such as your sleep and heart rate. The phone app asks you before anything is shared, and you can turn sharing off again in Settings &rarr; Coach. If web search is on, the coach&apos;s search questions go to OpenRouter and its search partner. A model running on your computer keeps it all local. If you coach through an AI app such as Claude Desktop, that app reads from Lactic on your computer. With no coach, nothing goes anywhere.</li>
       <li><strong>intervals.icu.</strong> Brings your ride history, sleep and weight in, and sends your rides and planned workouts back, using your intervals.icu key.</li>
       <li><strong>Strava</strong> (if you connect it). Lactic posts your rides to your Strava account. When you sign in, lactic.fit passes your sign-in to Strava to get your access, because an open-source app can&apos;t keep its own Strava secret. It hands the access straight back to your device and doesn&apos;t store or log it.</li>
-      <li><strong>Race courses</strong> (an experiment). Searching for a race asks BikeReg and Ride with GPS; the course&apos;s location goes to Open-Meteo for the weather forecast. Route maps load from OpenStreetMap.</li>
+      <li><strong>Garmin Connect</strong> (if you connect it). Lactic uploads your rides to your Garmin account. You sign in on Garmin&apos;s own page, and the access stays on your device.</li>
+      <li><strong>Maps and routes.</strong> Route maps load from OpenFreeMap and OpenStreetMap. When you draw a route, the points you place go to an OpenStreetMap routing service so the line can follow roads, and a place you search for goes to OpenStreetMap&apos;s search.</li>
+      <li><strong>Race courses</strong> (an experiment). Searching for a race asks BikeReg and Ride with GPS; the course&apos;s location goes to Open-Meteo for the weather forecast.</li>
     </ul>
 
     <h2>Feedback you send</h2>
-    <p>When you use Send feedback, your note, and a screenshot only if you attach one, go through lactic.fit to become an issue on Lactic&apos;s public GitHub page, where anyone can read it. You see exactly what will be sent before you send it. Leave out anything you don&apos;t want public.</p>
+    <p>When you use Send feedback, your note, and a screenshot or an app check (your gear, connections and recent activity in the app) only if you add them, go through lactic.fit to become an issue on Lactic&apos;s public GitHub page, where anyone can read it. You see exactly what will be sent before you send it. Leave out anything you don&apos;t want public. Reporting a Coach reply works the same way: what you pick and any note are sent, and the reply itself only if you tick it.</p>
 
     <h2>Updates</h2>
     <p>The desktop app checks GitHub for new versions of Lactic. That check sends nothing about you or your training.</p>
@@ -94,7 +117,7 @@
     <p>lactic.fit is hosted on Vercel and counts page visits and download clicks with Vercel Web Analytics, which uses no cookies and doesn&apos;t identify you. The live demo runs entirely in your browser with made-up data. A ride in your browser on lactic.fit stays in that tab unless you post it to Strava: then lactic.fit passes the ride and your Strava sign-in to Strava, disconnects Lactic from your Strava straight after, and stores nothing.</p>
 
     <h2>Deleting your data</h2>
-    <p>Settings &rarr; Your data &rarr; Delete all my data removes every ride, plan, setting and saved key from that device. Deleting the iPhone app removes its data from your iPhone. Data you sent to a connected service stays there until you delete it in that service.</p>
+    <p>Settings &rarr; Your data &rarr; Delete all my data removes every ride, plan, setting and saved key from that device. Deleting the phone app removes its data from your phone. Rides and weigh-ins saved to Apple Health or Health Connect stay there until you delete them in that app. Data you sent to a connected service stays there until you delete it in that service.</p>
 
     <h2>Children</h2>
     <p>Lactic isn&apos;t aimed at children under 13 and doesn&apos;t knowingly collect anything from them.</p>

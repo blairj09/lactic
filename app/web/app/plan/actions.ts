@@ -243,6 +243,7 @@ export async function previewPlan(_: PlanPreview | null, form: FormData): Promis
       fatigue: state.fatigue,
       levels: state.levels,
       rampRate: state.athlete.rampRate,
+      recentLongRide: state.recentLongRide,
       favorites: state.favoriteWorkouts,
       endTest: ftpSource() === "tests",
     });

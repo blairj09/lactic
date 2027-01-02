@@ -6,10 +6,25 @@ Write for riders: what they can now do or what works better, one short line each
 
 ## Next
 
+- An iPhone syncs with your computer directly, and no longer through iCloud. Away from home it keeps working and catches up when the two are near each other again.
+- On iPhone, Lactic runs its own plugins. Plugins you add from GitHub or a file run on your computer.
+- On your phone, Lactic asks before Coach shares your training with the AI service you picked, and says what it sends. Say no and Coach stays off on that phone; change it any time in Settings → Coach.
+- Every Coach reply has a Report button, for anything offensive, unsafe or wrong. Your report leaves the reply out unless you tick it.
+- Settings → Help and about links to the privacy policy. On iPhone, Garmin Connect is set up on your computer only, which keeps uploading your phone's rides too.
+- Fewer detours: Ride now on today's workout in the Plan calendar, Last ride on Today opens that ride, Time available changes right on Plan, a search in Plan's workouts is still there when you come back, and leaving Draw a route returns you to your virtual route.
+- Set things up where you notice them. A missing FTP, weight, intervals.icu connection or trainer feel now opens a small dialog on the page you're on instead of sending you to Settings, and each Finish setting up step opens over Today.
+- On Android 17, Lactic asks for the Nearby devices permission so the phone can sync with your computer. Android 17 blocks syncing without it.
+- Health Connect's "Read privacy policy" says everything Lactic reads and adds, and opens the full policy.
+- Rides and Health numbers open over the page you're on. Look, then close it (on a phone, swipe down) and you're back at the same month, filter and scroll. Open as a page still gives you the full page on a computer.
+- Finish a ride where you are. In the overlay, say how it felt and save right there, and your game stays in front. On the Ride page, Save ride turns into how it went: your numbers, planned against done, Share image and Favorite. On iPhone and Android the ride screen does the same, full screen. You're asked how it felt once, and can change it after.
+- Ending a computer's ride from your phone asks how it felt too. Saving an unfinished ride keeps you on the screen you were on.
+- Numbers in the ride overlay and on the Ride page keep their width, so nothing shifts when power goes from 2 to 3 to 4 digits.
 - A ride keeps going when you open another screen in Lactic. On the computer the overlay opens by itself so the ride stays in view, and the Ride tab takes you back to it.
 - The update notice shows on every page, including Ride and your saved rides. During a ride it waits until you've saved, and the sensor bar offers the update instead.
 - Starting a plan on a day with nothing planned shows a rest day when you already have rides in Lactic. "Your first ride" is now only for new riders.
 - A lift finished on Apple Watch is saved once and always with its sets, even if it reaches the phone twice or saving is interrupted.
+- The long ride builds up to your event by at most half an hour at a time, starting from the longest ride you've done lately, instead of jumping there in one week.
+- Event fuel now suggests 90 g of carbs an hour, not 60, for moderate events over two and a half hours, like most gran fondos and gravel races.
 - Adding Lactic to Claude Desktop leaves Claude's settings file alone when it has a mistake in it, and tells you how to fix it.
 - A free ride's chart is all about what you just rode: live power, heart rate and cadence fill it, up to now at the right edge, instead of leaving most of it empty for what's ahead. The overlay shows your last 10 minutes; the Ride page and phone show the whole ride.
 - Ask Coach for a workout the library doesn't have ("50 minutes that feels like a hockey game") and it writes one for you, with its chart, length, TSS and level against yours. Ask for changes, save it to My workouts or put it on a day. Find it in Plan → Workouts under Mine, tagged From your coach. Works from Claude and other connected AI apps too.
@@ -69,6 +84,7 @@ Write for riders: what they can now do or what works better, one short line each
 - Apply and Dismiss on Lactic's cards in an AI app now work only from the card itself. For a card from before this update, use Lactic instead.
 - If your saved keys can't be read, saving a new one no longer erases the old ones.
 - Max heart rate in Settings → Profile fits in a small window.
+- Tidier screens: today's workout takes the full width with Something else beside Start ride, Ride shows its controls and what's next in two neat rows, Plan opens on your weeks with the forecast after them, and cards across Progress, Health and Plan setup line up without empty gaps.
 
 ## 0.3.12
 

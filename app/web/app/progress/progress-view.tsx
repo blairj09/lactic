@@ -114,10 +114,10 @@ export default function ProgressView({
       {review}
 
       <div className="sticky top-12 z-10 -mx-4 space-y-2 border-b border-line bg-ground px-4 py-3 sm:-mx-6 sm:px-6">
-        <RangePicker range={range} onChange={pickRange} today={today} earliest={earliest} compare={compare} onCompareChange={setCompare} />
+        <RangePicker range={range} onChange={pickRange} today={today} earliest={earliest} compare={compare} onCompareChange={setCompare} summary={ride && !compared ? `${current.rides} ${current.rides === 1 ? "ride" : "rides"} · ${hoursMinutes(current.seconds)}` : undefined} />
       </div>
 
-      {ride && <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {ride && compared && <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {summaries.map((s, i) => (
           <Stat key={i} label={`${labels[i]} · ${formatRange(s.range)}`} value={`${s.rides} ${s.rides === 1 ? "ride" : "rides"}`} detail={hoursMinutes(s.seconds)} />
         ))}

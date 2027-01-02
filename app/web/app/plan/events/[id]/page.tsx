@@ -20,6 +20,7 @@ import { HomeElevationForm, MeasureDrag, RaceTargetForm, RefreshForecast, Scienc
 import { loadRiderDrag } from "@/lib/calibration";
 import { defaultPack, PACK_LABELS, ROAD_KINDS } from "@/lib/engine/course/pacing";
 import { clock } from "@/lib/engine/course/target";
+import { FixLink } from "~/setup/fix";
 
 export const metadata = { title: "Pre-race report · Lactic" };
 export const dynamic = "force-dynamic";
@@ -147,11 +148,18 @@ export default async function PreRacePage({ params }: { params: Promise<{ id: st
           <Notice>
             Times and watts assume {pacing.assumedFtp ? `an FTP of ${pacing.ftp} W` : ""}
             {pacing.assumedFtp && pacing.assumedWeight ? " and " : ""}
-            {pacing.assumedWeight ? `${pacing.weightKg} kg` : ""}. Set yours in{" "}
-            <Link href="/settings" className="underline">
-              Settings
-            </Link>{" "}
-            for your own.
+            {pacing.assumedWeight ? `${pacing.weightKg} kg` : ""}.{" "}
+            {pacing.assumedFtp && (
+              <FixLink fix="ftp" className="underline">
+                Set your FTP
+              </FixLink>
+            )}
+            {pacing.assumedFtp && pacing.assumedWeight ? " · " : ""}
+            {pacing.assumedWeight && (
+              <FixLink fix="weight" className="underline">
+                Add your weight
+              </FixLink>
+            )}
           </Notice>
         )}
         {ROAD_KINDS.includes(goal.kind) && (

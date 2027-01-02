@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { button } from "@/components/ui";
-import { isDesktop, openExternal } from "~/platform/native";
+import { isDesktop, openExternal, isPhone } from "~/platform/native";
+import { PRIVACY_URL } from "~/platform/links";
 import { isBeta } from "~/app/beta";
 import { checkForUpdate, installUpdate, releaseUrl, updatesSupported, useUpdates } from "./updates";
 
@@ -61,11 +62,18 @@ export function AboutSetting() {
         </button>
       </p>
       <p className="text-muted">
+        Your data stays on your devices.{" "}
+        <button type="button" className="text-ink underline underline-offset-4" onClick={() => void openExternal(PRIVACY_URL)}>
+          Privacy policy
+        </button>
+      </p>
+      {/* The App Store and Google Play don't let apps link to tips outside their own billing. */}
+      {!isPhone() && <p className="text-muted">
         Enjoying it? Chip in to keep it going.{" "}
         <button type="button" className="text-ink underline underline-offset-4" onClick={() => void openExternal(SUPPORT_URL)}>
           Support Lactic
         </button>
-      </p>
+      </p>}
     </div>
   );
 }

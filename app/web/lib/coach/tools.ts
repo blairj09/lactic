@@ -226,9 +226,13 @@ export const TOOLS = [
       minutes: { type: "integer", minimum: 10, maximum: 1440, description: "Expected time, riding or running; the kind's usual when not given" },
       intensity: { type: "string", enum: [...INTENSITIES] },
       start_time: { type: "string", description: "Local start, HH:MM" },
-      division: { type: "string", enum: [...HYROX_DIVISIONS], description: "Hyrox only; sets the station weights" },
-      category: { type: "string", enum: [...HYROX_CATEGORIES], description: "Hyrox only; mixed is for doubles and relay" },
-      goal_time: { type: "string", description: "Hyrox only: goal finish time, H:MM:SS" },
+      ...(RUNNING_OFFERED
+        ? {
+            division: { type: "string", enum: [...HYROX_DIVISIONS], description: "Hyrox only; sets the station weights" },
+            category: { type: "string", enum: [...HYROX_CATEGORIES], description: "Hyrox only; mixed is for doubles and relay" },
+            goal_time: { type: "string", description: "Hyrox only: goal finish time, H:MM:SS" },
+          }
+        : {}),
       reason,
     },
     ["action", "reason"],

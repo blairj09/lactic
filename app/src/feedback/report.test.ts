@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildIssue, checkFile, diagnosticsText, githubBody, githubIssueUrl, issueTitle, MAX_URL, relayPayload } from "./report";
+import { buildIssue, checkFile, diagnosticsText, githubBody, githubIssueUrl, issueTitle, MAX_MESSAGE, MAX_URL, relayPayload, replyReport } from "./report";
 
 const system = { version: "0.1.1", os: "macos", osVersion: "15.1.0", arch: "aarch64" };
 
@@ -30,6 +30,12 @@ describe("feedback report", () => {
     expect(big.trimmed).toBe(true);
     expect(big.url.length).toBeLessThanOrEqual(MAX_URL);
     expect(new URL(big.url).searchParams.get("body")).toContain("Long one");
+  });
+
+  it("reports a Coach reply, with its text only when given", () => {
+    expect(replyReport({ reason: "Unsafe advice", note: "  ", reply: null })).toBe("Coach reply reported: Unsafe advice");
+    expect(replyReport({ reason: "Offensive", note: " Rude ", reply: "Line one\n\nLine two" })).toBe("Coach reply reported: Offensive\n\nRude\n\nThe reply:\n\n> Line one\n>\n> Line two");
+    expect(replyReport({ reason: "Something else", note: "", reply: "x".repeat(9000) })).toHaveLength(MAX_MESSAGE);
   });
 
   it("sends the relay only the message, system and ticked app check", () => {

@@ -33,6 +33,7 @@ export default function CompletedRide({
   answer,
   ftp,
   timeZone,
+  saved,
 }: {
   ride: StoredRide;
   /** Other rides today, newest first. */
@@ -43,6 +44,8 @@ export default function CompletedRide({
   answer: StoredFeedback | null;
   ftp: number | null;
   timeZone: string;
+  /** Just saved, at the end of the ride: how it felt (with a way to change it) and what to do next, in place of when it was ridden and the link. */
+  saved?: { felt: React.ReactNode; actions: React.ReactNode };
 }) {
   const session = planned?.session ?? null;
   const share = planned ? completion(planned, ride) : null;
@@ -56,7 +59,7 @@ export default function CompletedRide({
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-muted">
         {mark && <Pill tone={MARK_TONE[mark]}>{DAY_MARK_LABELS[mark]}</Pill>}
         <span>
-          Ridden at {clockTime(ride.startedAt, timeZone)} · {sourceLabel(ride.source)}
+          {saved ? "Saved" : `Ridden at ${clockTime(ride.startedAt, timeZone)} · ${sourceLabel(ride.source)}`}
           {share !== null && ` · ${Math.round(share * 100)}% of the plan${planned!.stress > 0 && ride.trainingStress !== null ? "'s stress" : "'s time"}`}
         </span>
         {execution && (
@@ -65,6 +68,7 @@ export default function CompletedRide({
           </span>
         )}
       </p>
+      {saved?.felt}
 
       <StatStrip cols={4} phone={2}>
         <Stat label="Time" value={formatDuration(ride.durationSeconds)} sub={ride.distanceMeters ? formatDistance(ride.distanceMeters, readUnits()) : undefined} />
@@ -98,7 +102,7 @@ export default function CompletedRide({
             Planned: {session.workout.name} · {ZONE_LABELS[session.zone]} · {formatDuration(session.duration)} · {Math.round(session.stress)} TSS
           </p>
         )}
-        {answer && (
+        {answer && !saved && (
           <p className="text-muted">
             Felt {DIFFICULTY_LABELS[answer.difficulty].toLowerCase()}
             {answer.rpe ? ` · RPE ${answer.rpe}, ${RPE_LABELS[answer.rpe].toLowerCase()}` : ""}
@@ -117,9 +121,13 @@ export default function CompletedRide({
         ))}
       </div>
 
-      <Link href={`/rides/${ride.id}`} className={button.secondary}>
-        See the whole ride
-      </Link>
+      {saved ? (
+        saved.actions
+      ) : (
+        <Link href={`/rides/${ride.id}`} className={button.secondary}>
+          See the whole ride
+        </Link>
+      )}
     </div>
   );
 }

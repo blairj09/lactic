@@ -48,7 +48,7 @@ export function WeekForm({ values: v, onChange, error }: { values: WeekValues; o
           <h3 className="font-medium">When can you {sports().cycling ? "ride" : "train"}?</h3>
           <span className="num text-sm text-muted">{total.toFixed(1)} h a week</span>
         </div>
-        <div className="grid grid-cols-7 gap-2">
+        <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
           {WEEKDAYS.map((d, i) => (
             <label key={d} className="space-y-1.5 text-center">
               <span className="block text-xs font-medium text-muted">{d}</span>

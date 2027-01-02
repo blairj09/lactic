@@ -49,7 +49,7 @@ Lactic sets the watts for every interval. The workout starts with your first ped
 
 - **202 workouts built in.** 25 each for recovery, endurance, tempo, sweet spot, threshold, VO2 max, anaerobic and sprints, plus ramp and 20-minute FTP tests. Or build your own, or bring in .zwo, .erg and .mrc files. Filter them by type, length and level, with the ones that fit your plan first.
 - **Your fields.** Pick a layout (1 to 10 big numbers, with or without the chart), choose what each shows, and add pages to swipe through. Build your own fields without code, like 10-second power or % of FTP.
-- **Overlay.** Keeps the ride on top of Zwift, a video or a browser, full screen included, with every control for the ride, from Trainer feel to how a route ends. Look around the rest of Lactic mid-ride and it opens by itself; the ride keeps going.
+- **Overlay.** Keeps the ride on top of Zwift, a video or a browser, full screen included, with every control for the ride, from Trainer feel to saving it and saying how it felt. Look around the rest of Lactic mid-ride and it opens by itself; the ride keeps going.
 - **Virtual routes (experimental).** Ride an event's course, a GPX, TCX or FIT file or made-up hills, with a live map, a profile colored by grade and a head-unit Climb view in the overlay. Ride the whole route or pick its climbs, the last few miles or your own stretch. The trainer follows the grade, or holds a workout's targets while the route sets your speed. Draw your own route on the map (it follows bike-friendly roads from OpenStreetMap) or add a course file. Routes are kept on your computer and phone, and on a phone you can share a GPX straight into Lactic. Saved distance is marked virtual.
 - **Free ride, with or without another app.** Hold watts in Lactic, or ride Zwift, Rouvy or MyWhoosh while Lactic floats your fields on top and records the ride without touching the trainer.
 - **Today's ride or the coach's pick.** The Ride page shows both, ready to start.
@@ -98,11 +98,11 @@ Write your own with the [starter and SDK](plugins/), or hand [AI-GUIDE.md](plugi
 
 | Coach | What you get |
 | --- | --- |
-| **Built-in** | Chat inside Lactic on a model you pick: OpenRouter (just sign in, no key to copy), Anthropic, OpenAI, Gemini, any OpenAI-compatible API, or a free local model with Ollama or LM Studio. A morning brief and weekly workout picks. |
+| **Built-in** | Chat inside Lactic on a model you pick: OpenRouter (just sign in, no key to copy), Anthropic, OpenAI, Gemini, any OpenAI-compatible API, or a free local model with Ollama or LM Studio. A morning brief and weekly workout picks. On a phone, Lactic asks before it shares your training with the provider. |
 | **An AI app you already use** | Lactic runs an MCP server on your computer. One click adds it to Claude Desktop; any MCP app can connect. Apps that show MCP Apps, like Claude Desktop, get Lactic cards in the chat: workout suggestions to apply, rides and fitness charts. In Claude Code and Cowork on Mac, Windows or Linux, add the [Lactic plugin](claude-plugin/): `/plugin install lactic --marketplace blairj09/lactic`. |
 | **None** | The plan, the workouts and your numbers. Nothing leaves your computer. |
 
-The coach reads the engine's numbers through tools and **suggests** changes: a workout (with its chart), a new one it writes from your description and you save to My workouts, a move or swap, an event, or a new or changed plan. Its card lists what changes, and nothing changes until you press **Apply**. **App history** (Settings → Your data) lists every change to your plan, settings, workouts and plugins, who made it (you, the coach, an AI app or Lactic), and lets you undo any of them. Keys live in your OS keychain. Cloud models stop at a monthly limit you set (default $10). See [choosing a coach model](docs/coach-models.md).
+The coach reads the engine's numbers through tools and **suggests** changes: a workout (with its chart), a new one it writes from your description and you save to My workouts, a move or swap, an event, or a new or changed plan. Its card lists what changes, and nothing changes until you press **Apply**. Every reply has a **Report** button for anything offensive, unsafe or wrong. **App history** (Settings → Your data) lists every change to your plan, settings, workouts and plugins, who made it (you, the coach, an AI app or Lactic), and lets you undo any of them. Keys live in your OS keychain. Cloud models stop at a monthly limit you set (default $10). See [choosing a coach model](docs/coach-models.md).
 
 ### On your phone
 

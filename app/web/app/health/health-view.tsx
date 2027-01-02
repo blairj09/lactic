@@ -24,6 +24,7 @@ import { usualHrRecovery } from "@/lib/engine/hr-recovery";
 import type { RideRecovery } from "@/lib/hr-recovery-data";
 import { ExertionPanel, hoursMinutes, LinkPanel, WeighInTable } from "./parts";
 import { formatWeight, readUnits, tempDeltaIn, temperatureUnit, weightIn, weightUnit } from "@/lib/units";
+import { FixLink } from "~/setup/fix";
 
 export const TREND_DAYS = 30;
 export const WEIGHT_DAYS = 90;
@@ -114,6 +115,7 @@ export default function HealthView({
           {recovery.today ? (
             <LastNight
               recovery={recovery}
+              foot={recovery.sleep && <SleepLine sleep={recovery.sleep} timeZone={tz} />}
               source={null}
               timeZone={tz}
               exertionUsual={exertion.normal?.mean ?? null}
@@ -132,7 +134,7 @@ export default function HealthView({
               <p className="text-sm text-muted">No night recorded yet.</p>
             </Panel>
           )}
-          {recovery.sleep && <SleepLine sleep={recovery.sleep} timeZone={tz} />}
+          {!recovery.today && recovery.sleep && <SleepLine sleep={recovery.sleep} timeZone={tz} />}
           {!hasWatch && (
             <Notice>Exertion counts rides only. Send daytime heart rate from Apple Health to count the whole day.</Notice>
           )}
@@ -178,16 +180,11 @@ export default function HealthView({
               <TrendChart label="Temperature change by night" days={trendDays} values={series((d) => (d.wristTempDeltaC === null ? null : tempDeltaIn(d.wristTempDeltaC, units)))} normal={0} unit={temperatureUnit(units)} decimals={1} signed />
             </TrendPanel>}
             {trend.stages.length > 0 && (
-              <div className="md:col-span-2 lg:col-span-3">
+              <div className={STAGES_SPAN[[hrrShown, breathing, wristTemp].filter(Boolean).length]}>
                 <TrendPanel href={metricHref("sleep")} title="Sleep stages" note="Hours by night">
                   <StageBars days={trendDays} nights={trend.stages} sleepNeedHours={athlete.sleepNeedHours} />
                 </TrendPanel>
               </div>
-            )}
-            {tracking.weight && (
-              <TrendPanel href={metricHref("body")} title="Weight" note={`Last ${WEIGHT_DAYS} days, ${weightUnit(units)}`}>
-                <TrendChart label="Weight by day" days={weightDays} values={weights} unit={weightUnit(units)} decimals={1} bridge />
-              </TrendPanel>
             )}
           </div>
         </section>
@@ -227,20 +224,16 @@ export default function HealthView({
               }
             />
           </StatStrip>
-          {/* Without recovery there's no Trends section, so the weight trend sits here. */}
-          {!tracking.recovery && (
-            <TrendPanel href={metricHref("body")} title="Weight" note={`Last ${WEIGHT_DAYS} days, ${weightUnit(units)}`}>
+          <TrendPanel href={metricHref("body")} title="Weight" note={`Last ${WEIGHT_DAYS} days, ${weightUnit(units)}`}>
               <TrendChart label="Weight by day" days={weightDays} values={weights} unit={weightUnit(units)} decimals={1} bridge />
-            </TrendPanel>
-          )}
+          </TrendPanel>
           <Panel>
             <WeighIn profile={ready ? { male: athlete.sex === "male", heightCm: athlete.heightCm!, age: ageOn(athlete.birthDate!, today) } : null} />
             {!ready && (
               <p className="mt-3 text-sm text-muted">
-                Add your height, birth date and sex in{" "}
-                <Link href="/settings" className="underline underline-offset-4">
-                  Settings
-                </Link>{" "}
+                <FixLink fix="body" className="underline underline-offset-4">
+                  Add your height, birth date and sex
+                </FixLink>{" "}
                 for body composition.
               </p>
             )}
@@ -258,6 +251,9 @@ export default function HealthView({
 
 
 
+
+/** Sleep stages takes what the last row of trends has left (six always show, then HR recovery, breathing and wrist temp), so no cell sits empty. */
+const STAGES_SPAN = ["md:col-span-2 lg:col-span-3", "lg:col-span-2", "md:col-span-2 lg:col-span-1", "lg:col-span-3"];
 
 /** Last night's times and stages, as one quiet line under the stats. */
 function SleepLine({ sleep, timeZone }: { sleep: SleepDetail; timeZone: string }) {

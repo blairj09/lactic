@@ -34,7 +34,7 @@ const CHART_HEIGHT = 220;
 const VO2_WINDOW = 90;
 
 /** One metric up close: its history over the chosen range, what's behind it, and what it means. */
-export default async function MetricDetail({ metric, days, inSheet = false }: { metric: MetricKey; days: number; inSheet?: boolean }) {
+export default async function MetricDetail({ metric, days }: { metric: MetricKey; days: number }) {
   const supabase = await createClient();
   const athlete = await loadAthlete(supabase);
   const ctx: Ctx = { supabase, athlete, today: localDate(new Date(), athlete.timezone), days };
@@ -69,9 +69,7 @@ export default async function MetricDetail({ metric, days, inSheet = false }: { 
 
   return (
     <>
-      <div className={inSheet ? "pr-10" : undefined}>
-        <PageHeader title={info.title} line={info.line} actions={<RangeLinks metric={metric} days={days} />} />
-      </div>
+      <PageHeader title={info.title} line={info.line} actions={<RangeLinks metric={metric} days={days} />} />
       {body}
       <Panel title="About this number">
         <div className="max-w-3xl space-y-3 text-[15px] text-muted">

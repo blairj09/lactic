@@ -12,7 +12,7 @@ name: iPhone app
 # that branch.
 #
 # The modular-ui branch (pushes, or Run workflow with "Lactic Modular") builds the Lactic Modular
-# testing app instead: bundle id fit.lactic.modular, its own App Group, iCloud container, Bonjour
+# testing app instead: bundle id fit.lactic.modular, its own App Group, Bonjour
 # service and TestFlight app, so it never reaches the real Lactic app or its testers. Until that
 # app exists in App Store Connect, the job notes it and skips the build. Xcode signs it with
 # certificates Apple manages, so no iPhone certificate secret is needed, but the key must be
@@ -88,7 +88,14 @@ jobs:
           swiftc -typecheck -parse-as-library -sdk "$ios" -target arm64-apple-ios17.0-simulator src-tauri/ios/widgets/Shared.swift src-tauri/ios/widgets/iPhone.swift src-tauri/ios/widgets/Fields.swift src-tauri/ios/widgets/RideActivity.swift src-tauri/plugins/lactic-phone/ios/Sources/RideActivityAttributes.swift
           watch=$(xcrun --sdk watchsimulator --show-sdk-path)
           swiftc -typecheck -parse-as-library -sdk "$watch" -target arm64-apple-watchos10.0-simulator src-tauri/ios/widgets/Shared.swift src-tauri/ios/watch/App.swift src-tauri/ios/watch/Ride.swift src-tauri/ios/watch/Lift.swift src-tauri/ios/watch/Hyrox.swift src-tauri/ios/watch/MuscleFigure.swift
+          # Running and Hyrox, which are left out of the app for now (RUNNING_OFFERED), still compile.
+          swiftc -typecheck -parse-as-library -D RUNNING_OFFERED -sdk "$watch" -target arm64-apple-watchos10.0-simulator src-tauri/ios/widgets/Shared.swift src-tauri/ios/watch/App.swift src-tauri/ios/watch/Ride.swift src-tauri/ios/watch/Lift.swift src-tauri/ios/watch/Hyrox.swift src-tauri/ios/watch/MuscleFigure.swift
+          swiftc -typecheck -parse-as-library -D RUNNING_OFFERED -sdk "$ios" -target arm64-apple-ios17.0-simulator src-tauri/plugins/lactic-phone/ios/Sources/WatchRunSchedule.swift
           swiftc -typecheck -parse-as-library -sdk "$watch" -target arm64-apple-watchos10.0-simulator src-tauri/ios/widgets/Shared.swift src-tauri/ios/watch/Widgets.swift
+        working-directory: app
+
+      - name: The privacy manifests and Info.plist are well formed
+        run: plutil -lint src-tauri/ios/PrivacyInfo.xcprivacy src-tauri/ios/widgets/PrivacyInfo.xcprivacy src-tauri/Info.ios.plist
         working-directory: app
 
       - name: The iPhone and the computer speak the same wire format, directly too
@@ -166,12 +173,12 @@ jobs:
         with:
           workspaces: app/src-tauri
           key: ios-device
-      - name: Lactic Modular's iCloud container and Bonjour service
-        # This checkout's copy only: the Info.plist entries ios/Lactic.entitlements' ids match
-        # (ios-project.sh switches those).
+      - name: Lactic Modular's name and Bonjour service
+        # This checkout's copy only: its entitlements' ids are switched by
+        # ios-project.sh.
         if: steps.app.outputs.ready == 'true' && env.MODULAR == 'true'
         run: |
-          sed -i '' -e 's/iCloud\.fit\.lactic\.app/iCloud.fit.lactic.modular/' -e 's/_lactic\._tcp/_lactic-modular._tcp/' \
+          sed -i '' -e 's/_lactic\._tcp/_lactic-modular._tcp/' \
             -e 's|<string>Lactic</string>|<string>Lactic Modular</string>|' src-tauri/Info.ios.plist
           grep -n 'modular\|Modular' src-tauri/Info.ios.plist
         working-directory: app
@@ -212,7 +219,7 @@ jobs:
         working-directory: app
       - name: Signed entitlements
         # What the app and each extension were signed with, and what their profiles allow. Stops
-        # the upload if any lacks the App Group the widgets share.
+        # the upload if any lacks the App Group the widgets share, or Apple's privacy manifest.
         if: steps.app.outputs.ready == 'true'
         run: |
           dir=$(mktemp -d) && unzip -q "$IPA" -d "$dir"
@@ -227,6 +234,7 @@ jobs:
               *"group.$BUNDLE_ID"*) ;;
               *) echo "::error title=$name::Signed without the App Group the widgets share"; missing=1 ;;
             esac
+            test -f "$b/PrivacyInfo.xcprivacy" || { echo "::error title=$name::No privacy manifest (PrivacyInfo.xcprivacy)"; missing=1; }
           done < <(find "$dir/Payload" -maxdepth 6 \( -name '*.app' -o -name '*.appex' \))
           exit "$missing"
         working-directory: app

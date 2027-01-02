@@ -4,6 +4,7 @@
 
 import { env } from "./globals";
 import { builtinReady, coachSetup, mcpOn, SECRET_AI, webSearchOn } from "~/ai/settings";
+import { sharing } from "~/ai/sharing";
 import { offerWebSearch } from "~/ai/web-search";
 import { secretStatus } from "~/platform/secrets";
 import { invoke, isDesktop } from "~/platform/native";
@@ -11,8 +12,10 @@ import { invoke, isDesktop } from "~/platform/native";
 export async function applyEnv() {
   const setup = await coachSetup();
   const keySaved = setup.mode === "builtin" && setup.provider?.hasKey ? Boolean(await secretStatus(SECRET_AI).catch(() => null)) : false;
-  offerWebSearch(builtinReady(setup, keySaved) && webSearchOn(setup));
-  if (builtinReady(setup, keySaved) && setup.chat) {
+  // On a phone, only once the rider has allowed sharing with the company behind it.
+  const on = builtinReady(setup, keySaved) && (await sharing(setup)) === "allowed";
+  offerWebSearch(on && webSearchOn(setup));
+  if (on && setup.chat) {
     env.OPENROUTER_API_KEY = "keychain:ai";
     env.OPENROUTER_MODEL = setup.chat.model;
     env.OPENROUTER_VISION_MODEL = setup.vision?.model ?? setup.chat.model;

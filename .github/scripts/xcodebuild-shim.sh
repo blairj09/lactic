@@ -20,7 +20,7 @@ done
 
 # Tauri archives without code signing and then signs only the app's executable, with no
 # entitlements. The export copies each bundle's entitlements from its signature in the archive, so
-# the IPA lost all of them (Health, iCloud, the App Group the widgets share). Before the export, sign
+# the IPA lost all of them (Health, the App Group the widgets share). Before the export, sign
 # every bundle in the archive with its target's entitlements file, innermost first; the export then
 # re-signs them for distribution and keeps those entitlements.
 archive=""
