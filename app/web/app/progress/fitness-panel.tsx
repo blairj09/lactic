@@ -1,4 +1,4 @@
-import { Dash, SectionTitle, Stat, StatStrip } from "@/components/ui";
+import { Dash, Panel, Stat, StatStrip } from "@/components/ui";
 import { formatDay } from "@/lib/format";
 import type { FitnessSummary } from "@/lib/health-summary";
 import { metricHref } from "../health/metrics";
@@ -19,8 +19,8 @@ export default function FitnessPanel({ fitness, today }: { fitness: FitnessSumma
         : fromRides(today, `from your best 5 minutes in the last ${FITNESS_DAYS} days`);
   const tag = (p: Provenance | null) => (p ? <ProvenanceTag source={p} today={today} /> : undefined);
   return (
-    <section className="space-y-3">
-      <SectionTitle
+    <Panel
+        title="VO2 max"
         meta={
           fitness.source === "power"
             ? `Now, from your best 5 minutes in the last ${FITNESS_DAYS} days`
@@ -29,8 +29,6 @@ export default function FitnessPanel({ fitness, today }: { fitness: FitnessSumma
               : undefined
         }
       >
-        VO2 max
-      </SectionTitle>
       <StatStrip cols={3} phone={2}>
         <Stat
           label="VO2 max"
@@ -79,9 +77,9 @@ export default function FitnessPanel({ fitness, today }: { fitness: FitnessSumma
           }
         />
       </StatStrip>
-      <p className="text-sm text-muted">
+      <p className="mt-4 text-sm text-muted">
         VO2 max comes from your best 5-minute W/kg (ACSM cycling equation). Fitness age is the age whose average VO2 max matches yours (HUNT study).
       </p>
-    </section>
+    </Panel>
   );
 }

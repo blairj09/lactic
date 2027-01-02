@@ -22,6 +22,8 @@ Write for riders: what they can now do or what works better, one short line each
 - The update notice shows on every page, including Ride and your saved rides. During a ride it waits until you've saved, and the sensor bar offers the update instead.
 - Starting a plan on a day with nothing planned shows a rest day when you already have rides in Lactic. "Your first ride" is now only for new riders.
 - A lift finished on Apple Watch is saved once and always with its sets, even if it reaches the phone twice or saving is interrupted.
+- The long ride builds up to your event by at most half an hour at a time, starting from the longest ride you've done lately, instead of jumping there in one week.
+- Event fuel now suggests 90 g of carbs an hour, not 60, for moderate events over two and a half hours, like most gran fondos and gravel races.
 - Adding Lactic to Claude Desktop leaves Claude's settings file alone when it has a mistake in it, and tells you how to fix it.
 - A free ride's chart is all about what you just rode: live power, heart rate and cadence fill it, up to now at the right edge, instead of leaving most of it empty for what's ahead. The overlay shows your last 10 minutes; the Ride page and phone show the whole ride.
 - Ask Coach for a workout the library doesn't have ("50 minutes that feels like a hockey game") and it writes one for you, with its chart, length, TSS and level against yours. Ask for changes, save it to My workouts or put it on a day. Find it in Plan → Workouts under Mine, tagged From your coach. Works from Claude and other connected AI apps too.
@@ -80,8 +82,7 @@ Write for riders: what they can now do or what works better, one short line each
 - Apply and Dismiss on Lactic's cards in an AI app now work only from the card itself. For a card from before this update, use Lactic instead.
 - If your saved keys can't be read, saving a new one no longer erases the old ones.
 - Max heart rate in Settings → Profile fits in a small window.
-- The long ride builds up to your event by at most half an hour at a time, starting from the longest ride you've done lately, instead of jumping there in one week.
-- Event fuel now suggests 90 g of carbs an hour, not 60, for moderate events over two and a half hours, like most gran fondos and gravel races.
+- Tidier screens: today's workout takes the full width with Something else beside Start ride, Ride shows its controls and what's next in two neat rows, Plan opens on your weeks with the forecast after them, and cards across Progress, Health and Plan setup line up without empty gaps.
 
 ## 0.3.12
 
