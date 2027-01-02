@@ -103,15 +103,14 @@ export function warmup(kind: GoalKind, ftp: number | null): WarmupStep[] {
 
 /**
  * Carbohydrate per hour while racing: none under 75 minutes (a gel before the start covers it),
- * 60 g/h for most, up to 90 g/h for long hard days if the gut is trained for it.
+ * 60 g/h up to two and a half hours, 90 g/h beyond that unless it's ridden easy (UCI position, Burke et al. 2026).
  */
 export function carbsPerHour(goal: Goal): number | null {
   const minutes = goalMinutes(goal);
   if (minutes < 75) return null;
   // Running jostles the gut, so runners take less: 30 g/h, 60 g/h past two and a half hours.
   if (isRunKind(goal.kind)) return minutes >= 150 ? 60 : 30;
-  const hard = goalIntensity(goal) === "hard" || goalIntensity(goal) === "max";
-  return minutes >= 150 && hard ? 90 : 60;
+  return minutes >= 150 && goalIntensity(goal) !== "easy" ? 90 : 60;
 }
 
 /**
@@ -172,7 +171,7 @@ export function raceDay(goal: Goal, ftp: number | null, weightKg: number | null)
       label: "Fuel while racing",
       detail: run
         ? `${perHour} g of carbohydrate an hour (a gel every ${Math.round((25 / perHour) * 60)} minutes or so) and sips at the aid stations.`
-        : `${perHour} g of carbohydrate an hour, about ${Math.round(perHour / 3)} g every 20 minutes, and a bottle an hour (more in heat).`,
+        : `${perHour} g of carbohydrate an hour, about ${Math.round(perHour / 3)} g every 20 minutes${perHour >= 90 ? " (less if you haven't practiced it)" : ""}, and a bottle an hour (more in heat).`,
     });
   }
   timeline.push({

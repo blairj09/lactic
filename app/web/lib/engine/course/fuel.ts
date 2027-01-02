@@ -1,7 +1,8 @@
 // Fuel and kit for a course: carbohydrate, fluid and salt for the time it'll take and the heat it's
 // forecast, when to eat (not halfway up a climb), and what to wear. Carbohydrate follows the ACSM,
 // Academy of Nutrition and Dietetics and Dietitians of Canada position (Thomas et al. 2016) and
-// Jeukendrup 2014: 30 to 60 g an hour for 1 to 2.5 hours, up to 90 g of mixed sugars beyond that,
+// Jeukendrup 2014, kept by the UCI's 2026 position (Burke et al.): 30 to 60 g an hour for 1 to 2.5
+// hours, up to 90 g of mixed sugars beyond that,
 // and 10 to 12 g/kg a day for the 36 to 48 hours before events over 90 minutes. Fluid and salt
 // follow the ACSM fluid position (Sawka et al. 2007): 0.4 to 0.8 L an hour, enough to lose under 2%
 // of body weight, with 20 to 30 mmol of sodium a liter (460 to 690 mg). The same carbohydrate rule

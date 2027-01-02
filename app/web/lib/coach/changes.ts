@@ -79,7 +79,7 @@ export type ChangeEffect =
   | PlanEffect;
 
 type State = Pick<TrainingState, "today" | "plan" | "basePlan" | "levels" | "goals" | "athlete" | "fitness" | "fatigue" | "rides" | "activePlan" | "breaks"> &
-  Partial<Pick<TrainingState, "favoriteWorkouts" | "customWorkouts" | "picks" | "changedDays" | "plans">>;
+  Partial<Pick<TrainingState, "favoriteWorkouts" | "recentLongRide" | "customWorkouts" | "picks" | "changedDays" | "plans">>;
 
 /** Works out a change against the current plan, or throws with a reason the coach can act on. */
 export function resolveChange(state: State, change: PlanChange): ChangeEffect {
@@ -230,6 +230,7 @@ function describeBreak(state: State, b: Omit<Break, "id">): string {
     fatigue: state.fatigue,
     levels: state.levels,
     rampRate: state.athlete.rampRate,
+    recentLongRide: state.recentLongRide,
     favorites: state.favoriteWorkouts ?? [],
   });
   const peak = (plan: Plan) => {
@@ -264,6 +265,7 @@ function describeSettingsChange(state: State, availability: Availability, rampRa
     fatigue: state.fatigue,
     levels: state.levels,
     rampRate,
+    recentLongRide: state.recentLongRide,
     favorites: state.favoriteWorkouts ?? [],
   });
   const hours = (a: Availability) => (a.reduce((x, y) => x + y, 0) / 60).toFixed(1);

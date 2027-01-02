@@ -16,7 +16,7 @@ import { loadCustomWorkouts, type CustomWorkout } from "./custom-workouts";
 import { applyOutcomes, outcomeFromRides, seedLevels, type Outcome } from "./engine/levels";
 import { ZONE_LABELS, ZONES, type Levels, type Session } from "./engine/library";
 import { addDays, fitnessSeries, type FitnessDay } from "./engine/pmc";
-import { BREAK_KINDS, BREAK_RIDING, buildPlan, currentPlan, dayMinutes, weekStart, GOAL_KINDS, goalMinutes, INTENSITIES, isRunKind, PLAN_GOALS, type Break, type Goal, type Plan, type PlanDay, type SavedPlan } from "./engine/plan";
+import { BREAK_KINDS, BREAK_RIDING, buildPlan, currentPlan, dayMinutes, weekStart, GOAL_KINDS, goalMinutes, INTENSITIES, isRunKind, LONG_RIDE_WEEKS, PLAN_GOALS, type Break, type Goal, type Plan, type PlanDay, type SavedPlan } from "./engine/plan";
 import { isHyroxCategory, isHyroxDivision } from "./engine/hyrox";
 import { applyOverrides, sameSession } from "./engine/overrides";
 import { applyMoves, refitMissed, type Move } from "./engine/adapt";
@@ -105,6 +105,8 @@ export interface TrainingState {
   /** Every saved plan, and the one in force (running now, else the next to start). */
   plans: SavedPlan[];
   activePlan: SavedPlan | null;
+  /** Longest ride in the four weeks before this one, in minutes: the plan's long ride builds up from it. */
+  recentLongRide: number;
   breaks: Break[];
   levels: Levels;
   /** Favorite workout keys (`library:<id>`, `custom:<id>`). */
@@ -334,6 +336,16 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
   const levels = applyOutcomes(seed, [...planOutcomes, ...libraryOutcomes]);
 
   const activePlan = currentPlan(plans, today);
+  // Counted to the end of last week, so a ride this week doesn't change this week's plan.
+  const longRideWeek = weekStart(today);
+  const longRidesFrom = addDays(longRideWeek, -7 * LONG_RIDE_WEEKS);
+  const recentLongRide = Math.max(
+    0,
+    ...recent.flatMap((r) => {
+      const day = localDate(r.startedAt, tz);
+      return day >= longRidesFrom && day < longRideWeek ? [r.durationSeconds / 60] : [];
+    }),
+  );
   const enginePlan = buildPlan({
     today,
     goals,
@@ -344,6 +356,7 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
     fatigue: yesterday.fatigue,
     levels,
     rampRate: athlete.rampRate,
+    recentLongRide,
     favorites: favoriteWorkouts,
   });
   // This week's skeleton stays as it was when the week began; a rebuild that's moved past the drift limit is offered
@@ -409,6 +422,7 @@ export async function loadTrainingState(supabase: Supabase): Promise<TrainingSta
     goals,
     plans,
     activePlan,
+    recentLongRide,
     breaks,
     levels,
     levelSeed: seed,
