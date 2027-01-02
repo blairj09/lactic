@@ -62,19 +62,22 @@ export function phonePages(data: PlayerData, map = false): PhonePage[] {
   ];
 }
 
-/** Sideways on a phone. */
-function useLandscape(): boolean {
-  const query = "(orientation: landscape)";
-  const [landscape, setLandscape] = useState(() => typeof window !== "undefined" && window.matchMedia?.(query).matches === true);
+/** Sideways. */
+const LANDSCAPE = "(orientation: landscape)";
+/** An iPad or a big Android tablet with the whole screen; in Split View it's a phone again. */
+const TABLET = "(min-width: 700px) and (min-height: 700px)";
+
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => typeof window !== "undefined" && window.matchMedia?.(query).matches === true);
   useEffect(() => {
     const media = window.matchMedia?.(query);
     if (!media) return;
-    const on = () => setLandscape(media.matches);
+    const on = () => setMatches(media.matches);
     on();
     media.addEventListener("change", on);
     return () => media.removeEventListener("change", on);
-  }, []);
-  return landscape;
+  }, [query]);
+  return matches;
 }
 
 /**
@@ -124,7 +127,8 @@ export function PhoneRide({
   /** Done, once the ride is saved or thrown away. */
   onDone: () => void;
 }) {
-  const landscape = useLandscape();
+  const landscape = useMedia(LANDSCAPE);
+  const tablet = useMedia(TABLET);
   // The web view's own safe area goes stale when the phone turns (see safe-area.ts).
   useSafeArea(true);
   const pages = phonePages(data, !!routeMap);
@@ -139,7 +143,7 @@ export function PhoneRide({
     document.body.style.overflow = "hidden";
     return () => void (document.body.style.overflow = was);
   }, []);
-  const props = { data, controls, pages, at, page, onHide, notice, sub, swipe, onDot: setIndex, routeMap, result, onDone };
+  const props = { tablet, data, controls, pages, at, page, onHide, notice, sub, swipe, onDot: setIndex, routeMap, result, onDone };
   return (
     <div role="dialog" aria-label="Ride" className="fixed inset-0 z-50 flex select-none flex-col overflow-hidden overscroll-none bg-ground text-ink">
       {landscape ? <Landscape {...props} /> : <Portrait {...props} />}
@@ -148,6 +152,8 @@ export function PhoneRide({
 }
 
 interface LayoutProps {
+  /** Room for numbers read from the saddle, an arm's length or two away. */
+  tablet: boolean;
   data: PlayerData;
   controls: PlayerControls;
   pages: PhonePage[];
@@ -169,7 +175,7 @@ const progress = (data: PlayerData) =>
 
 // Upright, the web view's env() insets are right, so the app's answer (--safe-*) only ever adds to
 // them: a stale or empty answer can't put the header under the status bar.
-function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe, onDot, routeMap, result, onDone }: LayoutProps) {
+function Portrait({ tablet, data, controls, pages, at, page, onHide, notice, sub, swipe, onDot, routeMap, result, onDone }: LayoutProps) {
   return (
     <>
       <div className="flex flex-none items-center gap-3 px-4 pb-2 pt-[calc(max(var(--safe-top,0px),env(safe-area-inset-top))+8px)]">
@@ -183,7 +189,7 @@ function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe,
 
       {!data.ended && (
         <div className="flex-none px-4">
-          <RideMap data={data} className="h-[clamp(56px,12vh,128px)] w-full text-ink" />
+          <RideMap data={data} className={`${tablet ? "h-[18vh]" : "h-[clamp(56px,12vh,128px)]"} w-full text-ink`} />
         </div>
       )}
 
@@ -204,13 +210,13 @@ function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe,
           <div className="min-h-0 flex-1 px-4 pt-3">{routeMap}</div>
         ) : page.kind === "ride" ? (
           <>
-            <IntervalBlock data={data} />
-            <Totals data={data} />
+            <IntervalBlock data={data} tablet={tablet} />
+            <Totals data={data} tablet={tablet} />
           </>
         ) : (
           <>
-            <IntervalStrip data={data} />
-            {page.kind === "fields" ? <FieldPage data={data} page={page.page} columns={2} /> : <UpNext data={data} />}
+            <IntervalStrip data={data} tablet={tablet} />
+            {page.kind === "fields" ? <FieldPage data={data} page={page.page} columns={2} tablet={tablet} /> : <UpNext data={data} tablet={tablet} />}
           </>
         )}
         {!data.ended && !data.finished && <Dots pages={pages} at={at} onDot={onDot} />}
@@ -231,7 +237,7 @@ function Portrait({ data, controls, pages, at, page, onHide, notice, sub, swipe,
   );
 }
 
-function Landscape({ data, controls, pages, at, page, onHide, notice, swipe, onDot, routeMap, result, onDone }: LayoutProps) {
+function Landscape({ tablet, data, controls, pages, at, page, onHide, notice, swipe, onDot, routeMap, result, onDone }: LayoutProps) {
   const sides = "pl-[calc(var(--safe-left,env(safe-area-inset-left))+16px)] pr-[calc(var(--safe-right,env(safe-area-inset-right))+16px)]";
   return (
     <>
@@ -241,8 +247,8 @@ function Landscape({ data, controls, pages, at, page, onHide, notice, swipe, onD
           <Ended data={data} controls={controls} result={result} />
         ) : (
           <>
-            <div className="flex w-[clamp(200px,32vw,300px)] flex-none flex-col">
-              <IntervalBlock data={data} compact />
+            <div className={`flex flex-none flex-col ${tablet ? "w-[44vw] justify-center" : "w-[clamp(200px,32vw,300px)]"}`}>
+              <IntervalBlock data={data} compact tablet={tablet} />
             </div>
             <div aria-hidden className="w-px flex-none bg-line" />
             {data.finished ? (
@@ -260,15 +266,20 @@ function Landscape({ data, controls, pages, at, page, onHide, notice, swipe, onD
               <>
                 <div className="flex min-w-0 flex-1 flex-col">
                   <RideMap data={data} className="min-h-0 w-full flex-1 text-ink" />
-                  <NextLine data={data} />
+                  <NextLine data={data} tablet={tablet} />
+                  {tablet && <Totals data={data} column={false} tablet />}
                 </div>
-                <div aria-hidden className="w-px flex-none bg-line" />
-                <Totals data={data} column />
+                {!tablet && (
+                  <>
+                    <div aria-hidden className="w-px flex-none bg-line" />
+                    <Totals data={data} column />
+                  </>
+                )}
               </>
             ) : (
               <div className="flex min-w-0 flex-1 flex-col">
                 <RideMap data={data} className="h-14 w-full flex-none text-ink" />
-                {page.kind === "fields" ? <FieldPage data={data} page={page.page} columns={3} /> : <UpNext data={data} />}
+                {page.kind === "fields" ? <FieldPage data={data} page={page.page} columns={tablet ? 2 : 3} tablet={tablet} /> : <UpNext data={data} tablet={tablet} />}
               </div>
             )}
           </>
@@ -356,11 +367,11 @@ function RideMap({ data, className }: { data: PlayerData; className: string }) {
 }
 
 /** Next interval, the free ERG target against FTP, or who has the trainer. */
-function NextLine({ data, className = "" }: { data: PlayerData; className?: string }) {
+function NextLine({ data, tablet, className = "" }: { data: PlayerData; tablet?: boolean; className?: string }) {
   const next = data.upcoming[0];
   const { ftp } = data;
   return (
-    <div className={`num flex min-w-0 items-center gap-2 pt-2 text-[15px] text-muted ${className}`}>
+    <div className={`num flex min-w-0 items-center gap-2 pt-2 text-muted ${tablet ? "text-2xl" : "text-[15px]"} ${className}`}>
       {data.erg && !data.ergOn ? (
         `${data.grade}% grade · shift to set your effort`
       ) : data.erg ? (
@@ -387,42 +398,44 @@ function NextLine({ data, className = "" }: { data: PlayerData; className?: stri
 }
 
 const Unit = ({ children }: { children: React.ReactNode }) => <span className="ml-1 text-[0.32em] font-normal tracking-normal text-muted">{children}</span>;
-const Label = ({ children }: { children: React.ReactNode }) => <div className="truncate text-sm text-muted">{children}</div>;
+const Label = ({ big, children }: { big?: boolean; children: React.ReactNode }) => <div className={`truncate text-muted ${big ? "text-xl" : "text-sm"}`}>{children}</div>;
 const Dash = () => <span className="text-faint">–</span>;
 
 /**
  * This interval: time left, power against target, heart rate and cadence. With no workout, ride
  * time and power (and the ERG target in free ERG). Sizes follow the screen's height, so an SE fits.
  */
-function IntervalBlock({ data, compact }: { data: PlayerData; compact?: boolean }) {
+function IntervalBlock({ data, compact, tablet }: { data: PlayerData; compact?: boolean; tablet?: boolean }) {
   const off = powerVsTarget(data);
   const status = data.startIn !== null ? `Starting in ${data.startIn}` : data.autoPaused ? "Paused · pedal to resume" : null;
   const noTarget = data.appTrainer;
-  const time = compact ? "text-[min(22vh,10vw,104px)]" : "text-[clamp(44px,11vh,112px)]";
-  const main = compact ? "text-[min(13vh,5.6vw,64px)]" : "text-[clamp(32px,6.8vh,72px)]";
-  const small = compact ? "text-[clamp(22px,8vh,36px)]" : "text-[clamp(22px,4vh,40px)]";
+  /** An hour or more ("1:12:30") still fits beside the chart. */
+  const long = (intervalTime(data) ?? "").length > 5;
+  const time = tablet ? (compact ? (long ? "text-[min(11vw,24vh)]" : "text-[min(15vw,28vh)]") : "text-[min(24vw,14vh)]") : compact ? "text-[min(22vh,10vw,104px)]" : "text-[clamp(44px,11vh,112px)]";
+  const main = tablet ? (compact ? "text-[min(7.6vw,16vh)]" : "text-[min(15vw,9.5vh)]") : compact ? "text-[min(13vh,5.6vw,64px)]" : "text-[clamp(32px,6.8vh,72px)]";
+  const small = tablet ? (compact ? "text-[min(6.5vw,12vh)]" : "text-[min(10vw,6.5vh)]") : compact ? "text-[clamp(22px,8vh,36px)]" : "text-[clamp(22px,4vh,40px)]";
   const num = "num font-semibold leading-[0.95] tracking-tight";
   const label = intervalLabel(data);
   const roles = useMemo(() => segmentRoles(data.workout), [data.workout]);
   return (
     <div className={`flex min-h-0 flex-col overflow-hidden ${compact ? "" : "flex-1 justify-center px-5 py-2"}`}>
-      <div className="flex items-baseline gap-2 text-sm text-muted">
+      <div className={`flex items-baseline gap-2 text-muted ${tablet ? "text-xl" : "text-sm"}`}>
         <span className="truncate">{data.current && !data.erg && !data.appTrainer && roles[data.current.index] ? `${label} · ${roles[data.current.index]}` : label}</span>
       </div>
       <div className={`${num} ${time} mt-1`}>{intervalTime(data) ?? "0:00"}</div>
       {status && <div className="mt-1 text-sm text-warning">{status}</div>}
       <div className={`grid grid-cols-2 gap-x-4 ${compact ? "mt-3" : "mt-[clamp(8px,2vh,20px)]"}`}>
         <div className="min-w-0">
-          <Label>Power</Label>
+          <Label big={tablet}>Power</Label>
           <div className={`${num} ${main} ${off ? TONE[off.tone] : ""}`}>
             {data.power ?? <Dash />}
             {data.power !== undefined && <Unit>W</Unit>}
           </div>
-          {off && <div className={`truncate text-sm ${TONE[off.tone]}`}>{off.text}</div>}
+          {off && <div className={`truncate ${tablet ? "text-xl" : "text-sm"} ${TONE[off.tone]}`}>{off.text}</div>}
         </div>
         {noTarget ? (
           <div className="min-w-0">
-            <Label>Heart rate</Label>
+            <Label big={tablet}>Heart rate</Label>
             <div className={`${num} ${main}`}>
               {data.heartRate ?? <Dash />}
               {data.heartRate !== undefined && <Unit>bpm</Unit>}
@@ -430,7 +443,7 @@ function IntervalBlock({ data, compact }: { data: PlayerData; compact?: boolean 
           </div>
         ) : (
           <div className="min-w-0">
-            <Label>Target</Label>
+            <Label big={tablet}>Target</Label>
             <div className={`${num} ${main}`}>
               {targetShown(data) ?? <Dash />}
               {data.targetWatts !== null && <Unit>W</Unit>}
@@ -441,42 +454,43 @@ function IntervalBlock({ data, compact }: { data: PlayerData; compact?: boolean 
       <div className={`grid grid-cols-2 gap-x-4 ${compact ? "mt-2" : "mt-[clamp(6px,1.6vh,16px)]"}`}>
         {!noTarget && (
           <div className="min-w-0">
-            <Label>{compact ? "HR" : "Heart rate"}</Label>
+            <Label big={tablet}>{compact && !tablet ? "HR" : "Heart rate"}</Label>
             <div className={`${num} ${small}`}>
               {data.heartRate ?? <Dash />}
-              {data.heartRate !== undefined && !compact && <Unit>bpm</Unit>}
+              {data.heartRate !== undefined && (!compact || tablet) && <Unit>bpm</Unit>}
             </div>
           </div>
         )}
         <div className="min-w-0">
-          <Label>Cadence</Label>
+          <Label big={tablet}>Cadence</Label>
           <div className={`${num} ${small}`}>
             {data.cadence ?? <Dash />}
-            {data.cadence !== undefined && !compact && <Unit>rpm</Unit>}
+            {data.cadence !== undefined && (!compact || tablet) && <Unit>rpm</Unit>}
           </div>
         </div>
       </div>
-      {!compact && <NextLine data={data} className="mt-[clamp(4px,1.5vh,14px)] [@media(max-height:700px)]:hidden" />}
+      {!compact && <NextLine data={data} tablet={tablet} className="mt-[clamp(4px,1.5vh,14px)] [@media(max-height:700px)]:hidden" />}
     </div>
   );
 }
 
 /** One line for the other pages: this interval's time, power and target. */
-function IntervalStrip({ data }: { data: PlayerData }) {
+function IntervalStrip({ data, tablet }: { data: PlayerData; tablet?: boolean }) {
   const off = powerVsTarget(data);
+  const size = tablet ? "text-5xl" : "text-[28px]";
   return (
     <div className="num flex flex-none items-baseline gap-3 border-b border-rule px-5 py-2 hc:border-line">
-      <span className="self-center text-sm text-muted">{intervalLabel(data, true)}</span>
-      <span className="text-[28px] font-semibold tracking-tight">{intervalTime(data) ?? "0:00"}</span>
+      <span className={`self-center text-muted ${tablet ? "text-xl" : "text-sm"}`}>{intervalLabel(data, true)}</span>
+      <span className={`${size} font-semibold tracking-tight`}>{intervalTime(data) ?? "0:00"}</span>
       <span className="flex-1" />
-      <span className={`text-[28px] font-semibold tracking-tight ${off ? TONE[off.tone] : ""}`}>{data.power ?? "–"}</span>
-      {!data.appTrainer && <span className="text-muted">/ {targetShown(data) ?? "–"}{data.targetWatts !== null && " W"}</span>}
+      <span className={`${size} font-semibold tracking-tight ${off ? TONE[off.tone] : ""}`}>{data.power ?? "–"}</span>
+      {!data.appTrainer && <span className={`text-muted ${tablet ? "text-2xl" : ""}`}>/ {targetShown(data) ?? "–"}{data.targetWatts !== null && " W"}</span>}
     </div>
   );
 }
 
 /** The ride so far: averages, stress, and time to go in a workout. */
-function Totals({ data, column }: { data: PlayerData; column?: boolean }) {
+function Totals({ data, column, tablet }: { data: PlayerData; column?: boolean; tablet?: boolean }) {
   const t = data.totals;
   const workout = !data.erg && !data.appTrainer;
   const items: [string, string | number | null][] = [
@@ -491,13 +505,13 @@ function Totals({ data, column }: { data: PlayerData; column?: boolean }) {
       className={
         column
           ? "num flex w-[clamp(96px,16vw,150px)] flex-none flex-col justify-center gap-[clamp(4px,2.5vh,14px)]"
-          : "num grid flex-none grid-cols-4 gap-2 border-y border-rule px-5 py-3 hc:border-line"
+          : `num grid flex-none grid-cols-4 gap-2 border-rule py-3 hc:border-line ${tablet && column === false ? "mt-3 border-t" : "border-y px-5"}`
       }
     >
       {items.map(([label, value]) => (
         <div key={label} className="min-w-0">
-          <dt className="truncate text-[13px] text-muted">{label}</dt>
-          <dd className={`font-semibold tracking-tight ${column ? "text-[clamp(18px,7vh,28px)] leading-tight" : "text-[21px]"}`}>{value ?? <Dash />}</dd>
+          <dt className={`truncate text-muted ${tablet ? "text-base" : "text-[13px]"}`}>{label}</dt>
+          <dd className={`font-semibold tracking-tight ${column ? "text-[clamp(18px,7vh,28px)] leading-tight" : tablet ? "text-4xl" : "text-[21px]"}`}>{value ?? <Dash />}</dd>
         </div>
       ))}
     </dl>
@@ -505,13 +519,18 @@ function Totals({ data, column }: { data: PlayerData; column?: boolean }) {
 }
 
 /** One of the rider's field pages, plugin fields included. Tap a "–" to see why it's empty. */
-function FieldPage({ data, page, columns }: { data: PlayerData; page: RidePage; columns: 2 | 3 }) {
+function FieldPage({ data, page, columns, tablet }: { data: PlayerData; page: RidePage; columns: 2 | 3; tablet?: boolean }) {
   const fields = fieldsOf(data);
   const shown = pageShown(page, { ...data, fields }).filter((f): f is Shown => !!f);
   const [why, setWhy] = useState<Shown | null>(null);
   const few = shown.length <= 2;
-  const size =
-    columns === 3
+  const size = tablet
+    ? few
+      ? "text-[min(20vw,18vh)] leading-[1.05]"
+      : shown.length <= 4
+        ? "text-[min(13vw,13vh)] leading-[1.05]"
+        : "text-[min(9vw,9vh)] leading-[1.08]"
+    : columns === 3
       ? "text-[clamp(24px,10vh,40px)] leading-[1.05]"
       : few
         ? "text-[clamp(56px,11vh,96px)] leading-[1.05]"
@@ -549,18 +568,18 @@ function FieldPage({ data, page, columns }: { data: PlayerData; page: RidePage; 
 }
 
 /** This interval and the rest of the workout. */
-function UpNext({ data }: { data: PlayerData }) {
+function UpNext({ data, tablet }: { data: PlayerData; tablet?: boolean }) {
   const { current, ftp } = data;
   const rows = [...(current ? [current] : []), ...data.upcoming];
   return (
-    <ul aria-label="Up next" className="num min-h-0 flex-1 overflow-hidden px-5 pt-2 text-base">
+    <ul aria-label="Up next" className={`num min-h-0 flex-1 overflow-hidden px-5 pt-2 ${tablet ? "text-2xl" : "text-base"}`}>
       {rows.length === 0 && <li className="py-3 text-muted">Nothing after this.</li>}
       {rows.map((i) => {
         const now = i === current;
         return (
           <li key={i.index} className={`flex items-center gap-3 border-b border-rule py-2.5 hc:border-line ${now ? "font-semibold" : ""}`}>
             <ZoneDot zone={zoneOf(i)} />
-            <span className="w-14">{formatTime(i.end - i.start)}</span>
+            <span className={tablet ? "w-24" : "w-14"}>{formatTime(i.end - i.start)}</span>
             <span className="truncate">{describeTarget(i, ftp)}</span>
             <span className={`ml-auto flex-none ${now ? "" : "text-muted"}`}>{now ? `${formatTime(i.end - data.position)} left` : `in ${formatTime(i.start - data.position)}`}</span>
           </li>
