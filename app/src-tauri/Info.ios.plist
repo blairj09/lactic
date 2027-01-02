@@ -24,20 +24,6 @@
   <array>
     <string>_lactic._tcp</string>
   </array>
-  <!-- Lactic's iCloud container (the sync fallback, Mailbox.swift). Shown in iCloud Drive as
-       "Lactic" so the Mac keeps it in step too; it only holds encrypted sync files. -->
-  <key>NSUbiquitousContainers</key>
-  <dict>
-    <key>iCloud.fit.lactic.app</key>
-    <dict>
-      <key>NSUbiquitousContainerIsDocumentScopePublic</key>
-      <true/>
-      <key>NSUbiquitousContainerName</key>
-      <string>Lactic</string>
-      <key>NSUbiquitousContainerSupportedFolderLevels</key>
-      <string>Any</string>
-    </dict>
-  </dict>
   <!-- The ride on the lock screen and in the Dynamic Island (plugins/lactic-phone RideActivity.swift). -->
   <key>NSSupportsLiveActivities</key>
   <true/>
