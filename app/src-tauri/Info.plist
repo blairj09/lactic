@@ -9,9 +9,9 @@
   <!-- The iPhone's direct link: Lactic on the Mac advertises itself over Bonjour (phone.rs `direct`). -->
   <key>NSLocalNetworkUsageDescription</key>
   <string>Lactic lets your iPhone find and sync with it nearby.</string>
-  <!-- The iCloud fallback reads Lactic's own iCloud folder (phone.rs `mailbox`). -->
+  <!-- The Apple Health file a Shortcut saves to iCloud Drive/Lactic (files.rs `icloud_drive`). -->
   <key>NSFileProviderDomainUsageDescription</key>
-  <string>Lactic syncs with your iPhone through its own iCloud folder when the two are apart.</string>
+  <string>Lactic reads the Apple Health file your iPhone saves to iCloud Drive, if you set that up.</string>
   <key>NSBonjourServices</key>
   <array>
     <string>_lactic._tcp</string>

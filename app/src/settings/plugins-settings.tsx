@@ -15,7 +15,7 @@ import { saveBytes } from "~/data/export";
 import { PACKAGE_EXTENSION, packagePlugin } from "~/plugins/package";
 import { adds, BrowseList, CANT, GitHubDialog, PermissionDialog, PluginIcon, ReadLine, RefusedDialog, sourceChange, sourceLabel, UpdateDialog } from "./plugin-dialogs";
 import { PluginPreview } from "./plugin-preview";
-import { isPhone } from "~/platform/native";
+import { isPhone, os } from "~/platform/native";
 import { phoneStatus } from "~/phone/plugin";
 import { openFeedback } from "~/feedback/dialog";
 
@@ -271,7 +271,13 @@ function AddedList({
           ),
         )}
       </ul>
-      {paired && <p className="text-sm text-faint">Plugins you add on your Mac show up here, off until you turn them on. To add from a GitHub link, use your Mac.</p>}
+      {paired && (
+        <p className="text-sm text-faint">
+          {os() === "ios"
+            ? "Lactic's own plugins you add on your computer show up here, off until you turn them on. Plugins from GitHub or a file run only on your computer."
+            : "Plugins you add on your computer show up here, off until you turn them on. To add from a GitHub link, use your computer."}
+        </p>
+      )}
       <p className="text-sm text-faint">Updates are never automatic.</p>
     </div>
   );

@@ -10,7 +10,8 @@ export const onPhone =
 
 /**
  * Every Lactic app: Mac, Windows and Linux (James 2026-11-15) and the phones (James 2026-11-16). A phone
- * adds only Lactic's own plugins and runs the ones added on its computer once approved there (store.ts).
+ * adds only Lactic's own plugins; Android also runs the ones added on its computer once approved there,
+ * the iPhone never does (James 2027-01-02, store.ts).
  * Development builds (the browser build included, for testing) always do.
  */
 export const pluginsAllowed = isDesktop || import.meta.env.DEV;
